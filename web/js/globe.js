@@ -1,4 +1,4 @@
-// Die Weltkugel: Cesium einrichten, Kartenbilder, Kamera.
+// Die Weltkugel: Cesium einrichten, Kartenbilder, was gerade zu sehen ist. Die Steuerung steht in control.js.
 import { CONFIG } from './config.js';
 import { distance, store } from './util.js';
 
@@ -7,6 +7,7 @@ const C = window.Cesium;
 export const viewer = new C.Viewer('globe', {
   baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
   animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
+  skyBox: false, skyAtmosphere: false, // keine Sterne, kein Leuchten: nur die Erde
   // Nur neu zeichnen, wenn sich etwas bewegt: spart viel Grafikleistung.
   requestRenderMode: true, maximumRenderTimeChange: Infinity,
   creditContainer: 'credits', msaaSamples: 4,
@@ -20,16 +21,10 @@ export const render = () => scene.requestRender();
 
 scene.globe.baseColor = C.Color.fromCssColorString('#0B1A2B');
 scene.globe.showGroundAtmosphere = false; // true = heller Dunst über der Erde
-scene.backgroundColor = C.Color.fromCssColorString('#0B0E13');
+scene.backgroundColor = C.Color.fromCssColorString(CONFIG.colors.space);
+if (scene.sun) scene.sun.show = false;
+if (scene.moon) scene.moon.show = false;
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
-
-// Steuerung wie bei Google Maps: ziehen = drehen, Rad = Zoom, rechte Maustaste = kippen.
-const ctl = scene.screenSpaceCameraController;
-ctl.minimumZoomDistance = 120;
-ctl.maximumZoomDistance = 60_000_000;
-ctl.tiltEventTypes = [C.CameraEventType.RIGHT_DRAG, C.CameraEventType.MIDDLE_DRAG, C.CameraEventType.PINCH,
-  { eventType: C.CameraEventType.LEFT_DRAG, modifier: C.KeyboardEventModifier.CTRL }];
-ctl.zoomEventTypes = [C.CameraEventType.WHEEL, C.CameraEventType.PINCH];
 
 // ---------- Kartenbilder ----------
 const imagery = ({ url, maxZoom, credit }) => new C.ImageryLayer(new C.UrlTemplateImageryProvider({ url, maximumLevel: maxZoom, credit: new C.Credit(credit, true) }));
@@ -95,27 +90,5 @@ export function getView() {
   return v;
 }
 
-// ---------- Kameraflüge ----------
-export function flyTo(lat, lon, height, duration = 1.6) {
-  viewer.trackedEntity = undefined;
-  camera.flyTo({ destination: C.Cartesian3.fromDegrees(lon, lat, height), duration });
-}
-export function home(duration = 1.6) {
-  const { lat, lon, height } = CONFIG.start;
-  flyTo(lat, lon, height, duration);
-}
-export function zoom(factor) {
-  const v = getView();
-  if (factor < 1) camera.zoomIn(v.dist * (1 - factor));
-  else camera.zoomOut(v.dist * (factor - 1));
-  render();
-}
-export function north() {
-  viewer.trackedEntity = undefined;
-  const v = getView();
-  camera.flyTo({ destination: C.Cartesian3.fromDegrees(v.lon, v.lat, v.dist), duration: 0.8 });
-}
-
 setBasemap(basemap);
 setDaylight(store.get('daylight', false));
-camera.setView({ destination: C.Cartesian3.fromDegrees(CONFIG.start.lon, CONFIG.start.lat, CONFIG.start.height) });

@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 900, minHeight: 560, backgroundColor: '#111418', show: false,
     icon: path.join(import.meta.dirname, 'web/img/logo.png'), autoHideMenuBar: true,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c2127', symbolColor: '#abb3bf', height: 35 },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c2127', symbolColor: '#abb3bf', height: 45 },
   });
   win.setMenuBarVisibility(false);
   // Fremde Links im normalen Browser öffnen, nie im App-Fenster.

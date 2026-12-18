@@ -1,6 +1,7 @@
 // Auswahl: Ring um das Objekt, Linien (Route, Umlaufbahn), Verfolgen, Hinfliegen.
 import { CONFIG } from './config.js';
-import { flyTo, render, scene, viewer } from './globe.js';
+import { flyTo, release, track, viewpoint } from './control.js';
+import { render, scene, viewer } from './globe.js';
 import { ring } from './symbols.js';
 
 const C = window.Cesium;
@@ -32,7 +33,8 @@ function drawLines() {
 
 export async function select(layer, it) {
   if (selection.it === it) return;
-  viewer.trackedEntity = undefined;
+  if (followed) { release(); followed = null; }
+  if (!inSpace(layer)) back = null;
   Object.assign(selection, { layer, it });
   layer.reveal(it);
   if (!it.seen) layer.place(it, Date.now());
@@ -45,32 +47,54 @@ export async function select(layer, it) {
 
 export function clear() {
   if (!selection.it) return;
-  viewer.trackedEntity = undefined;
   if (selection.layer.selected != null) selection.layer.selected = -1;
+  // Beim Satelliten: zurück zur Erde, außer man ist schon selbst wieder herangezoomt
+  if (followed || (back && viewpoint().range > back.range * 1.15)) stopFollowing();
+  back = null;
   Object.assign(selection, { layer: null, it: null });
   marker.show = false;
   drawLines();
   changed();
 }
 
+// ---------- Hinfliegen und Verfolgen ----------
+let followed = null; // Objekt, dem die Kamera folgt
+let back = null; // Ansicht von vorher: dorthin geht es zurück, wenn man einen Satelliten verlässt
+
+const inSpace = (layer) => layer.id === 'satellites';
+function remember(layer) {
+  if (!inSpace(layer)) back = null;
+  else if (!back) { const v = viewpoint(); back = { ...v, range: Math.min(v.range, CONFIG.start.height) }; }
+}
+function stopFollowing() {
+  release(back);
+  followed = back = null;
+}
+
 export function focus() {
   const { layer, it } = selection;
   if (!it) return;
+  remember(layer);
+  followed = null;
   if (layer.position && it.seen) { const p = layer.position(it); flyTo(p.lat, p.lon, p.height); } else {
     flyTo(it.lat2 ?? it.lat, it.lon2 ?? it.lon, (it.alt ?? 0) + layer.focus);
   }
   changed();
 }
 
-export const following = () => viewer.trackedEntity === marker;
+export const following = () => followed != null;
 export function follow(on) {
   const { layer, it } = selection;
   if (on && it) {
-    const h = layer.focus || 4_000_000;
-    marker.viewFrom = new C.Cartesian3(0, -h * 0.6, h);
-    viewer.trackedEntity = marker;
-  } else viewer.trackedEntity = undefined;
-  render();
+    remember(layer);
+    followed = it;
+    const c = new C.Cartographic();
+    track(() => {
+      layer.place(it, Date.now());
+      C.Cartographic.fromCartesian(it.pos, undefined, c);
+      return { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude), alt: c.height };
+    }, layer.focus || 4_000_000);
+  } else if (followed) stopFollowing();
   changed();
 }
 

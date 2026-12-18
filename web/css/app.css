@@ -30,17 +30,26 @@ a { color: inherit; }
 .field { min-width: 0; flex: 1; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
 
 /* ---------- Oben ---------- */
-#topbar { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--bg); -webkit-app-region: drag; z-index: 5; }
-#topbar h1 { font-size: 14px; font-weight: 600; margin-right: 8px; }
-#topbar #time { font-variant-numeric: tabular-nums; }
-#topbar #utc { font-size: var(--small); font-variant-numeric: tabular-nums; }
+#topbar { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--bg); -webkit-app-region: drag; z-index: 5; }
+#topbar h1 { font-size: 15px; font-weight: 650; letter-spacing: .01em; white-space: nowrap; }
+/* Zähler: ein Knopf pro Ebene, Klick blendet sie ein und aus */
+#counts { display: flex; gap: 2px; margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); min-width: 0; overflow: hidden; -webkit-app-region: no-drag; }
+.tally { height: 30px; flex: none; padding: 0 9px; display: flex; align-items: center; gap: 7px; border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+.tally .icon { color: var(--tone, var(--muted)); }
+.tally:hover { background: var(--panel-3); }
+.tally[aria-pressed="false"] { color: var(--muted); opacity: .55; }
+.tally[aria-pressed="false"] .icon { color: inherit; }
+.tally.trouble::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 /* In der App liegen rechts die Windows-Knöpfe, dafür Platz lassen. */
-#search-wrap { position: relative; margin-left: auto; width: var(--right); margin-right: calc(100vw - env(titlebar-area-width, 100vw)); -webkit-app-region: no-drag; }
-#search-wrap > .icon { position: absolute; left: 9px; top: 7px; color: var(--muted); pointer-events: none; }
-#search { width: 100%; height: 28px; padding: 0 10px 0 30px; border: 0; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); user-select: text; }
+#clock { display: grid; justify-items: end; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 8px; margin-right: calc(100vw - env(titlebar-area-width, 100vw)); }
+#clock #time { font-weight: 600; }
+#clock #utc { font-size: 11px; color: var(--muted); }
+#search-wrap { position: relative; margin-left: auto; flex: 0 1 380px; min-width: 200px; -webkit-app-region: no-drag; }
+#search-wrap > .icon { position: absolute; left: 10px; top: 8px; color: var(--muted); pointer-events: none; }
+#search { width: 100%; height: 30px; padding: 0 10px 0 30px; border: 0; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); user-select: text; }
 #search::placeholder, .field::placeholder { color: var(--muted); }
 #search:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
-#results { position: absolute; inset: 32px 0 auto; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+#results { position: absolute; inset: 34px 0 auto; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .result { width: 100%; height: var(--row); padding: 0 8px; display: flex; align-items: center; gap: 8px; text-align: left; border-radius: var(--radius); }
 .result .icon { color: var(--muted); }
 .result .muted { font-size: var(--small); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,6 +169,7 @@ section { border-bottom: 1px solid var(--bg); }
 /* Schmales Fenster: rechte Leiste legt sich über die Karte */
 @media (max-width: 1050px) {
   body { --left: 270px; --right: 290px; }
+  #counts { display: none; }
   #details { grid-area: map; justify-self: end; z-index: 2; height: 100%; }
   body.has-details #zoom { right: calc(var(--right) + 12px); }
 }

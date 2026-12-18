@@ -57,6 +57,10 @@ export function addLayerRow(l) {
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
   $('layer-list').append(row, kids);
+  // Dieselbe Ebene als Zähler in der oberen Leiste
+  const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
+  tally.style.setProperty('--tone', [...l.groups.values()][0].color);
+  $('counts').append(tally);
   const paintRow = () => {
     paintEye();
     count.textContent = l.loaded ? fmt(l.count) : l.on ? 'lädt …' : '';
@@ -66,11 +70,16 @@ export function addLayerRow(l) {
     const bad = src.filter((s) => s.ok === false), good = l.sources.length ? src.some((s) => s.ok) : l.loaded && !l.error;
     live.className = `live ${l.on && good ? (bad.length ? 'warn' : 'ok') : l.on && (bad.length || l.error) ? (l.count ? 'warn' : 'bad') : ''}`;
     live.title = bad.length ? `Problem bei: ${bad.map((s) => s.name).join(', ')}` : l.error ?? (good ? 'Daten kommen an' : '');
+    sum.textContent = l.loaded ? fmt(l.count) : '–';
+    tally.title = `${l.name} ${l.on ? 'ausblenden' : 'einblenden'}`;
+    tally.setAttribute('aria-label', `${tally.title} (${sum.textContent})`);
+    tally.setAttribute('aria-pressed', l.on);
+    tally.classList.toggle('trouble', l.on && !!(bad.length || l.error));
     for (const p of groupPaint) p();
   };
   rows.push(paintRow);
   paintRow();
-  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); };
+  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); tally.remove(); };
 }
 
 function buildLayers() {

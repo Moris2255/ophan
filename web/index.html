@@ -14,14 +14,15 @@
 </head>
 <body>
   <header id="topbar">
-    <img src="/img/logo.svg" alt="" width="18" height="18">
+    <img src="/img/logo.svg" alt="" width="22" height="22">
     <h1>Orbis</h1>
-    <span id="time"></span><span id="utc" class="muted"></span>
+    <div id="counts"></div>
     <div id="search-wrap">
       <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="search" type="text" placeholder="Ort, Flug, Schiff, Satellit …" autocomplete="off" spellcheck="false" aria-label="Suche" title="Strg + K">
       <div id="results" role="listbox" hidden></div>
     </div>
+    <div id="clock"><span id="time"></span><span id="utc"></span></div>
   </header>
 
   <aside id="sidebar" aria-label="Ebenen und Datenquellen">

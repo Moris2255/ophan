@@ -7,11 +7,23 @@ export const CONFIG = {
   // Wo die Kamera beim Start steht (Höhe in Metern)
   start: { lon: 10, lat: 42, height: 14_000_000 },
 
+  // Steuerung der Kamera
+  control: {
+    zoomSpeed: 0.3, // Zoom pro Raste am Mausrad (0.2 = langsam, 0.5 = schnell)
+    zoomGlide: 90, // wie lange der Zoom nachgleitet (Millisekunden)
+    panGlide: 220, // wie lange die Kugel nach dem Ziehen nachläuft
+    minDistance: 120, maxDistance: 45_000_000, // so nah und so weit geht es (Meter)
+    centerFrom: 6_000_000, // ab hier zoomt man auf die Mitte statt auf den Mauszeiger
+    maxTilt: 12, // flachster Blick nach dem Kippen (Grad über dem Boden)
+    tiltFull: 500_000, tiltNone: 5_000_000, // bis hier frei kippen, ab hier immer senkrecht
+  },
+
   // Was beim allerersten Start an ist. Danach merkt sich die App deine Auswahl.
   layersOn: { flights: true, ships: true, satellites: true, trains: true, cameras: true },
 
   // Farben der Symbole auf der Karte
   colors: {
+    space: '#0B0E13', // hinter der Erde
     flights: '#FBD065', flightsGround: '#B8A67A',
     ships: '#72CA9B', tanker: '#FA999C', passenger: '#8ABBFF', shipOther: '#C5CBD3',
     trains: '#EC9A3C', trainsRegio: '#C87619', trainsCity: '#946638',

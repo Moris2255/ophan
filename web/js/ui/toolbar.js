@@ -1,5 +1,6 @@
 // Knöpfe auf der Karte, Kompass und Statuszeile.
-import { camera, getView, home, north, setDaylight, setLabels, zoom } from '../globe.js';
+import { home, north, zoom } from '../control.js';
+import { camera, getView, setDaylight, setLabels } from '../globe.js';
 import { clearDrawings, gridOn, hasDrawings, onTool, setGrid, setTool, tool } from '../tools.js';
 import { coord, distText, h, iconButton, store } from '../util.js';
 
@@ -46,8 +47,8 @@ export function initToolbar() {
 
   const time = () => {
     const d = new Date();
-    $('time').textContent = `${d.toLocaleTimeString('de-DE')} Uhr`;
-    $('utc').textContent = `${d.toISOString().slice(11, 16)} UTC`;
+    $('time').textContent = d.toLocaleTimeString('de-DE');
+    $('utc').textContent = `${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}, ${d.toISOString().slice(11, 16)} UTC`;
     $('height').textContent = `Entfernung ${distText(getView().dist)}`;
   };
   time();

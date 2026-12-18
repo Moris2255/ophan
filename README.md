@@ -2,7 +2,7 @@
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Orbis-Setup-0.2.0.exe` doppelklicken.
+**Installieren:** `dist/Orbis-Setup-0.3.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
 
 ## Entwickeln

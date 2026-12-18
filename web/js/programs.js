@@ -1,5 +1,6 @@
 // EIGENE PROGRAMME: Skripte laden, Fenster öffnen. Anleitung in PROGRAMME.md.
-import { flyTo, render, viewer } from './globe.js';
+import { flyTo } from './control.js';
+import { render, viewer } from './globe.js';
 import { layers } from './layers/index.js';
 import { Layer, poll } from './layers/layer.js';
 import { clear, onSelection, select, selection } from './selection.js';

@@ -1,11 +1,10 @@
 // Suche oben rechts: geladene Objekte und Orte auf der Welt.
-import { camera, flyTo } from '../globe.js';
+import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select } from '../selection.js';
 import { api, distance, h } from '../util.js';
 
-const C = window.Cesium;
 const input = document.getElementById('search'), box = document.getElementById('results');
 let results = [], active = 0, run = 0, timer;
 
@@ -26,7 +25,7 @@ function openPlace(p) {
   if (p.extent) {
     const [w, n, e, s] = p.extent;
     const size = distance(s, w, n, e);
-    if (size > 500 && size < 8_000_000) { camera.flyTo({ destination: C.Rectangle.fromDegrees(w, s, e, n), duration: 1.6 }); return; }
+    if (size > 500 && size < 8_000_000) { flyTo((s + n) / 2, (w + (e < w ? e + 360 : e)) / 2, Math.max(1500, size * 1.1)); return; }
   }
   flyTo(p.lat, p.lon, 8000);
 }
