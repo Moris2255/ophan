@@ -4,6 +4,7 @@ import { getView } from '../globe.js';
 import { icon } from '../icons.js';
 import { onSelection, selection } from '../selection.js';
 import { api, distance, fmt, h, store } from '../util.js';
+import { lang, t } from '../i18n.js';
 
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
@@ -16,9 +17,9 @@ const CODES = [
 ];
 export function describe(w) {
   const c = CODES.find(([list]) => list.includes(w.code)) ?? [[], 'Unknown', 'cloud'];
-  return { text: c[1], icon: !w.day && c[3] ? c[3] : c[2] };
+  return { text: t(c[1]), icon: !w.day && c[3] ? c[3] : c[2] };
 }
-const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const DIRS = lang === 'de' ? ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'] : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass = (deg) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 const clock = (iso) => (iso ? iso.slice(11, 16) : '');
 const local = (offset) => new Date(Date.now() + offset * 1000).toISOString().slice(11, 16);
@@ -26,18 +27,18 @@ const local = (offset) => new Date(Date.now() + offset * 1000).toISOString().sli
 export function rows(w) {
   const d = describe(w);
   return [
-    ['Conditions', d.text],
-    ['Temperature', `${fmt(w.temp, 1)} °C · feels like ${fmt(w.feels, 1)} °C`],
-    ['Today', w.min != null ? `${fmt(w.min, 0)} to ${fmt(w.max, 0)} °C` : null],
-    ['Wind', `${fmt(w.wind)} km/h from ${compass(w.windDir)} · gusts ${fmt(w.gusts)} km/h`],
-    ['Humidity', `${fmt(w.humidity)} %`],
-    ['Clouds', `${fmt(w.clouds)} %`],
-    ['Precipitation', `${fmt(w.rain, 1)} mm`],
-    ['Pressure', `${fmt(w.pressure)} hPa`],
-    ['Visibility', w.visibility != null ? `${fmt(w.visibility / 1000, 1)} km` : null],
-    ['Sunrise / sunset', w.sunrise ? `${clock(w.sunrise)} / ${clock(w.sunset)}` : null],
-    ['Local time', `${local(w.offset)} ${w.zone ?? ''}`.trim()],
-    ['Elevation', w.elevation != null ? `${fmt(w.elevation)} m` : null],
+    [t('Conditions'), d.text],
+    [t('Temperature'), t('{t} °C · feels like {f} °C', { t: fmt(w.temp, 1), f: fmt(w.feels, 1) })],
+    [t('Today'), w.min != null ? t('{min} to {max} °C', { min: fmt(w.min, 0), max: fmt(w.max, 0) }) : null],
+    [t('Wind'), t('{v} km/h from {dir} · gusts {g} km/h', { v: fmt(w.wind), dir: compass(w.windDir), g: fmt(w.gusts) })],
+    [t('Humidity'), `${fmt(w.humidity)} %`],
+    [t('Clouds'), `${fmt(w.clouds)} %`],
+    [t('Precipitation'), `${fmt(w.rain, 1)} mm`],
+    [t('Pressure'), `${fmt(w.pressure)} hPa`],
+    [t('Visibility'), w.visibility != null ? `${fmt(w.visibility / 1000, 1)} km` : null],
+    [t('Sunrise / sunset'), w.sunrise ? `${clock(w.sunrise)} / ${clock(w.sunset)}` : null],
+    [t('Local time'), `${local(w.offset)} ${w.zone ?? ''}`.trim()],
+    [t('Elevation'), w.elevation != null ? `${fmt(w.elevation)} m` : null],
   ];
 }
 
@@ -48,7 +49,7 @@ function list(box, w) {
 // ---------- Top bar: weather at the map centre ----------
 const NEAR = 2_500_000; // farther out the "centre" is half a continent, so the chip hides
 function initChip() {
-  const chip = h('button', { id: 'weather', class: 'weather-chip', type: 'button', hidden: true, 'aria-haspopup': 'dialog', title: 'Weather at the map centre' });
+  const chip = h('button', { id: 'weather', class: 'weather-chip', type: 'button', hidden: true, 'aria-haspopup': 'dialog', title: t('Weather at the map centre') });
   const pop = h('div', { id: 'weather-pop', role: 'dialog', hidden: true });
   $('clock').before(chip);
   document.body.append(pop);
@@ -57,21 +58,22 @@ function initChip() {
     current = w;
     const d = describe(w);
     chip.replaceChildren(icon(d.icon, 16), h('b', {}, `${fmt(w.temp)}°`), h('span', {}, `${fmt(w.wind)} km/h ${compass(w.windDir)}`));
-    chip.title = `${d.text} at the map centre`;
+    chip.title = t('{w} at the map centre', { w: d.text });
     chip.hidden = false;
     if (!pop.hidden) fillPop();
   };
   const fillPop = () => {
     const d = describe(current), v = getView();
     pop.replaceChildren(
-      h('div', { class: 'wp-head' }, icon(d.icon, 28), h('div', {}, h('strong', {}, `${fmt(current.temp, 1)} °C`), h('div', { class: 'muted' }, `${d.text} · map centre ${fmt(v.lat, 2)}°, ${fmt(v.lon, 2)}°`))),
+      h('div', { class: 'wp-head' }, icon(d.icon, 28), h('div', {}, h('strong', {}, `${fmt(current.temp, 1)} °C`), h('div', { class: 'muted' }, `${d.text} · ${t('map centre')} ${fmt(v.lat, 2)}°, ${fmt(v.lon, 2)}°`))),
       h('dl', { class: 'head-list' }),
-      h('div', { class: 'muted wp-src' }, 'Open-Meteo, updated every 10 minutes'),
+      h('div', { class: 'muted wp-src' }, t('Open-Meteo, updated every 10 minutes')),
     );
     list(pop.querySelector('dl'), current);
   };
   chip.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (!current) return;
     pop.hidden = !pop.hidden;
     chip.setAttribute('aria-expanded', String(!pop.hidden));
     if (!pop.hidden) { fillPop(); const r = chip.getBoundingClientRect(); pop.style.top = `${r.bottom + 6}px`; pop.style.right = `${Math.max(8, innerWidth - r.right)}px`; }
@@ -113,17 +115,17 @@ function initSection() {
     if (!p) { sec.hidden = true; return; }
     const sameItem = last && last.it === it;
     if (!force && sameItem && distance(last.lat, last.lon, p.lat, p.lon) < 20_000 && Date.now() - last.t < 10 * 60e3) return;
-    if (!sameItem) { box.replaceChildren(); note.textContent = 'Loading weather …'; }
+    if (!sameItem) { box.replaceChildren(); note.textContent = t('Loading weather …'); }
     sec.hidden = false;
     busy = true;
     try {
       const w = await api(`/api/weather?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`);
       if (selection.it !== it) return;
       list(box, w);
-      note.textContent = layer.id === 'satellites' || (layer.id === 'flights' && !it.ground) ? 'On the ground below' : '';
+      note.textContent = layer.id === 'satellites' || (layer.id === 'flights' && !it.ground) ? t('On the ground below') : '';
       last = { it, lat: p.lat, lon: p.lon, t: Date.now() };
     } catch (e) {
-      if (selection.it === it) { note.textContent = `No weather right now (${e.message})`; last = { it, lat: p.lat, lon: p.lon, t: Date.now() - 9 * 60e3 }; }
+      if (selection.it === it) { note.textContent = t('No weather right now ({e})', { e: e.message }); last = { it, lat: p.lat, lon: p.lon, t: Date.now() - 9 * 60e3 }; }
     } finally { busy = false; }
   };
   onSelection(() => { last = null; update(true); });

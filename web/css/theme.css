@@ -15,6 +15,7 @@
   --ok: #32a467;
   --warn: #ec9a3c;
   --bad: #e76a6e;
+  --note: #fbd065;         /* Gelb: kleinere Meldungen */
 
   --font: "Noto Sans Variable", "Segoe UI", sans-serif;
   --text-size: 13px;

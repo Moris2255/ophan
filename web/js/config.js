@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // ╔══════════════════════════════════════════════════════════════╗
 // ║  FEINTUNING: Verhalten, Farben der Symbole, Karten            ║
 // ║  Farben der Oberfläche stehen in css/theme.css                ║
@@ -39,29 +40,29 @@ export const CONFIG = {
   // labels: welche Beschriftung darüber liegt (Standard: 'standard', null = keine)
   basemaps: {
     satellite: {
-      name: 'Satellite', maxZoom: 19, tone: { brightness: 0.75, contrast: 1.05, saturation: 0.85 },
+      name: t('Satellite'), maxZoom: 19, tone: { brightness: 0.75, contrast: 1.05, saturation: 0.85 },
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      credit: 'Imagery: Esri, Maxar, Earthstar Geographics',
+      credit: t('Imagery: Esri, Maxar, Earthstar Geographics'),
     },
     dark: {
-      name: 'Dark', maxZoom: 16, tone: { brightness: 0.75, contrast: 1.1, saturation: 1 }, labels: 'dark',
+      name: t('Dark'), maxZoom: 16, tone: { brightness: 0.75, contrast: 1.1, saturation: 1 }, labels: 'dark',
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-      credit: 'Map: Esri, HERE, Garmin, © OpenStreetMap',
+      credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
     },
     streets: {
-      name: 'Streets', maxZoom: 19, tone: { brightness: 0.85, contrast: 1, saturation: 0.8 }, labels: null, // Namen sind schon im Bild
+      name: t('Streets'), maxZoom: 19, tone: { brightness: 0.85, contrast: 1, saturation: 0.8 }, labels: null, // Namen sind schon im Bild
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      credit: 'Map: Esri, HERE, Garmin, © OpenStreetMap',
+      credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
     },
   },
   // Beschriftung (Orte, Grenzen) als eigene Schicht darüber
   labels: {
     standard: {
-      maxZoom: 19, credit: 'Places: Esri',
+      maxZoom: 19, credit: t('Places: Esri'),
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     },
     dark: {
-      maxZoom: 16, credit: 'Places: Esri',
+      maxZoom: 16, credit: t('Places: Esri'),
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
     },
   },

@@ -27,6 +27,8 @@ const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
 const ships = await import('../server/sources/ships.js');
 const web = await import('../web/js/util.js');
+const alerts = await import('../server/sources/alerts.js');
+const i18n = await import('../web/js/i18n.js');
 after(() => { util.settings.aisstreamKey = ''; ships.connect(); wss.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 test('Flüge: Fuß und Knoten werden zu Metern', () => {
@@ -151,4 +153,48 @@ test('Live-Stream-Playlist zeigt danach auf den eigenen Server', async () => {
   assert.equal(lines[2], `/api/vision/frame?url=${encodeURIComponent('https://wzmedia.dot.ca.gov/D7/cam.stream/chunklist_w1.m3u8')}`);
   assert.equal(lines[3], '');
   assert.equal(lines[4], `/api/vision/frame?url=${encodeURIComponent('https://cdn.example/seg1.ts')}`);
+});
+
+test('Meldungen: Notfall-Codes, Erdbeben ab 5 und Katastrophen werden einheitlich', () => {
+  const sq = alerts.squawkAlerts([
+    { hex: '~3c6444', flight: 'DLH4AB  ', r: 'D-AIBC', desc: 'AIRBUS A-320', squawk: '7700', alt_baro: 10000, lat: 50, lon: 8 },
+    { hex: 'abc123', squawk: '7600', alt_baro: 'ground', lat: 1, lon: 2 },
+    { hex: 'ffffff', squawk: '1000', lat: 1, lon: 2 }, // kein Notfall
+    { hex: 'eeeeee', squawk: '7500' }, // ohne Position
+  ], 1000);
+  assert.equal(sq.length, 2);
+  assert.deepEqual([sq[0].title, sq[0].level, sq[0].alt, sq[0].ref], ['DLH4AB', 'red', 3048, { layer: 'flights', id: '3c6444' }]);
+  assert.deepEqual([sq[1].title, sq[1].level, sq[1].alt], ['ABC123', 'orange', 0]);
+  assert.equal(alerts.squawkAlerts([{ hex: '~3c6444', squawk: '7700', lat: 50, lon: 8 }], 9999)[0].t, 1000, 'Zeit bleibt die vom ersten Sehen');
+
+  const eq = alerts.quakeAlerts({ features: [
+    { id: 'us1', properties: { mag: 7.1, place: 'East of Hokkaido', time: 5, tsunami: 1, url: 'u' }, geometry: { coordinates: [145, 42, 80.4] } },
+    { id: 'us2', properties: { mag: 4.8, place: 'x', time: 6 }, geometry: { coordinates: [0, 0, 10] } },
+    { id: 'us3', properties: { mag: 6.1, place: 'y', time: 7 }, geometry: { coordinates: [0, 0, 10] } },
+  ] });
+  assert.deepEqual(eq.map((a) => [a.id, a.level, a.depth, a.tsunami]), [['eq-us1', 'red', 80, true], ['eq-us3', 'orange', 10, false]]);
+
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const gd = alerts.disasterAlerts({ features: [
+    { geometry: { coordinates: [120, 15] }, properties: { eventtype: 'TC', eventid: 1, name: 'Tropical Cyclone  NOKAEN-25', alertlevel: 'Red', fromdate: '2026-12-15T00:00:00', todate: '2026-12-18T06:00:00', country: 'Philippines', url: { report: 'r' } } },
+    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'FL', eventid: 2, alertlevel: 'Orange', fromdate: '2026-11-01T00:00:00', todate: '2026-11-10T00:00:00' } }, // längst vorbei
+    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'DR', eventid: 3, alertlevel: 'Red', fromdate: '2026-12-01T00:00:00', todate: '2026-12-18T00:00:00' } }, // Dürre: kein Ereignis von jetzt
+  ] }, now);
+  assert.equal(gd.length, 1);
+  assert.deepEqual([gd[0].kind, gd[0].level, gd[0].name, gd[0].t, gd[0].lat], ['storm', 'red', 'Tropical Cyclone NOKAEN-25', Date.parse('2026-12-15T00:00:00Z'), 15]);
+});
+
+test('Sprache: Englisch ist Standard, Platzhalter werden eingesetzt', () => {
+  assert.equal(i18n.lang, 'en');
+  assert.equal(i18n.t('Flights'), 'Flights');
+  assert.equal(i18n.t('Open {name}', { name: 'OpenSky' }), 'Open OpenSky');
+});
+
+test('Sprache: jeder Text mit Platzhalter hat sie auch auf Deutsch', () => {
+  const src = fs.readFileSync(new URL('../web/js/i18n.js', import.meta.url), 'utf8');
+  const pairs = [...src.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [JSON.parse(m[1]), JSON.parse(m[2])]);
+  assert.ok(pairs.length > 200);
+  const vars = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  for (const [en, de] of pairs) assert.equal(vars(de), vars(en), en);
+  assert.equal(new Set(pairs.map(([en]) => en)).size, pairs.length, 'kein Text doppelt');
 });

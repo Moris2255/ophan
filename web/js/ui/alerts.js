@@ -1,0 +1,128 @@
+// Meldungen: Flugzeuge mit Notfall-Code, starke Erdbeben, Wirbelstürme, Fluten, Vulkane, Waldbrände.
+// Glocke oben rechts mit Zahl, Klick zeigt die Liste. Neue Meldungen erscheinen kurz unten rechts.
+// Daten: /api/alerts (server/sources/alerts.js), jede Minute neu.
+import { viewer } from '../globe.js';
+import { flyTo } from '../control.js';
+import { icon } from '../icons.js';
+import { layers } from '../layers/index.js';
+import { select } from '../selection.js';
+import { ago, api, fmt, h, store } from '../util.js';
+import { t } from '../i18n.js';
+
+const C = window.Cesium;
+const $ = (id) => document.getElementById(id);
+const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note' }[level]).trim();
+const ICON = { squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
+const KIND = { storm: 'Tropical storm', flood: 'Flood', volcano: 'Volcano', wildfire: 'Wildfire' };
+const RECENT = 3 * 3600e3; // nur so frische Meldungen ploppen auf
+
+export function describe(a) {
+  if (a.kind === 'squawk') return {
+    title: a.title,
+    line: t('Squawk {code}: {meaning}', { code: a.code, meaning: t(a.meaning) }),
+    more: [a.type, a.alt ? `${fmt(a.alt)} m` : t('On the ground')].filter(Boolean).join(' · '),
+  };
+  if (a.kind === 'quake') return {
+    title: t('Earthquake M {mag}', { mag: fmt(a.mag, 1) }),
+    line: a.place,
+    more: [t('Depth {d} km', { d: fmt(a.depth) }), a.tsunami && t('Tsunami possible')].filter(Boolean).join(' · '),
+  };
+  return { title: a.name || t(KIND[a.kind]), line: [t(KIND[a.kind]), a.country].filter(Boolean).join(' · '), more: t(a.level === 'red' ? 'Red alert (GDACS)' : 'Orange alert (GDACS)') };
+}
+
+// ---------- Punkt auf der Karte ----------
+let pin = null;
+function showPin(a) {
+  const color = C.Color.fromCssColorString(levelColor(a.level));
+  pin ??= viewer.entities.add({
+    point: { pixelSize: new C.CallbackProperty(() => 10 + 6 * Math.abs(Math.sin(performance.now() / 300)), false), outlineWidth: 2, outlineColor: C.Color.WHITE, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    label: { font: '600 13px "Noto Sans Variable", sans-serif', style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, outlineColor: C.Color.BLACK, pixelOffset: new C.Cartesian2(0, -24), disableDepthTestDistance: Number.POSITIVE_INFINITY },
+  });
+  pin.position = C.Cartesian3.fromDegrees(a.lon, a.lat);
+  pin.point.color = color;
+  pin.label.text = describe(a).title;
+  pin.show = true;
+}
+
+export async function open(a) {
+  if (a.kind === 'squawk') {
+    pin && (pin.show = false);
+    flyTo(a.lat, a.lon, 250_000);
+    const flights = layers.find((l) => l.id === 'flights');
+    for (let i = 0; i < 40; i++) { // das Flugzeug kommt erst mit dem nächsten Nah-Abruf
+      const it = flights?.on && flights.items.get(a.ref.id);
+      if (it) return select(flights, it);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    showPin(a);
+    return;
+  }
+  showPin(a);
+  flyTo(a.lat, a.lon, a.kind === 'quake' ? 600_000 : 1_500_000);
+}
+
+function row(a, onclick) {
+  const d = describe(a);
+  return h('div', { class: `alert-row lvl-${a.level}`, role: 'button', tabindex: 0, onclick, onkeydown: (e) => e.key === 'Enter' && onclick() },
+    h('span', { class: 'alert-icon' }, icon(ICON[a.kind], 16)),
+    h('div', { class: 'alert-text' },
+      h('div', { class: 'alert-title' }, h('strong', {}, d.title), h('span', { class: 'muted' }, ago(a.t))),
+      h('div', {}, d.line), d.more && h('div', { class: 'muted' }, d.more)),
+    a.link && h('a', { class: 'icon-btn', href: a.link, target: '_blank', rel: 'noopener', title: t('More information'), onclick: (e) => e.stopPropagation() }, icon('external-link', 14)));
+}
+
+export function initAlerts() {
+  const badge = h('span', { class: 'alert-badge', hidden: true });
+  const bell = h('button', { id: 'alerts', class: 'icon-btn alerts-btn', type: 'button', title: t('Alerts'), 'aria-label': t('Alerts'), 'aria-haspopup': 'dialog' }, icon('bell', 18), badge);
+  const pop = h('div', { id: 'alerts-pop', role: 'dialog', hidden: true });
+  const toasts = h('div', { id: 'toasts', 'aria-live': 'polite' });
+  ($('weather') ?? $('clock')).before(bell);
+  document.body.append(pop, toasts);
+  let list = [], error = '';
+  const seen = new Set(store.get('alerts.seen', []));
+  const popups = () => store.get('alerts.popups', true);
+
+  const paint = () => {
+    const mute = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(popups()), title: t('Show new alerts as pop-ups'), onclick: (e) => { e.stopPropagation(); store.set('alerts.popups', !popups()); paint(); } },
+      icon(popups() ? 'bell' : 'bell-off', 14), t('Pop-ups'));
+    pop.replaceChildren(
+      h('div', { class: 'ap-head' }, h('strong', {}, t('Alerts')), mute),
+      ...(list.length ? list.map((a) => row(a, () => { pop.hidden = true; open(a); }))
+        : [h('div', { class: 'empty' }, error ? t('No alerts right now ({e})', { e: error }) : t('Nothing happening right now'))]),
+      h('div', { class: 'muted ap-src' }, t('Emergency squawks: adsb.fi · Earthquakes: USGS · Disasters: GDACS')));
+  };
+  bell.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pop.hidden = !pop.hidden;
+    bell.setAttribute('aria-expanded', String(!pop.hidden));
+    if (!pop.hidden) { paint(); const r = bell.getBoundingClientRect(); pop.style.top = `${r.bottom + 6}px`; pop.style.right = `${Math.max(8, innerWidth - r.right - 120)}px`; }
+  });
+  document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
+
+  const toast = (a, more = 0) => {
+    const el = row(a, () => { el.remove(); open(a); });
+    el.classList.add('toast');
+    el.append(h('button', { class: 'icon-btn', type: 'button', title: t('Close'), onclick: (e) => { e.stopPropagation(); el.remove(); } }, icon('x', 14)));
+    if (more) el.querySelector('.alert-text').append(h('div', { class: 'muted' }, t('+{n} more under the bell', { n: more })));
+    toasts.append(el);
+    setTimeout(() => el.remove(), 12_000);
+  };
+
+  const check = async () => {
+    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
+    const fresh = list.filter((a) => !seen.has(a.id));
+    for (const a of fresh) seen.add(a.id);
+    store.set('alerts.seen', [...seen].slice(-400));
+    const show = fresh.filter((a) => Date.now() - a.t < RECENT);
+    if (popups() && show.length) { show.slice(0, 3).forEach((a, i) => toast(a, i === 2 ? show.length - 3 : 0)); }
+    const top = list.some((a) => a.level === 'red') ? 'red' : list.some((a) => a.level === 'orange') ? 'orange' : 'yellow';
+    badge.textContent = list.length > 99 ? '99+' : String(list.length);
+    badge.hidden = !list.length;
+    badge.className = `alert-badge lvl-${top}`;
+    bell.title = list.length ? t('{n} alerts', { n: list.length }) : t('Alerts');
+    if (!pop.hidden) paint();
+  };
+  check();
+  setInterval(() => { if (!document.hidden) check(); }, 60_000);
+}

@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
 import { createMedia } from './media.js';
+import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let media = null, mediaKey = null;
@@ -36,7 +37,7 @@ function paint() {
   $('d-link').hidden = !/^https:\/\//.test(d.link ?? '');
   if (!$('d-link').hidden) $('d-link').href = d.link;
   $('sec-media').hidden = !d.media;
-  $('media-title').textContent = d.mediaTitle ?? 'Image';
+  $('media-title').textContent = d.mediaTitle ?? t('Image');
   const key = d.media ? `${layer.id}/${it.id}/${d.media.images?.[0]?.url ?? ''}` : null;
   if (key !== mediaKey) {
     media?.stop();
@@ -56,7 +57,7 @@ function section(id) { // auf- und zuklappbar, merkt sich den Zustand
 }
 
 export function initDetails() {
-  $('d-tools').append(iconButton('crosshair', 'Fly there', focus), iconButton('x', 'Close selection', clear));
+  $('d-tools').append(iconButton('crosshair', t('Fly there'), focus), iconButton('x', t('Close selection'), clear));
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));
   $('btn-follow').addEventListener('click', () => follow(!following()));

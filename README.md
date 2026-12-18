@@ -2,7 +2,7 @@
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Ophan-Setup-0.5.0.exe` doppelklicken.
+**Installieren:** `dist/Ophan-Setup-0.6.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
 **Wie alles aufgebaut ist und wie man etwas fest einbaut:** siehe [AUFBAU.md](AUFBAU.md).
 
@@ -41,7 +41,8 @@ Bei einer Kamera schaltet das Scan-Symbol oben rechts im Bild die Analyse ein: R
 Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Names“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
 Die Leisten links und rechts lassen sich am Rand breiter und schmaler ziehen, Doppelklick auf den Rand setzt sie zurück.
 Oben rechts steht das Wetter in der Kartenmitte (ab etwa Landesgröße, Klick zeigt alles). Rechts in der Auswahl steht das Wetter dort, wo das Objekt gerade ist.
-Die Oberfläche ist auf Englisch.
+Die Glocke oben rechts sammelt, was gerade passiert: Flugzeuge mit Notfall-Code (7500 Entführung, 7600 Funkausfall, 7700 Notfall), Erdbeben ab Stärke 5 und Wirbelstürme, Fluten, Vulkane und Waldbrände mit Warnstufe Orange oder Rot. Neue Meldungen erscheinen kurz unten rechts (in der Liste mit „Pop-ups“ abschaltbar). Klick auf eine Meldung fliegt hin, beim Flugzeug wird es gleich ausgewählt.
+Die Oberfläche gibt es auf Englisch und Deutsch, umstellen unter Layers → Language.
 
 ## Woher die Daten kommen
 
@@ -60,6 +61,9 @@ Die Oberfläche ist auf Englisch.
 | Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |
 | Kartenbilder | Esri | |
 | Ortssuche | Photon (OpenStreetMap) | |
+| Notfall-Codes | adsb.fi, ersatzweise adsb.lol | jede Minute, höchstens eine Abfrage pro Sekunde |
+| Erdbeben | USGS | ab Stärke 5, letzte 24 h, alle 5 min |
+| Katastrophen | GDACS (EU/UN) | Warnstufe Orange/Rot, alle 30 min |
 
 Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` deshalb nicht viel kleiner machen.
 **Bevor du Ophan veröffentlichst oder verkaufst,** die Bedingungen jeder Quelle prüfen. OpenSky und Transitous erlauben zum Beispiel nur nicht-kommerzielle Nutzung, Transitous will außerdem offenen Quellcode und eine Kontaktadresse (`contact` in `einstellungen.json`).

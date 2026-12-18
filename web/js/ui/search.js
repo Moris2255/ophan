@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select } from '../selection.js';
 import { api, distance, h } from '../util.js';
+import { lang, t } from '../i18n.js';
 
 const input = document.getElementById('search'), box = document.getElementById('results');
 let results = [], active = 0, run = 0, timer;
@@ -34,7 +35,7 @@ function paint() {
   box.hidden = !input.value.trim();
   box.replaceChildren(...(results.length ? results.map((r, i) => h('button', {
     type: 'button', role: 'option', class: 'result', 'aria-selected': String(i === active), onclick: () => pick(i),
-  }, icon(r.icon), h('span', { class: 'name' }, r.name), h('span', { class: 'muted' }, r.info))) : [h('div', { class: 'empty' }, 'Nothing found')]));
+  }, icon(r.icon), h('span', { class: 'name' }, r.name), h('span', { class: 'muted' }, r.info))) : [h('div', { class: 'empty' }, t('Nothing found'))]));
 }
 
 function pick(i) {
@@ -55,7 +56,7 @@ async function search() {
   results = objects; active = 0;
   if (objects.length) paint();
   let places = [];
-  try { places = await api(`/api/places?q=${encodeURIComponent(term)}`); } catch { /* ohne Orte weiter */ }
+  try { places = await api(`/api/places?lang=${lang}&q=${encodeURIComponent(term)}`); } catch { /* ohne Orte weiter */ }
   if (id !== run) return;
   results = [...objects, ...places.map((p) => ({ icon: 'map-pin', name: p.name, info: p.info, open: () => openPlace(p) }))];
   paint();

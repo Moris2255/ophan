@@ -11,14 +11,18 @@ import { initSidebar } from './ui/sidebar.js';
 import { initToolbar, showCoord } from './ui/toolbar.js';
 import { initResize } from './ui/resize.js';
 import { initWeather } from './ui/weather.js';
+import { initAlerts } from './ui/alerts.js';
+import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
 
+translatePage();
 initSidebar();
 initToolbar();
 initDetails();
 initResize();
 initWeather();
+initAlerts();
 initSearch();
 for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();

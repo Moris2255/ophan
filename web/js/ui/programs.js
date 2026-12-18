@@ -2,6 +2,7 @@
 import { icon } from '../icons.js';
 import { act, errorOf, inApp, isOn, loadPrograms, openWindow, programs, setOn } from '../programs.js';
 import { h, iconButton } from '../util.js';
+import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let message = '';
@@ -14,40 +15,40 @@ const attempt = (fn) => async () => {
 const reload = attempt(loadPrograms);
 
 function row(p) {
-  const on = isOn(p), error = errorOf(p);
-  const toggle = p.script && iconButton(on ? 'eye' : 'eye-off', on ? 'Turn off' : 'Turn on', attempt(() => setOn(p, !on)), { 'aria-pressed': String(on) });
+  const on = isOn(p), error = t(errorOf(p));
+  const toggle = p.script && iconButton(on ? 'eye' : 'eye-off', on ? t('Turn off') : t('Turn on'), attempt(() => setOn(p, !on)), { 'aria-pressed': String(on) });
   toggle?.classList?.add('eye');
   return h('div', { class: `source program${p.script && !on ? ' off' : ''}` },
     h('div', { class: 'source-head' }, icon(p.icon), h('strong', { class: 'name' }, p.name),
-      inApp && iconButton('folder-open', 'Open folder', attempt(() => act('folder', { id: p.id }))), toggle),
+      inApp && iconButton('folder-open', t('Open folder'), attempt(() => act('folder', { id: p.id }))), toggle),
     p.description && h('div', { class: 'muted' }, p.description),
     error && h('div', { class: 'error' }, error),
     (p.view || p.start) && h('div', { class: 'program-buttons' },
-      p.view && h('button', { class: 'btn', type: 'button', onclick: () => openWindow(p) }, icon('app-window', 14), 'Open'),
-      p.start && inApp && h('button', { class: 'btn', type: 'button', onclick: attempt(() => act('start', { id: p.id })) }, icon('play', 14), 'Start')));
+      p.view && h('button', { class: 'btn', type: 'button', onclick: () => openWindow(p) }, icon('app-window', 14), t('Open')),
+      p.start && inApp && h('button', { class: 'btn', type: 'button', onclick: attempt(() => act('start', { id: p.id })) }, icon('play', 14), t('Start'))));
 }
 
 function paint() {
   $('program-error').textContent = message;
   $('program-error').hidden = !message;
-  $('program-list').replaceChildren(...(programs.length ? programs.map(row) : [h('div', { class: 'empty' }, 'No programs yet')]));
+  $('program-list').replaceChildren(...(programs.length ? programs.map(row) : [h('div', { class: 'empty' }, t('No programs yet'))]));
   for (const b of document.querySelectorAll('.only-app')) b.hidden = !inApp;
 }
 
 export function initPrograms() {
-  const name = h('input', { class: 'field', type: 'text', placeholder: 'Name', maxlength: '60', 'aria-label': 'Name of the new program' });
+  const name = h('input', { class: 'field', type: 'text', placeholder: 'Name', maxlength: '60', 'aria-label': t('Name of the new program') });
   const form = h('form', { class: 'key-form', hidden: true, onsubmit: (e) => {
     e.preventDefault();
     if (!name.value.trim()) return;
     attempt(async () => { await act('new', { name: name.value }); name.value = ''; form.hidden = true; await loadPrograms(); })();
-  } }, name, h('button', { class: 'btn primary', type: 'submit' }, 'Create'));
+  } }, name, h('button', { class: 'btn primary', type: 'submit' }, t('Create')));
   $('program-actions').append(
     h('div', { class: 'program-buttons' },
-      h('button', { class: 'btn only-app', type: 'button', title: 'Add an EXE, script, shortcut or HTML file', onclick: attempt(async () => { if ((await act('add')).ok) await loadPrograms(); }) }, icon('plus', 14), 'Add'),
-      h('button', { class: 'btn', type: 'button', title: 'Create your own script from a template', onclick: () => { form.hidden = !form.hidden; if (!form.hidden) name.focus(); } }, icon('file-plus', 14), 'New'),
+      h('button', { class: 'btn only-app', type: 'button', title: t('Add an EXE, script, shortcut or HTML file'), onclick: attempt(async () => { if ((await act('add')).ok) await loadPrograms(); }) }, icon('plus', 14), t('Add')),
+      h('button', { class: 'btn', type: 'button', title: t('Create your own script from a template'), onclick: () => { form.hidden = !form.hidden; if (!form.hidden) name.focus(); } }, icon('file-plus', 14), t('New')),
       h('span', { class: 'gap' }),
-      h('button', { class: 'icon-btn only-app', type: 'button', title: 'Open programs folder', 'aria-label': 'Open programs folder', onclick: attempt(() => act('folder')) }, icon('folder-open')),
-      iconButton('refresh-cw', 'Reload', reload)),
+      h('button', { class: 'icon-btn only-app', type: 'button', title: t('Open programs folder'), 'aria-label': t('Open programs folder'), onclick: attempt(() => act('folder')) }, icon('folder-open')),
+      iconButton('refresh-cw', t('Reload'), reload)),
     form, h('div', { id: 'program-error', class: 'error', hidden: true }));
   reload();
 }

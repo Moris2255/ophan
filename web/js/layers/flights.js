@@ -4,6 +4,7 @@ import { getView } from '../globe.js';
 import { arrow } from '../symbols.js';
 import { advance, ago, api, arc, distance, fmt } from '../util.js';
 import { Layer, poll } from './layer.js';
+import { t } from '../i18n.js';
 
 const C = window.Cesium;
 const MAX_AGE = 20 * 60e3; // ohne neue Meldung nach 20 min ausblenden
@@ -93,35 +94,35 @@ class Flights extends Layer {
     const airport = (p) => `${p.municipality} (${p.iata_code || p.icao_code})`;
     return {
       title: this.label(it),
-      subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? 'On the ground' : 'Aircraft'),
+      subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? t('On the ground') : t('Aircraft')),
       head: [
-        ['Last update', ago(it.t)],
-        r && ['From', airport(r.origin)],
-        r && ['To', airport(r.destination)],
-        ['Source', it.src],
+        [t('Last update'), ago(it.t)],
+        r && [t('From'), airport(r.origin)],
+        r && [t('To'), airport(r.destination)],
+        [t('Source'), it.src],
       ],
       rows: [
-        ['Altitude', it.ground ? 'on the ground' : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
-        ['Speed', `${fmt(it.gs * KMH)} km/h`],
-        ['Climb / descent', `${fmt(it.vr, 1)} m/s`],
-        ['Track', `${fmt(it.trk)}°`],
-        ['Type', a ? `${a.manufacturer} ${a.type}` : it.desc || it.type],
-        ['Registration', it.reg || a?.registration],
-        ['Owner', a?.registered_owner],
-        ['Country', a?.registered_owner_country_name || it.country],
+        [t('Altitude'), it.ground ? t('on the ground') : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
+        [t('Speed'), `${fmt(it.gs * KMH)} km/h`],
+        [t('Climb / descent'), `${fmt(it.vr, 1)} m/s`],
+        [t('Track'), `${fmt(it.trk)}°`],
+        [t('Type'), a ? `${a.manufacturer} ${a.type}` : it.desc || it.type],
+        [t('Registration'), it.reg || a?.registration],
+        [t('Owner'), a?.registered_owner],
+        [t('Country'), a?.registered_owner_country_name || it.country],
         ['Transponder', it.id.toUpperCase()],
         ['Squawk', it.sq],
       ],
-      media: a?.url_photo_thumbnail ? { images: [{ label: 'Photo', url: a.url_photo_thumbnail }], by: 'airport-data.com' } : null,
-      mediaTitle: 'Photo',
+      media: a?.url_photo_thumbnail ? { images: [{ label: t('Photo'), url: a.url_photo_thumbnail }], by: 'airport-data.com' } : null,
+      mediaTitle: t('Photo'),
     };
   }
 }
 
 export default new Flights({
-  id: 'flights', name: 'Flights', icon: 'plane', sources: ['opensky', 'adsb'], size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
+  id: 'flights', name: t('Flights'), icon: 'plane', sources: ['opensky', 'adsb'], size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
   groups: [
-    { id: 'air', name: 'Airborne', color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
-    { id: 'ground', name: 'On the ground', color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },
+    { id: 'air', name: t('Airborne'), color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
+    { id: 'ground', name: t('On the ground'), color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },
   ],
 });

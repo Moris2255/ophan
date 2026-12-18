@@ -19,7 +19,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `electron.js` | Fenster, Start des Servers, Umzug alter Daten |
 | `server/server.js` | alle Adressen (`/api/...`), liefert die Oberfläche aus, hört nur auf 127.0.0.1 |
 | `server/util.js` | `get()` zum Abrufen, `cached()` zum Zwischenspeichern, `report()` für den Status je Quelle |
-| `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras) |
+| `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras, Wetter, Meldungen) |
 | `server/vision.js` | Erkennungsmodell bereitstellen, Kamerabilder und Live-Streams durchreichen |
 | `server/programs.js` | eigene Programme (Plug-ins) finden, starten, prüfen |
 | `web/index.html` | Gerüst der Oberfläche |
@@ -30,7 +30,8 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/control.js` | Maus, Zoom, Kameraflüge, Verfolgen |
 | `web/js/selection.js` | Anklicken, Hinfliegen, Verfolgen |
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
-| `web/js/ui/` | linke Leiste, Suche, Werkzeuge, rechte Leiste, Kamerabild |
+| `web/js/ui/` | linke Leiste, Suche, Werkzeuge, rechte Leiste, Kamerabild, Wetter, Meldungen (Glocke) |
+| `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
 | `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
 | `test/ophan.test.js` | Tests, laufen mit `npm test` |
@@ -80,7 +81,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 
 ## Regeln, damit es gut funktioniert
 
-1. **Texte in der App auf Englisch**, kurz und einfach (Doku und Kommentare bleiben deutsch).
+1. **Texte in der App auf Englisch geschrieben und in `t('…')` gepackt**, kurz und einfach. Die deutsche Fassung kommt in die Liste `DE` in `web/js/i18n.js` (Platzhalter wie `{name}` in beiden gleich, `npm test` prüft das). Feste Texte in `index.html` bekommen `data-t`. Doku und Kommentare bleiben deutsch.
 2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter „Sources“ eingetragen.
 3. **Nur offene, öffentliche Daten.** Nichts Militärisches, keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.

@@ -197,3 +197,27 @@ body.resizing #globe { pointer-events: none; }
   body.has-details #zoom { right: calc(var(--right) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- Meldungen (Glocke, Liste, Einblendungen) ---------- */
+.alerts-btn { position: relative; margin-left: 8px; -webkit-app-region: no-drag; }
+.alert-badge { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; color: var(--bg); background: var(--note); pointer-events: none; }
+.alert-badge.lvl-red { background: var(--bad); color: var(--text); }
+.alert-badge.lvl-orange { background: var(--warn); }
+#alerts-pop { position: fixed; z-index: 20; width: 360px; max-height: min(70vh, 560px); overflow: auto; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+#alerts-pop .ap-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+#alerts-pop .ap-head .chip { display: inline-flex; gap: 6px; align-items: center; }
+#alerts-pop .ap-src { margin-top: 10px; font-size: 11px; }
+.alert-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: var(--radius); cursor: pointer; border-left: 3px solid var(--note); }
+.alert-row + .alert-row { margin-top: 4px; }
+.alert-row:hover, .alert-row:focus-visible { background: var(--panel-2); outline: none; }
+.alert-row.lvl-red { border-left-color: var(--bad); }
+.alert-row.lvl-orange { border-left-color: var(--warn); }
+.alert-row .alert-icon { margin-top: 1px; color: var(--muted); }
+.alert-row.lvl-red .alert-icon { color: var(--bad); }
+.alert-row.lvl-orange .alert-icon { color: var(--warn); }
+.alert-text { flex: 1; min-width: 0; font-size: var(--small); line-height: 1.4; }
+.alert-title { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.alert-title .muted { white-space: nowrap; font-size: 11px; }
+#toasts { position: fixed; right: 64px; bottom: 36px; z-index: 30; display: grid; gap: 8px; width: 340px; pointer-events: none; }
+.alert-row.toast { pointer-events: auto; background: var(--panel); border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); animation: toast-in .25s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }

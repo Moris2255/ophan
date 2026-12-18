@@ -3,6 +3,7 @@ import { CONFIG } from '../config.js';
 import { scene } from '../globe.js';
 import { api, fmt } from '../util.js';
 import { Layer, names, poll } from './layer.js';
+import { t } from '../i18n.js';
 
 const C = window.Cesium;
 const scratch = new C.Cartesian3();
@@ -86,12 +87,12 @@ class Satellites extends Layer {
     const year = Number(it.year);
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [['Altitude', c && `${fmt(c.height / 1000)} km`], ['Speed', speed ? `${fmt(speed * 3.6)} km/h` : null], ['Source', 'CelesTrak']],
+      head: [[t('Altitude'), c && `${fmt(c.height / 1000)} km`], [t('Speed'), speed ? `${fmt(speed * 3.6)} km/h` : null], [t('Source'), 'CelesTrak']],
       rows: [
-        ['Orbital period', it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
-        ['Inclination', it.incl != null ? `${fmt(it.incl, 1)}°` : null],
-        ['Launched', String(year < 57 ? 2000 + year : 1900 + year)],
-        ['NORAD ID', it.id],
+        [t('Orbital period'), it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
+        [t('Inclination'), it.incl != null ? `${fmt(it.incl, 1)}°` : null],
+        [t('Launched'), String(year < 57 ? 2000 + year : 1900 + year)],
+        [t('NORAD ID'), it.id],
       ],
     };
   }
@@ -105,13 +106,13 @@ class Satellites extends Layer {
 
 const { colors } = CONFIG;
 const layer = new Satellites({
-  id: 'satellites', name: 'Satellites', icon: 'satellite', sources: ['celestrak'], size: 8, labelDistance: 1, focus: 0,
+  id: 'satellites', name: t('Satellites'), icon: 'satellite', sources: ['celestrak'], size: 8, labelDistance: 1, focus: 0,
   groups: [
-    { id: 'station', name: 'Space stations and capsules', color: colors.station },
+    { id: 'station', name: t('Space stations and capsules'), color: colors.station },
     { id: 'nav', name: 'Navigation (GPS, Galileo …)', color: colors.nav },
-    { id: 'earth', name: 'Weather and Earth observation', color: colors.earth },
+    { id: 'earth', name: t('Weather and Earth observation'), color: colors.earth },
     { id: 'starlink', name: 'Starlink', color: colors.starlink, on: false },
-    { id: 'other', name: 'All others', color: colors.satOther, on: false },
+    { id: 'other', name: t('All others'), color: colors.satOther, on: false },
   ],
 });
 export default layer;

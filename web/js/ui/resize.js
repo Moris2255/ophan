@@ -1,5 +1,6 @@
 // Seitenleisten breiter oder schmaler ziehen. Doppelklick auf den Rand = Standardbreite.
 import { store } from '../util.js';
+import { t } from '../i18n.js';
 
 const LIMITS = { left: [220, 560], right: [240, 640] };
 
@@ -8,7 +9,7 @@ export function initResize() {
     const panel = document.getElementById(id);
     const grip = document.createElement('div');
     grip.className = `grip grip-${side}`;
-    grip.title = 'Drag to resize, double-click to reset';
+    grip.title = t('Drag to resize, double-click to reset');
     panel.append(grip);
     const set = (w) => {
       if (w == null) { document.body.style.removeProperty(`--${side}`); store.set(`width.${side}`, null); return; }

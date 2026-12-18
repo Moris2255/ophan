@@ -6,6 +6,7 @@ import { camera, getView } from '../globe.js';
 import { tile } from '../symbols.js';
 import { ago, api, bearing, clock, decodeLine, distance, fmt } from '../util.js';
 import { Layer, poll } from './layer.js';
+import { t } from '../i18n.js';
 
 const C = window.Cesium;
 const scratch = new C.Cartesian3();
@@ -85,20 +86,20 @@ class Trains extends Layer {
     if (it.gps) {
       return {
         title: it.name, subtitle: it.op,
-        head: [['Last update', ago(it.t)], ['From', it.from], ['To', it.to], ['Source', it.src]],
-        rows: [['Speed', `${fmt(it.kmh)} km/h`], ['Next stop', it.next]],
+        head: [[t('Last update'), ago(it.t)], [t('From'), it.from], [t('To'), it.to], [t('Source'), it.src]],
+        rows: [[t('Speed'), `${fmt(it.kmh)} km/h`], [t('Next stop'), it.next]],
       };
     }
     const s = it.cur, late = s ? Math.round((s.arr - s.sArr) / 60e3) : 0;
     const moving = s && it.f > 0 && it.f < 1;
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [['Last stop', s?.from], ['Next stop', s?.to], ['Arrival', s && clock(s.arr)], ['Source', 'Transitous']],
+      head: [[t('Last stop'), s?.from], [t('Next stop'), s?.to], [t('Arrival'), s && clock(s.arr)], [t('Source'), 'Transitous']],
       rows: [
-        ['Delay', it.live ? (late > 0 ? `+${late} min` : 'on time') : 'no live data'],
-        ['Avg. speed on this leg', moving ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : s ? 'standing in the station' : null],
-        ['Departure', s && clock(s.dep)],
-        ['Position', it.live ? 'estimated from live timetable' : 'estimated from timetable'],
+        [t('Delay'), it.live ? (late > 0 ? `+${late} min` : t('on time')) : t('no live data')],
+        [t('Avg. speed on this leg'), moving ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : s ? t('standing in the station') : null],
+        [t('Departure'), s && clock(s.dep)],
+        ['Position', it.live ? t('estimated from live timetable') : t('estimated from timetable')],
       ],
     };
   }
@@ -107,10 +108,10 @@ class Trains extends Layer {
 const { colors } = CONFIG;
 const group = (id, name, color) => ({ id, name, color, image: tile('train-front', color) });
 export default new Trains({
-  id: 'trains', name: 'Trains', icon: 'train-front', sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
+  id: 'trains', name: t('Trains'), icon: 'train-front', sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
   groups: [
-    group('long', 'Long distance', colors.trains),
-    group('regio', 'Regional', colors.trainsRegio),
-    group('city', 'Metro, suburban, tram', colors.trainsCity),
+    group('long', t('Long distance'), colors.trains),
+    group('regio', t('Regional'), colors.trainsRegio),
+    group('city', t('Metro, suburban, tram'), colors.trainsCity),
   ],
 });

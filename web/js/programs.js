@@ -7,6 +7,7 @@ import { clear, onSelection, select, selection } from './selection.js';
 import { tile } from './symbols.js';
 import { addLayerRow } from './ui/sidebar.js';
 import { api, h, iconButton, store } from './util.js';
+import { t } from './i18n.js';
 
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
@@ -42,7 +43,7 @@ class ProgramLayer extends Layer {
     return {
       title: it.name, subtitle: this.name, link: it.link, rows: [],
       head: Object.entries(it.info ?? {}).map(([k, v]) => [k, v == null ? '' : String(v)]),
-      media: it.image ? { images: [{ label: 'Image', url: it.image }] } : null,
+      media: it.image ? { images: [{ label: t('Image'), url: it.image }] } : null,
     };
   }
 }
@@ -154,7 +155,7 @@ export function openWindow(p) {
   const frame = h('iframe', { src: p.view, title: p.name, allow: 'fullscreen; clipboard-write' });
   const close = () => { windows.delete(p.id); box.remove(); };
   const head = h('div', { class: 'window-head' }, h('strong', { class: 'name' }, p.name),
-    iconButton('refresh-cw', 'Reload', () => { frame.src = p.view; }), iconButton('x', 'Close', close));
+    iconButton('refresh-cw', t('Reload'), () => { frame.src = p.view; }), iconButton('x', t('Close'), close));
   const box = h('div', { class: 'window', role: 'dialog', 'aria-label': p.name }, head, frame);
   const map = $('map').getBoundingClientRect(), at = 24 + (windows.size % 6) * 28;
   box.style.width = `${Math.min(p.width ?? 460, map.width - 80)}px`;

@@ -1,5 +1,6 @@
 // Kleine Helfer: HTML bauen, Daten holen, Zahlen schreiben, Geometrie.
 import { icon } from './icons.js';
+import { lang, locale, t } from './i18n.js';
 
 const C = window.Cesium;
 
@@ -33,16 +34,16 @@ export const store = {
 };
 
 // ---------- Zahlen und Zeiten ----------
-export const fmt = (n, digits = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
+export const fmt = (n, digits = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 export function ago(ms) {
   if (!ms) return '–';
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return `${s} s ago`;
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  return `${fmt(s / 3600, 1)} h ago`;
+  if (s < 60) return t('{n} s ago', { n: s });
+  if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) });
+  return t('{n} h ago', { n: fmt(s / 3600, 1) });
 }
-export const coord = (lat, lon) => `${fmt(Math.abs(lat), 4)}° ${lat >= 0 ? 'N' : 'S'}, ${fmt(Math.abs(lon), 4)}° ${lon >= 0 ? 'E' : 'W'}`;
+export const coord = (lat, lon) => `${fmt(Math.abs(lat), 4)}° ${lat >= 0 ? 'N' : 'S'}, ${fmt(Math.abs(lon), 4)}° ${lon >= 0 ? (lang === 'de' ? 'O' : 'E') : 'W'}`;
 export const distText = (m) => (m < 1000 ? `${fmt(m)} m` : m < 100000 ? `${fmt(m / 1000, 1)} km` : `${fmt(m / 1000)} km`);
 
 // ---------- Geometrie auf der Kugel ----------

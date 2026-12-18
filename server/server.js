@@ -10,6 +10,7 @@ import * as ships from './sources/ships.js';
 import { satellites } from './sources/satellites.js';
 import * as trains from './sources/trains.js';
 import { weather } from './sources/weather.js';
+import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
 import * as programs from './programs.js';
 import * as vision from './vision.js';
@@ -39,7 +40,8 @@ const word = (url, k) => (url.searchParams.get(k) || '').replace(/[^\w-]/g, '');
 async function places(url) {
   const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
   if (!term) return [];
-  const e = await cached(`place-${term.toLowerCase()}`, 24 * 3600e3, () => get(`https://photon.komoot.io/api/?lang=en&limit=6&q=${encodeURIComponent(term)}`, { timeout: 8000 }));
+  const lang = url.searchParams.get('lang') === 'de' ? 'de' : 'en';
+  const e = await cached(`place-${lang}-${term.toLowerCase()}`, 24 * 3600e3, () => get(`https://photon.komoot.io/api/?lang=${lang}&limit=6&q=${encodeURIComponent(term)}`, { timeout: 8000 }));
   return e.value.features.filter((f) => f.properties.name).map(({ properties: p, geometry: g }) => ({
     name: p.name, info: [p.state, p.country].filter(Boolean).join(', '), lon: g.coordinates[0], lat: g.coordinates[1], extent: p.extent,
   }));
@@ -55,6 +57,7 @@ const API = {
   '/api/trains/view': (u) => trains.view({ w: num(u, 'w'), s: num(u, 's'), e: num(u, 'e'), n: num(u, 'n'), level: u.searchParams.get('level') }),
   '/api/cameras': () => cameras.cameras(),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
+  '/api/alerts': () => alerts(),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact } }),
