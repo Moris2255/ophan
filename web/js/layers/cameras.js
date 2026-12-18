@@ -19,7 +19,7 @@ class Cameras extends Layer {
       title: it.name, subtitle: it.place,
       head: [['Betreiber', it.by], ['Ort', coord(it.lat, it.lon)]],
       rows: [],
-      media: it.images.length || it.stream || it.video ? it : null,
+      media: it.images.length || it.stream || it.video ? { ...it, analyse: true } : null,
       mediaTitle: it.stream ? 'Live-Video' : 'Kamerabild',
     };
   }

@@ -1,13 +1,14 @@
-# Orbis
+# Ophan
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Orbis-Setup-0.3.0.exe` doppelklicken.
+**Installieren:** `dist/Ophan-Setup-0.4.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
+**Wie alles aufgebaut ist und wie man etwas fest einbaut:** siehe [AUFBAU.md](AUFBAU.md).
 
 ## Entwickeln
 
-**Starten:** Doppelklick auf `Orbis starten.bat` (oder `npm start`). Nach einem frischen Download vorher einmal `npm install`.
+**Starten:** Doppelklick auf `Ophan starten.bat` (oder `npm start`). Nach einem frischen Download vorher einmal `npm install`.
 **Im Browser:** `npm run web`, dann http://127.0.0.1:4173 öffnen. Praktisch beim Feintuning: ändern, speichern, F5.
 
 ## Feintuning
@@ -36,6 +37,7 @@ Für eigene Punkte auf der Karte reicht ein Karten-Skript (PROGRAMME.md). Fest e
 ## Bedienung
 
 Ziehen dreht, Mausrad zoomt, rechte Maustaste kippt. Strg + K öffnet die Suche, Esc schließt Auswahl und Werkzeuge.
+Bei einer Kamera schaltet das Scan-Symbol oben rechts im Bild die Analyse ein: Rahmen um Autos, LKW, Busse, Räder und Personen, bei Videos mit Nummer und Zähler. Anklicken hebt ein Fahrzeug hervor. Beim ersten Mal lädt die App dafür einmalig ein Erkennungsmodell (115 MB, RF-DETR, Apache 2.0).
 Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Namen“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
 
 ## Woher die Daten kommen
@@ -51,11 +53,12 @@ Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es f
 | Züge Finnland, USA, Kanada | Digitraffic, Amtraker | echtes GPS |
 | Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe |
 | Kameras | London, Finnland, Kalifornien, Island, Kanada, Hongkong, Neuseeland, Singapur | nur von Behörden veröffentlichte |
+| Fahrzeug-Erkennung | RF-DETR small (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
 | Kartenbilder | Esri | |
 | Ortssuche | Photon (OpenStreetMap) | |
 
 Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` deshalb nicht viel kleiner machen.
-**Bevor du Orbis veröffentlichst oder verkaufst,** die Bedingungen jeder Quelle prüfen. OpenSky und Transitous erlauben zum Beispiel nur nicht-kommerzielle Nutzung, Transitous will außerdem offenen Quellcode und eine Kontaktadresse (`contact` in `einstellungen.json`).
+**Bevor du Ophan veröffentlichst oder verkaufst,** die Bedingungen jeder Quelle prüfen. OpenSky und Transitous erlauben zum Beispiel nur nicht-kommerzielle Nutzung, Transitous will außerdem offenen Quellcode und eine Kontaktadresse (`contact` in `einstellungen.json`).
 
 ## Ordner
 
@@ -63,4 +66,4 @@ Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` 
 - `daten/` Zwischenspeicher, kann gelöscht werden
 - `einstellungen.json` dein Schlüssel, liegt nur auf diesem PC und wird von Git ignoriert
 - `vorlagen/` Beispiel und Vorlage für eigene Programme
-- In der installierten App liegen `daten` und `einstellungen.json` in `%APPDATA%\Orbis`
+- In der installierten App liegen `daten` und `einstellungen.json` in `%APPDATA%\Ophan`

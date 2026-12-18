@@ -1,6 +1,6 @@
-# Eigene Programme in Orbis
+# Eigene Programme in Ophan
 
-Links gibt es den Reiter **Programme**. Jedes Programm ist ein Unterordner von `C:\Users\<dein Name>\Orbis\Programme`.
+Links gibt es den Reiter **Programme**. Jedes Programm ist ein Unterordner von `C:\Users\<dein Name>\Ophan\Programme`.
 
 ## Drei Arten
 
@@ -10,14 +10,14 @@ Links gibt es den Reiter **Programme**. Jedes Programm ist ein Unterordner von `
 | **Webseite oder Spiel** (HTML) | öffnet sich als Fenster über der Karte | „Hinzufügen“ klicken und HTML-Datei auswählen |
 | **Karten-Skript** (JavaScript) | zeigt eigene Daten auf der Weltkugel, mit eigener Ebene | „Neu“ klicken, Name eingeben, `main.js` bearbeiten |
 
-Beim Hinzufügen bleibt dein Programm, wo es ist. Orbis merkt sich nur den Weg dorthin.
+Beim Hinzufügen bleibt dein Programm, wo es ist. Ophan merkt sich nur den Weg dorthin.
 Nach Änderungen auf „Neu laden“ klicken (runder Pfeil). Zum Entfernen den Unterordner löschen.
 
 **Achtung:** Karten-Skripte und gestartete Programme dürfen alles, was du auch darfst. Nur eigene oder vertrauenswürdige benutzen.
 
 ## programm.json
 
-Alles ist freiwillig. Ohne Datei nimmt Orbis `index.html` als Fenster oder `main.js` als Skript.
+Alles ist freiwillig. Ohne Datei nimmt Ophan `index.html` als Fenster oder `main.js` als Skript.
 
 ```json
 {
@@ -37,14 +37,14 @@ Alles ist freiwillig. Ohne Datei nimmt Orbis `index.html` als Fenster oder `main
 - `view`: Seite fürs Fenster, Datei oder Adresse (`http://127.0.0.1:3000` geht auch)
 - `start`: Programm oder Adresse für den Knopf „Starten“
 - `root`: wo die Dateien liegen, falls nicht im selben Ordner
-- `hosts`: Server, von denen das Skript mit `orbis.fetch` Daten holen darf
+- `hosts`: Server, von denen das Skript mit `ophan.fetch` Daten holen darf
 - `icon`: Namen stehen in `web/js/icons.js`, zum Beispiel `rocket`, `star`, `flag`, `bell`, `car`, `cloud`
 
 ## Karten-Skript
 
 ```js
-export default function (orbis) {
-  orbis.addLayer({
+export default function (ophan) {
+  ophan.addLayer({
     name: 'Meine Orte',
     icon: 'star',
     color: '#238551',
@@ -61,14 +61,14 @@ Die Ebene ist automatisch in der Liste, in der Suche und rechts in der Auswahl.
 
 | Befehl | Macht |
 |---|---|
-| `orbis.addLayer({...})` | neue Ebene, mit `groups: [{ id, name, color }]` auch mit Untergruppen |
-| `orbis.addButton({ icon, title, onclick })` | Knopf bei den Werkzeugen |
-| `orbis.flyTo(lat, lon, höhe)` | Kamera fliegt hin |
-| `orbis.fetch(url)` | Daten holen (JSON), mit `{ type: 'text' }` als Text |
-| `orbis.onSelect(fn)` | wird bei jedem Klick auf ein Objekt gerufen, `null` heißt nichts ausgewählt |
-| `orbis.store.get(name)` / `.set(name, wert)` | etwas merken |
-| `orbis.openWindow()` | das Fenster aus `view` öffnen |
-| `orbis.onStop(fn)` | aufräumen, wenn das Programm ausgeschaltet wird |
-| `orbis.viewer`, `orbis.Cesium` | voller Zugriff auf die Karte ([Cesium-Anleitung](https://cesium.com/learn/cesiumjs/ref-doc/)) |
+| `ophan.addLayer({...})` | neue Ebene, mit `groups: [{ id, name, color }]` auch mit Untergruppen |
+| `ophan.addButton({ icon, title, onclick })` | Knopf bei den Werkzeugen |
+| `ophan.flyTo(lat, lon, höhe)` | Kamera fliegt hin |
+| `ophan.fetch(url)` | Daten holen (JSON), mit `{ type: 'text' }` als Text |
+| `ophan.onSelect(fn)` | wird bei jedem Klick auf ein Objekt gerufen, `null` heißt nichts ausgewählt |
+| `ophan.store.get(name)` / `.set(name, wert)` | etwas merken |
+| `ophan.openWindow()` | das Fenster aus `view` öffnen |
+| `ophan.onStop(fn)` | aufräumen, wenn das Programm ausgeschaltet wird |
+| `ophan.viewer`, `ophan.Cesium` | voller Zugriff auf die Karte ([Cesium-Anleitung](https://cesium.com/learn/cesiumjs/ref-doc/)) |
 
 Ein fertiges Beispiel ist das Programm „Erdbeben“, das beim ersten Start angelegt wird.

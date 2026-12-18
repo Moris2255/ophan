@@ -1,11 +1,22 @@
 // Das App-Fenster. Startet den lokalen Server und zeigt die Oberfläche an.
 import { app, BrowserWindow, dialog, shell } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 
-// In der fertigen EXE liegen Schlüssel und Zwischenspeicher in %APPDATA%\Orbis.
+// Tests bekommen einen eigenen Ordner und lassen die echten Daten in Ruhe.
+if (process.env.OPHAN_TEST) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'ophan-test-')));
+
+// In der fertigen EXE liegen Schlüssel und Zwischenspeicher in %APPDATA%\Ophan.
+// Früher hieß die App Orbis: Schlüssel, Zwischenspeicher und gemerkte Auswahl einmalig mitnehmen.
+const old = path.join(app.getPath('appData'), 'Orbis'), now = app.getPath('userData');
+if (!process.env.OPHAN_TEST && path.resolve(old).toLowerCase() !== path.resolve(now).toLowerCase() && fs.existsSync(old) && !fs.existsSync(now)) {
+  for (const f of ['daten', 'einstellungen.json', 'Local Storage']) {
+    try { if (fs.existsSync(path.join(old, f))) fs.cpSync(path.join(old, f), path.join(now, f), { recursive: true }); } catch { /* nicht schlimm */ }
+  }
+}
 if (app.isPackaged) {
-  process.env.ORBIS_DATA ||= path.join(app.getPath('userData'), 'daten');
-  process.env.ORBIS_SETTINGS ||= path.join(app.getPath('userData'), 'einstellungen.json');
+  process.env.OPHAN_DATA ||= path.join(app.getPath('userData'), 'daten');
+  process.env.OPHAN_SETTINGS ||= path.join(app.getPath('userData'), 'einstellungen.json');
 }
 const { start } = await import('./server/server.js');
 
@@ -42,8 +53,8 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (new URL(url).origin !== home) { e.preventDefault(); outside(url); } });
   win.webContents.session.setPermissionRequestHandler((_, name, done) => done(['fullscreen', 'clipboard-sanitized-write'].includes(name)));
-  win.once('ready-to-show', () => { if (!process.env.ORBIS_TEST) win.show(); });
+  win.once('ready-to-show', () => { if (!process.env.OPHAN_TEST) win.show(); });
   await win.loadURL(home);
-  if (process.env.ORBIS_TEST) { const { run } = await import(process.env.ORBIS_TEST); await run(win, app); }
+  if (process.env.OPHAN_TEST) { const { run } = await import(process.env.OPHAN_TEST); await run(win, app); }
 });
 app.on('window-all-closed', () => app.quit());

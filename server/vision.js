@@ -1,0 +1,82 @@
+// KAMERA-ANALYSE: Erkennungsmodell bereitstellen und Kamerabilder durchreichen.
+// Das Modell (RF-DETR small, Apache 2.0) wird beim ersten Einschalten einmal geladen
+// und liegt dann bei den Daten. Die Erkennung selbst läuft in der Oberfläche auf der Grafikkarte.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { DATA_DIR } from './util.js';
+import { cameras, lookup } from './sources/cameras.js';
+
+export const MODEL = {
+  file: path.join(DATA_DIR, 'modelle', 'rfdetr-small.onnx'),
+  url: 'https://huggingface.co/onnx-community/rfdetr_small-ONNX/resolve/main/onnx/model.onnx',
+  size: 114_680_416,
+  sha256: '121cc1476a7b69d865ca4bdc2bca59a3239020d227e4c3f35a811bef81aeb7f1',
+};
+const state = { have: 0, error: null, pending: null };
+const ready = () => { try { return fs.statSync(MODEL.file).size === MODEL.size; } catch { return false; } };
+
+async function download() {
+  const part = `${MODEL.file}.part`;
+  fs.mkdirSync(path.dirname(part), { recursive: true });
+  const res = await fetch(MODEL.url, { signal: AbortSignal.timeout(15 * 60e3) });
+  if (!res.ok) throw new Error(`Modell: HTTP ${res.status}`);
+  const hash = crypto.createHash('sha256');
+  state.have = 0;
+  const count = new TransformStream({ transform(chunk, c) { state.have += chunk.length; hash.update(chunk); c.enqueue(chunk); } });
+  await pipeline(Readable.fromWeb(res.body.pipeThrough(count)), fs.createWriteStream(part));
+  if (hash.digest('hex') !== MODEL.sha256) { fs.rmSync(part, { force: true }); throw new Error('Modell kam beschädigt an'); }
+  fs.renameSync(part, MODEL.file);
+}
+
+// Stand des Modells. Mit start=1 beginnt der Download, falls es noch fehlt.
+export function modelState(start) {
+  if (!ready() && start && !state.pending) {
+    state.error = null;
+    state.pending = download().catch((err) => { state.error = err.message; }).finally(() => { state.pending = null; });
+  }
+  return { ready: ready(), loading: !!state.pending, have: state.have, total: MODEL.size, error: state.error };
+}
+
+// ---------- Kamerabilder und Live-Streams durchreichen ----------
+// Fremde Bilder darf die Oberfläche nur anzeigen, nicht auslesen. Darum holt der Server sie ab.
+// Erlaubt sind nur Server, die in den Kameralisten vorkommen – kein offener Durchreicher.
+let hosts = null, hostsTime = 0;
+async function allowed(url) {
+  if (!hosts || Date.now() - hostsTime > 3600e3) {
+    const { list } = await cameras();
+    hosts = new Set();
+    for (const c of list) for (const u of [c.video, c.stream, ...c.images.map((i) => i.url)]) if (u) try { hosts.add(new URL(u).host); } catch { /* kaputt */ }
+    if (list.some((c) => c.lookup)) for (const c of list.filter((x) => x.lookup).slice(0, 1)) for (const i of (await lookup(c.id)).images) hosts.add(new URL(i.url).host);
+    hostsTime = Date.now();
+  }
+  return hosts.has(url.host);
+}
+
+// Jede Adresse in einer Playlist (Zeilen und URI="…") wird absolut und zeigt auf diesen Server.
+export function rewritePlaylist(text, base) {
+  const own = (u) => `/api/vision/frame?url=${encodeURIComponent(new URL(u, base).href)}`;
+  return text.split(/\r?\n/).map((l) => (!l.trim() ? l : l.startsWith('#') ? l.replace(/URI="([^"]+)"/g, (_, u) => `URI="${own(u)}"`) : own(l.trim()))).join('\n');
+}
+
+export async function frame(req, res, raw) {
+  let url;
+  try { url = new URL(raw); } catch { throw Object.assign(new Error('Adresse fehlt'), { code: 400 }); }
+  if (url.protocol !== 'https:' || !(await allowed(url))) throw Object.assign(new Error('nicht erlaubt'), { code: 403 });
+  const range = req.headers.range;
+  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.4', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
+  const type = up.headers.get('content-type') || '';
+  if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Kamera: HTTP ${up.status}`), { code: 502 });
+  const head = { 'Content-Type': type, 'Cache-Control': 'no-store' };
+  if (/mpegurl/i.test(type)) { // Playlist: alle Adressen darin zeigen ebenfalls auf diesen Server
+    const text = rewritePlaylist(await up.text(), url);
+    res.writeHead(200, { ...head, 'Content-Length': Buffer.byteLength(text) });
+    return res.end(text);
+  }
+  // ungepackt anfordern, sonst passt die weitergereichte Länge nicht zum entpackten Inhalt
+  for (const k of ['content-length', 'content-range', 'accept-ranges']) if (up.headers.get(k) && !up.headers.get('content-encoding')) head[k] = up.headers.get(k);
+  res.writeHead(up.status, head);
+  await pipeline(Readable.fromWeb(up.body), res);
+}

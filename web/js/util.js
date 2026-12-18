@@ -28,8 +28,8 @@ export async function api(path) {
 }
 
 export const store = {
-  get(k, fallback) { try { return JSON.parse(localStorage.getItem(`orbis.${k}`)) ?? fallback; } catch { return fallback; } },
-  set(k, v) { localStorage.setItem(`orbis.${k}`, JSON.stringify(v)); },
+  get(k, fallback) { try { return JSON.parse(localStorage.getItem(`ophan.${k}`) ?? localStorage.getItem(`orbis.${k}`)) ?? fallback; } catch { return fallback; } }, // orbis. = alter Name
+  set(k, v) { localStorage.setItem(`ophan.${k}`, JSON.stringify(v)); },
 };
 
 // ---------- Zahlen und Zeiten ----------

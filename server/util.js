@@ -4,11 +4,11 @@ import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 // Hier liegen zwischengespeicherte Daten (Satellitenbahnen, Kameralisten ...).
-export const DATA_DIR = process.env.ORBIS_DATA || path.join(ROOT, 'daten');
+export const DATA_DIR = process.env.OPHAN_DATA || path.join(ROOT, 'daten');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ---------- Einstellungen (Schlüssel usw., kommt nie ins Git) ----------
-const SETTINGS_FILE = process.env.ORBIS_SETTINGS || path.join(ROOT, 'einstellungen.json');
+const SETTINGS_FILE = process.env.OPHAN_SETTINGS || path.join(ROOT, 'einstellungen.json');
 export const settings = { aisstreamKey: '', contact: '' };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch { /* noch keine da */ }
 export function saveSettings(patch) {
@@ -27,7 +27,7 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
   const contact = settings.contact ? ` (${settings.contact})` : '';
   const res = await fetch(url, {
     signal: AbortSignal.timeout(timeout),
-    headers: { 'User-Agent': `Orbis/0.3${contact}`, ...headers },
+    headers: { 'User-Agent': `Ophan/0.4${contact}`, ...headers },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   if (type === 'json') return res.json();

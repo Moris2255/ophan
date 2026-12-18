@@ -8,10 +8,10 @@ import { after, test } from 'node:test';
 import { WebSocketServer } from 'ws';
 
 // Alles in einem Wegwerf-Ordner, damit deine echten Daten unberührt bleiben.
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbis-'));
-process.env.ORBIS_DATA = tmp;
-process.env.ORBIS_SETTINGS = path.join(tmp, 'einstellungen.json');
-process.env.ORBIS_PROGRAMS = path.join(tmp, 'Programme');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ophan-'));
+process.env.OPHAN_DATA = tmp;
+process.env.OPHAN_SETTINGS = path.join(tmp, 'einstellungen.json');
+process.env.OPHAN_PROGRAMS = path.join(tmp, 'Programme');
 const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
 await new Promise((ok) => wss.once('listening', ok));
 process.env.AISSTREAM_URL = `ws://127.0.0.1:${wss.address().port}`;
@@ -140,4 +140,15 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
 
   fs.writeFileSync(path.join(programs.DIR, 'Erdbeben', 'programm.json'), '{ kaputt');
   assert.match((await list()).find((p) => p.id === 'erdbeben').error, /kaputt/);
+});
+
+test('Live-Stream-Playlist zeigt danach auf den eigenen Server', async () => {
+  const { rewritePlaylist } = await import('../server/vision.js');
+  const out = rewritePlaylist('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\nchunklist_w1.m3u8\n\nhttps://cdn.example/seg1.ts', new URL('https://wzmedia.dot.ca.gov/D7/cam.stream/playlist.m3u8'));
+  const lines = out.split('\n');
+  assert.equal(lines[0], '#EXTM3U');
+  assert.match(lines[1], /URI="\/api\/vision\/frame\?url=https%3A%2F%2Fwzmedia\.dot\.ca\.gov%2FD7%2Fcam\.stream%2Fkey\.bin"/);
+  assert.equal(lines[2], `/api/vision/frame?url=${encodeURIComponent('https://wzmedia.dot.ca.gov/D7/cam.stream/chunklist_w1.m3u8')}`);
+  assert.equal(lines[3], '');
+  assert.equal(lines[4], `/api/vision/frame?url=${encodeURIComponent('https://cdn.example/seg1.ts')}`);
 });

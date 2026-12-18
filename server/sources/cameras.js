@@ -17,7 +17,7 @@ async function london() {
 }
 
 async function finland() {
-  const d = await get('https://tie.digitraffic.fi/api/weathercam/v1/stations', { headers: { 'Digitraffic-User': 'Orbis' } });
+  const d = await get('https://tie.digitraffic.fi/api/weathercam/v1/stations', { headers: { 'Digitraffic-User': 'Ophan' } });
   return d.features.map((f) => cam('finland', f.id, f.properties.name.replace(/^[^_]+_/, '').replaceAll('_', ' '), f.geometry.coordinates[1], f.geometry.coordinates[0], {
     place: 'Finnland', refresh: 300, by: 'Fintraffic / digitraffic.fi (CC BY 4.0)',
     images: f.properties.presets.filter((p) => p.inCollection).map((p, i) => ({ label: `Blick ${i + 1}`, url: `https://weathercam.digitraffic.fi/${p.id}.jpg` })),

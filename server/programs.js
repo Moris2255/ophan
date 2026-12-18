@@ -5,7 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { get, ROOT } from './util.js';
 
-export const DIR = process.env.ORBIS_PROGRAMS || path.join(os.homedir(), 'Orbis', 'Programme');
+export const DIR = process.env.OPHAN_PROGRAMS || path.join(os.homedir(), 'Ophan', 'Programme');
+// Früher hieß die App Orbis: alte Programme einmalig mitnehmen
+if (!process.env.OPHAN_PROGRAMS) {
+  const old = path.join(os.homedir(), 'Orbis', 'Programme');
+  try { if (fs.existsSync(old) && !fs.existsSync(DIR)) { fs.mkdirSync(path.dirname(DIR), { recursive: true }); fs.renameSync(old, DIR); } } catch { /* dann eben leer starten */ }
+}
 const fail = (message, code = 400) => Object.assign(new Error(message), { code });
 const isUrl = (s) => /^https?:\/\//.test(s);
 const text = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');

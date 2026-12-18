@@ -11,10 +11,11 @@ import { satellites } from './sources/satellites.js';
 import * as trains from './sources/trains.js';
 import * as cameras from './sources/cameras.js';
 import * as programs from './programs.js';
+import * as vision from './vision.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.xml': 'text/xml',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.xml': 'text/xml',
 };
 
 // Adresse -> Ordner. Alles andere ist nicht erreichbar.
@@ -22,6 +23,7 @@ const MOUNTS = [
   ['/vendor/cesium/', 'node_modules/cesium/Build/Cesium'],
   ['/vendor/satellite/', 'node_modules/satellite.js/dist'],
   ['/vendor/hls/', 'node_modules/hls.js/dist'],
+  ['/vendor/ort/', 'node_modules/onnxruntime-web/dist'],
   ['/vendor/font/', 'node_modules/@fontsource-variable/noto-sans/files'],
   ['/', 'web'],
 ];
@@ -56,6 +58,7 @@ const API = {
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact } }),
   '/api/places': places,
   '/api/programs': (u, req) => ({ list: programs.list(req.socket.localPort), app: !!hooks.open }),
+  '/api/vision/state': (u) => vision.modelState(u.searchParams.get('start') === '1'),
   '/api/programs/fetch': (u) => programs.fetchFor(word(u, 'id'), u.searchParams.get('url')),
 };
 
@@ -122,10 +125,13 @@ async function handle(req, res) {
       if (name) return send(res, 200, await programs.action(name, body, hooks));
       return send(res, 404, { error: 'nicht gefunden' });
     }
+    if (url.pathname === '/api/vision/model') return serveFile(res, path.dirname(vision.MODEL.file), path.basename(vision.MODEL.file), 'max-age=86400');
+    if (url.pathname === '/api/vision/frame') return await vision.frame(req, res, url.searchParams.get('url'));
     const fn = API[url.pathname];
     if (!fn) return send(res, 404, { error: 'nicht gefunden' });
     send(res, 200, await fn(url, req));
   } catch (err) {
+    if (res.headersSent) return res.destroy();
     send(res, [400, 403, 404, 413].includes(err.code) ? err.code : 502, { error: err.message });
   }
 }
@@ -142,5 +148,5 @@ export function start(port = 4173, appHooks = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { port } = await start(Number(process.env.PORT) || 4173);
-  console.log(`Orbis läuft: http://127.0.0.1:${port}`);
+  console.log(`Ophan läuft: http://127.0.0.1:${port}`);
 }

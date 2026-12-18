@@ -24,7 +24,7 @@ const COMPASS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315
 export async function gps() {
   const [fi, us] = await Promise.all([
     tracked('digitraffic-rail', 'trains-fi', 18e3, async () => {
-      const list = await get('https://rata.digitraffic.fi/api/v1/train-locations/latest/', { headers: { 'Digitraffic-User': 'Orbis' } });
+      const list = await get('https://rata.digitraffic.fi/api/v1/train-locations/latest/', { headers: { 'Digitraffic-User': 'Ophan' } });
       return list.map((t) => ({
         id: `fi-${t.departureDate}-${t.trainNumber}`, name: `Zug ${t.trainNumber}`, g: 'long',
         lon: t.location.coordinates[0], lat: t.location.coordinates[1], kmh: t.speed, t: Date.parse(t.timestamp), op: 'Finnland', src: 'Digitraffic (GPS)',

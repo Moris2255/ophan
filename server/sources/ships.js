@@ -9,7 +9,7 @@ report('aisstream', { name: 'aisstream.io', what: 'Schiffe weltweit', every: 'li
 
 const URL_WS = process.env.AISSTREAM_URL || 'wss://stream.aisstream.io/v0/stream';
 const MAX_AGE = 3600e3; // Schiffe ohne neue Meldung nach 1 h ausblenden
-const FI = { headers: { 'Digitraffic-User': 'Orbis' } };
+const FI = { headers: { 'Digitraffic-User': 'Ophan' } };
 const world = new Map(); // MMSI -> Schiff
 let ws = null, retryMs = 5000, retryTimer = null, keyError = null;
 

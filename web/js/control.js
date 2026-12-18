@@ -137,6 +137,7 @@ function fly(to, seconds) {
   go();
 }
 export function flyTo(lat, lon, height, seconds = 1.6) {
+  if (![lat, lon, height].every(Number.isFinite)) return; // ohne gültiges Ziel bleibt die Kamera, wo sie ist
   drop();
   fly(limit({ lat, lon, alt: 0, range: height, heading: 0, pitch: DOWN }), seconds);
 }

@@ -112,7 +112,7 @@ async function run(p) {
   running.set(p.id, r);
   try {
     const main = (await import(p.script)).default;
-    if (typeof main !== 'function') throw new Error('main.js braucht „export default function (orbis) { … }“');
+    if (typeof main !== 'function') throw new Error('main.js braucht „export default function (ophan) { … }“');
     if (running.get(p.id) === r) await main(toolkit(p, r.undo));
   } catch (err) {
     r.error = err.message;

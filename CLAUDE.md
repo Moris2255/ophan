@@ -1,0 +1,11 @@
+# Ophan
+
+Live-Weltkugel (Electron + Cesium) mit Flügen, Schiffen, Zügen, Satelliten und öffentlichen Kameras samt Fahrzeug-Erkennung.
+
+**Vor jeder Änderung [AUFBAU.md](AUFBAU.md) lesen und sich daran halten.** Dort steht, wo was liegt, wie man Datenquellen, Ebenen, Kameras und Analyse einbaut, und welche Regeln gelten. Eigene Plug-ins: [PROGRAMME.md](PROGRAMME.md).
+
+Kurz das Wichtigste:
+- Antworten und App-Texte auf Deutsch, locker, ohne Fachchinesisch.
+- `npm test` nach jeder Änderung. App-Tests mit Fenster nur unsichtbar (Fenster außerhalb des Bildschirms), nie den echten Bildschirm fernsteuern.
+- Keine Schlüssel in Git, nur offizielle öffentliche Daten, nichts Militärisches, keine Gesichter/Kennzeichen/Verfolgung über Kameras hinweg.
+- Repository privat lassen.

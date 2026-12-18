@@ -1,8 +1,8 @@
 {
-  "name": "orbis",
-  "version": "0.3.0",
+  "name": "ophan",
+  "version": "0.4.0",
   "private": true,
-  "description": "Live-Weltkugel: Flüge, Schiffe, Satelliten, Züge, öffentliche Kameras",
+  "description": "Live-Weltkugel: Flüge, Schiffe, Satelliten, Züge, öffentliche Kameras mit Fahrzeug-Erkennung",
   "main": "electron.js",
   "type": "module",
   "scripts": {
@@ -21,11 +21,12 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "hls.js": "^1.7.5",
+    "onnxruntime-web": "^1.31.1",
     "satellite.js": "^7.2.0"
   },
   "build": {
-    "appId": "com.moris2255.orbis",
-    "productName": "Orbis",
+    "appId": "com.moris2255.ophan",
+    "productName": "Ophan",
     "copyright": "© 2026 Moris2255",
     "directories": {
       "output": "dist"
@@ -67,6 +68,15 @@
         ]
       },
       {
+        "from": "node_modules/onnxruntime-web/dist",
+        "to": "node_modules/onnxruntime-web/dist",
+        "filter": [
+          "ort.webgpu.bundle.min.mjs",
+          "ort-wasm-simd-threaded.asyncify.wasm",
+          "ort-wasm-simd-threaded.asyncify.mjs"
+        ]
+      },
+      {
         "from": "node_modules/@fontsource-variable/noto-sans/files",
         "to": "node_modules/@fontsource-variable/noto-sans/files",
         "filter": [
@@ -84,13 +94,13 @@
         "nsis"
       ],
       "icon": "web/img/logo.png",
-      "artifactName": "Orbis-Setup-${version}.${ext}"
+      "artifactName": "Ophan-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": "always",
-      "shortcutName": "Orbis",
+      "shortcutName": "Ophan",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
     }

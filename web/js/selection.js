@@ -76,9 +76,15 @@ export function focus() {
   if (!it) return;
   remember(layer);
   followed = null;
-  if (layer.position && it.seen) { const p = layer.position(it); flyTo(p.lat, p.lon, p.height); } else {
-    flyTo(it.lat2 ?? it.lat, it.lon2 ?? it.lon, (it.alt ?? 0) + layer.focus);
-  }
+  if (layer.position) { // Satelliten: Position kommt erst, wenn die Bahn berechnet ist (bei ausgeblendeten Gruppen kurz danach)
+    const t0 = Date.now();
+    const go = () => {
+      if (selection.it !== it) return;
+      if (!it.seen) layer.place(it, Date.now());
+      if (it.seen) { const p = layer.position(it); flyTo(p.lat, p.lon, p.height); } else if (Date.now() - t0 < 5000) setTimeout(go, 200);
+    };
+    go();
+  } else flyTo(it.lat2 ?? it.lat, it.lon2 ?? it.lon, (it.alt ?? 0) + layer.focus);
   changed();
 }
 

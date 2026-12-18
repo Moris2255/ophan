@@ -1,7 +1,7 @@
-// Dein Programm. Ändern, speichern, in Orbis auf „Neu laden“ klicken.
-export default function (orbis) {
+// Dein Programm. Ändern, speichern, in Ophan auf „Neu laden“ klicken.
+export default function (ophan) {
   // Punkte auf der Karte, mit eigener Zeile unter „Ebenen“
-  orbis.addLayer({
+  ophan.addLayer({
     name: "NAME",
     icon: 'map-pin',
     color: '#238551',
@@ -12,5 +12,5 @@ export default function (orbis) {
   });
 
   // Knopf in der Werkzeugleiste
-  orbis.addButton({ icon: 'map-pin', title: 'Nach Berlin fliegen', onclick: () => orbis.flyTo(52.5163, 13.3777, 5000) });
+  ophan.addButton({ icon: 'map-pin', title: 'Nach Berlin fliegen', onclick: () => ophan.flyTo(52.5163, 13.3777, 5000) });
 }

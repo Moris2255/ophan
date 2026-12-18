@@ -156,6 +156,9 @@ section { border-bottom: 1px solid var(--bg); }
 .stage { min-height: 120px; display: grid; place-items: center; background: #000; }
 .stage img, .stage video { display: block; width: 100%; height: auto; }
 .enlarge { position: absolute; right: 6px; top: 6px; background: rgb(17 20 24 / .7); color: #fff; }
+.scan { position: absolute; right: 38px; top: 6px; background: rgb(17 20 24 / .7); color: #fff; }
+.stage { position: relative; }
+.vision { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 14px 0; }
 .chip { height: 24px; padding: 0 8px; font-size: var(--small); border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .chip:hover { background: var(--panel-3); }
@@ -164,6 +167,7 @@ section { border-bottom: 1px solid var(--bg); }
 .lightbox { width: min(1200px, 92vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: #000; color: var(--text); overflow: hidden; }
 .lightbox::backdrop { background: rgb(0 0 0 / .7); }
 .lightbox .stage img, .lightbox .stage video { max-height: 90vh; object-fit: contain; }
+.lightbox .stage { min-height: 60vh; }
 .lightbox .close { position: absolute; right: 8px; top: 8px; background: rgb(17 20 24 / .7); color: #fff; }
 
 /* Schmales Fenster: rechte Leiste legt sich über die Karte */
