@@ -1,8 +1,7 @@
 // KAMERA-ANALYSE: Rahmen um Autos, LKW, Busse, Räder und Personen, direkt über dem Kamerabild.
 // Bei Live-Video bekommt jedes Fahrzeug eine Nummer, die mitwandert. Anklicken hebt es hervor.
 // Bewusst nicht dabei: Gesichter erkennen, Kennzeichen lesen, Leute über Kameras hinweg verfolgen.
-import { icon } from '../icons.js';
-import { h, store } from '../util.js';
+import { h } from '../util.js';
 import { locale, t } from '../i18n.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
@@ -93,11 +92,10 @@ export class Tracker {
   visible(now) { return this.tracks.filter((t) => t.hits >= 2 && t.miss <= 2).map((t) => ({ ...t, ...this.where(t, now) })); }
 }
 
-// ---------- Anzeige über einem Kamerabild ----------
+// ---------- Anzeige über einem Kamerabild (immer an, kein Schalter) ----------
 export function createVision(stage) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
-  const button = h('button', { class: 'icon-btn scan', type: 'button', title: t('Analyse: detect vehicles and people'), 'aria-label': 'Analyse', 'aria-pressed': 'false', onclick: () => toggle(!on) }, icon('scan-eye'));
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '';
 
@@ -225,8 +223,6 @@ export function createVision(stage) {
   const onLoad = () => analyse();
   function toggle(v) {
     on = v;
-    store.set('vision.on', v);
-    button.setAttribute('aria-pressed', String(v));
     canvas.hidden = !v;
     if (isVideo()) el.controls = !v; // sonst liegen die Rahmen über den Video-Knöpfen
     if (!v) { cancelAnimationFrame(raf); raf = 0; picked = null; return; }
@@ -250,9 +246,8 @@ export function createVision(stage) {
 
   engine.look = () => ({ box: (() => { const a = el && area(), d = a && (isVideo() ? tracker.visible(performance.now()) : shown).sort((p, q) => q.w * q.h - p.w * p.h)[0]; return d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null; })(), on, el: el?.tagName, shown: shown.length, tracks: tracker?.visible(performance.now()).length, total: tracker?.total, picked, ms: Math.round(ms), failed, backend }); // für Tests
   engine.pick = (id) => { picked = id; };
-  if (store.get('vision.on', false)) queueMicrotask(() => toggle(true));
+  queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist
   return {
-    button,
     watch,
     destroy() { on = false; cancelAnimationFrame(raf); watchers.delete(redraw); el?.removeEventListener('load', onLoad); },
   };

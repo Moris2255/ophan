@@ -156,7 +156,6 @@ section { border-bottom: 1px solid var(--bg); }
 .stage { min-height: 120px; display: grid; place-items: center; background: #000; }
 .stage img, .stage video { display: block; width: 100%; height: auto; }
 .enlarge { position: absolute; right: 6px; top: 6px; background: rgb(17 20 24 / .7); color: #fff; }
-.scan { position: absolute; right: 38px; top: 6px; background: rgb(17 20 24 / .7); color: #fff; }
 .stage { position: relative; }
 .vision { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
 .views { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 14px 0; }

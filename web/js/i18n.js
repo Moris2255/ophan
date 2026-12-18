@@ -21,7 +21,6 @@ const DE = {
   "All others": "Alle anderen",
   "Altitude": "Höhe",
   "Always": "Immer",
-  "Analyse: detect vehicles and people": "Analyse: Fahrzeuge und Personen erkennen",
   "Arrival": "Ankunft",
   "At anchor": "Vor Anker",
   "Avg. speed on this leg": "Ø Tempo im Abschnitt",
