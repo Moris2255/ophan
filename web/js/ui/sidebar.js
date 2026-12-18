@@ -1,0 +1,162 @@
+// Linke Leiste: Ebenen, Datenquellen, Kartenbild.
+import { CONFIG } from '../config.js';
+import { basemap, setBasemap } from '../globe.js';
+import { icon } from '../icons.js';
+import { layers } from '../layers/index.js';
+import { names, setNames } from '../layers/layer.js';
+import { ago, api, fmt, h, iconButton, store } from '../util.js';
+
+const $ = (id) => document.getElementById(id);
+let status = { sources: {}, settings: {} };
+
+// ---------- Reiter ----------
+function showTab(name) {
+  for (const t of ['layers', 'sources', 'programs']) {
+    $(`tab-${t}`).setAttribute('aria-selected', t === name);
+    $(`panel-${t}`).hidden = t !== name;
+  }
+}
+
+// ---------- Ebenen ----------
+const rows = [];
+const eye = (on) => icon(on ? 'eye' : 'eye-off');
+
+function eyeButton(isOn, toggle, name) {
+  const b = h('button', { class: 'icon-btn eye', type: 'button', onclick: () => { toggle(!isOn()); paintLayers(); } });
+  let shown;
+  return [b, () => {
+    const on = isOn();
+    if (on === shown) return;
+    shown = on;
+    b.replaceChildren(eye(on));
+    b.classList.toggle('off', !on);
+    b.title = `${name} ${on ? 'ausblenden' : 'einblenden'}`;
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', on);
+  }];
+}
+
+// Zeile für eine Ebene, gibt eine Funktion zum Entfernen zurück
+export function addLayerRow(l) {
+  const open = store.get('open', {});
+  const [btn, paintEye] = eyeButton(() => l.on, (v) => l.setOn(v), l.name);
+  const count = h('span', { class: 'count' }), live = h('span', { class: 'live' });
+  const kids = h('div', { class: 'kids', hidden: !open[l.id] });
+  const caret = h('button', { class: 'row-main', type: 'button', 'aria-expanded': String(!!open[l.id]), onclick: () => {
+    kids.hidden = !kids.hidden;
+    caret.setAttribute('aria-expanded', !kids.hidden);
+    store.set('open', { ...store.get('open', {}), [l.id]: !kids.hidden });
+  } }, h('span', { class: 'caret' }, icon('chevron-right', 14)), icon(l.icon), h('span', { class: 'name' }, l.name), count, live);
+  const row = h('div', { class: 'row' }, caret, btn);
+  const groupPaint = [...l.groups.values()].map((g) => {
+    const [b, p] = eyeButton(() => g.on, (v) => l.setGroup(g.id, v), g.name);
+    const c = h('span', { class: 'count' }), swatch = h('span', { class: 'swatch' });
+    swatch.style.background = g.color;
+    const r = h('div', { class: 'row kid' }, h('div', { class: 'row-main' }, swatch, h('span', { class: 'name' }, g.name), c), b);
+    kids.append(r);
+    return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
+  });
+  $('layer-list').append(row, kids);
+  const paintRow = () => {
+    paintEye();
+    count.textContent = l.loaded ? fmt(l.count) : l.on ? 'lädt …' : '';
+    row.classList.toggle('off', !l.on);
+    kids.classList.toggle('off', !l.on);
+    const src = l.sources.map((s) => status.sources[s]).filter(Boolean);
+    const bad = src.filter((s) => s.ok === false), good = l.sources.length ? src.some((s) => s.ok) : l.loaded && !l.error;
+    live.className = `live ${l.on && good ? (bad.length ? 'warn' : 'ok') : l.on && (bad.length || l.error) ? (l.count ? 'warn' : 'bad') : ''}`;
+    live.title = bad.length ? `Problem bei: ${bad.map((s) => s.name).join(', ')}` : l.error ?? (good ? 'Daten kommen an' : '');
+    for (const p of groupPaint) p();
+  };
+  rows.push(paintRow);
+  paintRow();
+  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); };
+}
+
+function buildLayers() {
+  const all = (on) => { for (const l of layers) l.showAll(on); paintLayers(); };
+  const modes = [['off', 'Aus', 'Nie Namen anzeigen'], ['near', 'Nah', 'Namen nur, wenn du nah dran bist'], ['always', 'Immer', 'Namen in jeder Entfernung, soweit Platz ist']];
+  const chips = modes.map(([id, name, title]) => h('button', { class: 'chip', type: 'button', title, onclick: () => { setNames(id); paintNames(); } }, name));
+  const paintNames = () => chips.forEach((c, i) => c.setAttribute('aria-pressed', modes[i][0] === names.mode));
+  $('layer-all').append(
+    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'Alle Ebenen'),
+      h('button', { class: 'chip', type: 'button', onclick: () => all(true) }, 'Einblenden'), h('button', { class: 'chip', type: 'button', onclick: () => all(false) }, 'Ausblenden')),
+    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'Namen'), ...chips));
+  paintNames();
+  for (const l of layers) addLayerRow(l);
+}
+export const paintLayers = () => { for (const p of rows) p(); };
+
+// ---------- Datenquellen ----------
+function keyForm() {
+  const has = status.settings.aisstreamKey;
+  const input = h('input', { type: 'password', class: 'field', placeholder: has ? 'Schlüssel ist gespeichert' : 'Schlüssel einfügen', autocomplete: 'off', 'aria-label': 'aisstream-Schlüssel' });
+  const save = async (value) => {
+    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aisstreamKey: value }) });
+    input.value = '';
+    await refreshStatus();
+    paintSources(true);
+  };
+  return h('form', { class: 'key-form', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) save(input.value); } },
+    input, h('button', { class: 'btn primary', type: 'submit' }, 'Speichern'), has && h('button', { class: 'btn', type: 'button', onclick: () => save('') }, 'Entfernen'));
+}
+
+const cards = new Map();
+function paintSources(rebuild = false) {
+  if ($('panel-sources').hidden && !rebuild) return;
+  if (rebuild || !cards.size) { cards.clear(); $('source-list').replaceChildren(); }
+  for (const [id, s] of Object.entries(status.sources)) {
+    let c = cards.get(id);
+    if (!c) {
+      c = { dot: h('span', { class: 'live' }), state: h('span', { class: 'muted' }) };
+      cards.set(id, c);
+      $('source-list').append(h('div', { class: 'source' },
+        h('div', { class: 'source-head' }, c.dot, h('strong', {}, s.name), h('a', { class: 'icon-btn', href: s.link, target: '_blank', rel: 'noopener', title: 'Webseite öffnen', 'aria-label': `${s.name} öffnen` }, icon('external-link', 14))),
+        h('div', { class: 'muted' }, `${s.what}, ${s.every}`), c.state,
+        s.needsKey && h('div', {}, h('p', { class: 'muted' }, 'Für Schiffe weltweit: auf aisstream.io kostenlos anmelden, Schlüssel erstellen und hier einfügen.'), keyForm())));
+    }
+    c.dot.className = `live ${s.ok ? 'ok' : s.ok === false ? 'bad' : ''}`;
+    c.state.textContent = s.error ? s.error : s.ok ? `${fmt(s.count ?? 0)} Einträge, ${ago(s.last)}` : s.needsKey ? 'Schlüssel fehlt' : 'noch nicht abgefragt';
+    c.state.className = s.ok === false ? 'error' : 'muted';
+  }
+}
+
+async function refreshStatus() {
+  try { status = await api('/api/status'); } catch { /* Server startet noch */ }
+}
+
+// ---------- Kartenbild ----------
+function buildBasemaps() {
+  const menu = $('basemap-menu'), btn = $('basemap-btn');
+  const thumb = (id) => `/img/${id}.jpg`;
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  const paint = () => {
+    $('basemap-name').textContent = CONFIG.basemaps[basemap].name;
+    $('basemap-thumb').src = thumb(basemap);
+    for (const b of menu.children) b.setAttribute('aria-checked', b.dataset.id === basemap);
+  };
+  for (const [id, m] of Object.entries(CONFIG.basemaps)) {
+    menu.append(h('button', { class: 'menu-item', type: 'button', role: 'menuitemradio', 'data-id': id, onclick: () => { setBasemap(id); paint(); close(); } },
+      h('img', { src: thumb(id), alt: '' }), m.name));
+  }
+  btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  paint();
+}
+
+export function initSidebar() {
+  $('tab-layers').addEventListener('click', () => showTab('layers'));
+  $('tab-programs').addEventListener('click', () => showTab('programs'));
+  $('tab-sources').addEventListener('click', () => { showTab('sources'); paintSources(true); });
+  const fold = iconButton('chevron-left', 'Leiste ein- oder ausklappen', () => setFold(!document.body.classList.contains('folded')));
+  fold.id = 'fold';
+  const setFold = (v) => { document.body.classList.toggle('folded', v); store.set('folded', v); };
+  $('map').append(fold);
+  setFold(store.get('folded', false));
+  buildLayers();
+  buildBasemaps();
+  const loop = async () => { await refreshStatus(); paintLayers(); paintSources(); };
+  loop();
+  setInterval(() => { if (!document.hidden) loop(); }, 2000);
+}

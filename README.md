@@ -1,0 +1,66 @@
+# Orbis
+
+Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
+
+**Installieren:** `dist/Orbis-Setup-0.2.0.exe` doppelklicken.
+**Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
+
+## Entwickeln
+
+**Starten:** Doppelklick auf `Orbis starten.bat` (oder `npm start`). Nach einem frischen Download vorher einmal `npm install`.
+**Im Browser:** `npm run web`, dann http://127.0.0.1:4173 öffnen. Praktisch beim Feintuning: ändern, speichern, F5.
+
+## Feintuning
+
+| Was du ändern willst | Datei |
+|---|---|
+| Farben, Abstände, Schriftgrößen der Oberfläche | `web/css/theme.css` |
+| Farben und Größe der Symbole, Kartenbilder, Startposition, ab wann was geladen wird | `web/js/config.js` |
+| Aufbau der Leisten | `web/index.html`, `web/css/app.css` |
+| Was rechts bei einem Flug, Schiff usw. steht | `details()` in `web/js/layers/…` |
+| Name der App | `<title>` und `<h1>` in `web/index.html` |
+| Logo | `web/img/logo.svg` (Oberfläche), `web/img/logo.png` (Fenster) |
+
+**Neue EXE bauen:** `npm run exe`. Vorher in `package.json` die `version` erhöhen. Das Ergebnis liegt in `dist/`.
+
+Änderungen unter `web/` sieht man nach F5. Nach Änderungen unter `server/` oder an `electron.js` die App neu starten.
+
+### Neue fest eingebaute Ebene
+
+Für eigene Punkte auf der Karte reicht ein Karten-Skript (PROGRAMME.md). Fest eingebaut geht es so:
+
+1. `server/sources/` bekommt eine Datei, die die Daten holt, und `server/server.js` eine Adresse dafür.
+2. In `web/js/layers/` eine Ebene anlegen. `ships.js` ist eine gute Vorlage, oben in `layer.js` steht, was sie können muss.
+3. In `web/js/layers/index.js` eintragen. Liste links, Suche, Anklicken und Verfolgen gehen dann von selbst.
+
+## Bedienung
+
+Ziehen dreht, Mausrad zoomt, rechte Maustaste kippt. Strg + K öffnet die Suche, Esc schließt Auswahl und Werkzeuge.
+Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Namen“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
+
+## Woher die Daten kommen
+
+| Daten | Quelle | Gut zu wissen |
+|---|---|---|
+| Flüge weltweit | OpenSky | alle 15 min, dazwischen weitergerechnet |
+| Flüge nah dran | adsb.lol, adsb.fi | alle 6 s |
+| Route und Foto | adsbdb | fehlt bei manchen Flügen |
+| Schiffe Ostsee | Digitraffic (Finnland) | ohne Schlüssel |
+| Schiffe weltweit | aisstream.io | kostenloser Schlüssel, in der App unter „Datenquellen“ einfügen |
+| Satelliten | CelesTrak | Position wird live aus der Bahn berechnet. Wer zu oft lädt, wird eine Weile gesperrt, dann gilt der letzte Stand |
+| Züge Finnland, USA, Kanada | Digitraffic, Amtraker | echtes GPS |
+| Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe |
+| Kameras | London, Finnland, Kalifornien, Island, Kanada, Hongkong, Neuseeland, Singapur | nur von Behörden veröffentlichte |
+| Kartenbilder | Esri | |
+| Ortssuche | Photon (OpenStreetMap) | |
+
+Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` deshalb nicht viel kleiner machen.
+**Bevor du Orbis veröffentlichst oder verkaufst,** die Bedingungen jeder Quelle prüfen. OpenSky und Transitous erlauben zum Beispiel nur nicht-kommerzielle Nutzung, Transitous will außerdem offenen Quellcode und eine Kontaktadresse (`contact` in `einstellungen.json`).
+
+## Ordner
+
+- `electron.js` Fenster, `server/` holt und speichert die Daten, `web/` Oberfläche, `test/` Tests (`npm test`)
+- `daten/` Zwischenspeicher, kann gelöscht werden
+- `einstellungen.json` dein Schlüssel, liegt nur auf diesem PC und wird von Git ignoriert
+- `vorlagen/` Beispiel und Vorlage für eigene Programme
+- In der installierten App liegen `daten` und `einstellungen.json` in `%APPDATA%\Orbis`

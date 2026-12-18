@@ -1,0 +1,98 @@
+{
+  "name": "orbis",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Live-Weltkugel: Flüge, Schiffe, Satelliten, Züge, öffentliche Kameras",
+  "main": "electron.js",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "web": "node server/server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "exe": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "ws": "^8.23.3"
+  },
+  "author": "Moris2255",
+  "devDependencies": {
+    "@fontsource-variable/noto-sans": "^5.3.1",
+    "cesium": "^1.148.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "hls.js": "^1.7.5",
+    "satellite.js": "^7.2.0"
+  },
+  "build": {
+    "appId": "com.moris2255.orbis",
+    "productName": "Orbis",
+    "copyright": "© 2026 Moris2255",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron.js",
+      "server/**",
+      "web/**",
+      "vorlagen/**",
+      "package.json",
+      {
+        "from": "daten",
+        "to": "vorrat",
+        "filter": [
+          "satellites.json"
+        ]
+      },
+      {
+        "from": "node_modules/cesium/Build/Cesium",
+        "to": "node_modules/cesium/Build/Cesium",
+        "filter": [
+          "**/*",
+          "!index.js",
+          "!index.cjs"
+        ]
+      },
+      {
+        "from": "node_modules/satellite.js/dist",
+        "to": "node_modules/satellite.js/dist",
+        "filter": [
+          "**/*.js"
+        ]
+      },
+      {
+        "from": "node_modules/hls.js/dist",
+        "to": "node_modules/hls.js/dist",
+        "filter": [
+          "hls.light.min.mjs"
+        ]
+      },
+      {
+        "from": "node_modules/@fontsource-variable/noto-sans/files",
+        "to": "node_modules/@fontsource-variable/noto-sans/files",
+        "filter": [
+          "noto-sans-latin*-wght-normal.woff2"
+        ]
+      }
+    ],
+    "npmRebuild": false,
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "web/img/logo.png",
+      "artifactName": "Orbis-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Orbis",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

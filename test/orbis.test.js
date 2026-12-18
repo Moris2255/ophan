@@ -1,0 +1,143 @@
+// npm test: prüft die Umrechnung der Daten, ganz ohne Internet.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { WebSocketServer } from 'ws';
+
+// Alles in einem Wegwerf-Ordner, damit deine echten Daten unberührt bleiben.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbis-'));
+process.env.ORBIS_DATA = tmp;
+process.env.ORBIS_SETTINGS = path.join(tmp, 'einstellungen.json');
+process.env.ORBIS_PROGRAMS = path.join(tmp, 'Programme');
+const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+await new Promise((ok) => wss.once('listening', ok));
+process.env.AISSTREAM_URL = `ws://127.0.0.1:${wss.address().port}`;
+globalThis.window = {};
+globalThis.document = {};
+
+const util = await import('../server/util.js');
+const { normalize } = await import('../server/sources/flights.js');
+const { parse } = await import('../server/sources/satellites.js');
+const { mergeTrips } = await import('../server/sources/trains.js');
+const { parseNz } = await import('../server/sources/cameras.js');
+const programs = await import('../server/programs.js');
+const { start } = await import('../server/server.js');
+const ships = await import('../server/sources/ships.js');
+const web = await import('../web/js/util.js');
+after(() => { util.settings.aisstreamKey = ''; ships.connect(); wss.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+test('Flüge: Fuß und Knoten werden zu Metern', () => {
+  const [a, b] = normalize({ now: 1000, ac: [{ hex: '~abc123', lat: 1, lon: 2, alt_baro: 10000, gs: 100, seen_pos: 5 }, { hex: 'def456', lat: 1, lon: 2, alt_baro: 'ground' }, { hex: 'ohne' }] });
+  assert.equal(a.id, 'abc123');
+  assert.equal(Math.round(a.alt), 3048);
+  assert.equal(Math.round(a.gs), 51);
+  assert.equal(a.t, 995_000);
+  assert.equal(b.ground, true);
+});
+
+test('Satelliten: Gruppen, schöne Namen, keine doppelten ISS-Module', () => {
+  const sat = (name, id) => `${name}\n1 ${id}U 98067A   26352.18960524\n2 ${id}  51.6\n`;
+  const list = parse(sat('ISS (ZARYA)', '25544') + sat('ISS (UNITY)', '25575') + sat('ISS OBJECT YM', '60001') + sat('STARLINK-1', '44713') + sat('GPS BIIR-2', '24876') + sat('NOAA 19', '33591'));
+  assert.deepEqual(list.map((s) => [s.name, s.g]), [['ISS', 'station'], ['ISS OBJECT YM', 'other'], ['STARLINK-1', 'starlink'], ['GPS BIIR-2', 'nav'], ['NOAA 19', 'earth']]);
+});
+
+test('Züge: Abschnitte einer Fahrt werden sortiert, Busse und GPS-Doppelte fliegen raus', () => {
+  const seg = (id, mode, dep, name) => ({ trips: [{ tripId: id, routeShortName: name }], mode, polyline: '_p~iF~ps|U_ulL', from: { name: 'A' }, to: { name: 'B' }, departure: dep, arrival: dep, scheduledArrival: dep });
+  const list = mergeTrips([seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T11:00Z', 'RB45 (29427)'), seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T10:00Z', 'RB45 (29427)'), seg('b', 'BUS', '2026-01-01T10:00Z', '7'), seg('x_us-Amtrak_2', 'LONG_DISTANCE', '2026-01-01T10:00Z', '2')]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'RB45');
+  assert.ok(list[0].segs[0].dep < list[0].segs[1].dep);
+});
+
+test('Kameras Neuseeland: Position der Kamera, nicht die der Strecke', () => {
+  const [c] = parseNz('<camera><id>7</id><journey><latitude>-1</latitude></journey><imageUrl>/camera/7.jpg</imageUrl><latitude>-43.5</latitude><longitude>172.6</longitude><name>A &amp; B</name><offline>false</offline></camera>');
+  assert.deepEqual([c.lat, c.lon, c.name, c.images[0].url], [-43.5, 172.6, 'A & B', 'https://trafficnz.info/camera/7.jpg']);
+});
+
+test('Geometrie: Strecke, Richtung und gepackte Linien', () => {
+  const [lat, lon] = web.advance(50, 8, 90, 100_000);
+  assert.ok(Math.abs(web.distance(50, 8, lat, lon) - 100_000) < 1);
+  assert.ok(Math.abs(web.bearing(0, 0, 10, 0)) < 1e-9);
+  assert.deepEqual(web.decodeLine('_p~iF~ps|U_ulLnnqC_mqNvxq`@').map((v) => +v.toFixed(5)), [38.5, -120.2, 40.7, -120.95, 43.252, -126.453]);
+});
+
+test('Zwischenspeicher: letzter guter Stand bleibt, wenn die Quelle ausfällt', async () => {
+  let n = 0;
+  const load = async () => { if (n++) throw new Error('kaputt'); return 'gut'; };
+  assert.equal((await util.cached('t', 0, load)).value, 'gut');
+  const e = await util.cached('t', 0, load);
+  assert.equal(e.value, 'gut');
+  assert.equal(e.error.message, 'kaputt');
+  await util.cached('t', 0, load);
+  assert.equal(n, 2); // während der Wartezeit kein neuer Versuch
+  await assert.rejects(util.cached('t2', 0, async () => { throw new Error('nie da'); }), /nie da/);
+});
+
+test('Schiffe weltweit: Anmeldung, Position und Stammdaten über aisstream', async () => {
+  const hello = new Promise((ok) => wss.once('connection', (s) => s.once('message', (raw) => {
+    const MetaData = { MMSI: 211000001, ShipName: 'TESTSCHIFF   ' };
+    s.send(JSON.stringify({ MessageType: 'PositionReport', MetaData, Message: { PositionReport: { Latitude: 54, Longitude: 8, Sog: 12.5, Cog: 90, TrueHeading: 511, NavigationalStatus: 0 } } }));
+    s.send(JSON.stringify({ MessageType: 'ShipStaticData', MetaData, Message: { ShipStaticData: { Type: 70, Destination: 'HAMBURG ', Dimension: { A: 100, B: 50, C: 10, D: 12 } } } }));
+    ok(JSON.parse(raw));
+  })));
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  util.saveSettings({ aisstreamKey: 'test' });
+  ships.connect();
+  const sub = await hello;
+  assert.equal(sub.APIKey, 'test');
+  assert.deepEqual(sub.BoundingBoxes, [[[-90, -180], [90, 180]]]);
+  let s;
+  for (let i = 0; i < 100 && !s?.type; i++) { await new Promise((r) => setTimeout(r, 20)); s = (await ships.ships().catch(() => null))?.list[0]; }
+  assert.equal(s.name, 'TESTSCHIFF');
+  assert.equal(s.hdg, 90); // 511 heißt „unbekannt“, dann zählt der Kurs
+  assert.equal(s.len, 150);
+  assert.equal(s.dest, 'HAMBURG');
+});
+
+test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) => {
+  const opened = [], outside = path.join(tmp, 'Mein Tool.exe');
+  fs.writeFileSync(outside, '');
+  let file = outside;
+  const { server, port } = await start(0, { open: async (x) => { opened.push(x); return ''; }, pick: async () => file });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${port}`;
+  // Nicht über fetch, weil der Test oben das Internet abschaltet und fetch den Host nicht setzen lässt.
+  const call = (p, { host = `127.0.0.1:${port}`, origin = base, body } = {}) => new Promise((ok, no) => {
+    const r = http.request({ port, host: '127.0.0.1', path: p, method: body ? 'POST' : 'GET', headers: { host, ...(body && { origin }) } }, (res) => {
+      let s = ''; res.on('data', (d) => { s += d; }); res.on('end', () => ok({ code: res.statusCode, text: s, json: () => JSON.parse(s) }));
+    });
+    r.on('error', no); r.end(body && JSON.stringify(body));
+  });
+  const list = async () => (await call('/api/programs')).json().list;
+
+  assert.deepEqual((await list()).map((p) => p.id), ['erdbeben']); // Beispiel vom ersten Start
+  assert.equal((await call('/api/programs/new', { body: { name: 'Über "mich"' } })).code, 200);
+  const neu = (await list()).find((p) => p.name === 'Über "mich"');
+  assert.equal(neu.id, 'ueber-mich');
+  assert.match((await call(neu.script)).text, /name: "Über \\"mich\\""/);
+
+  await call('/api/programs/add', { body: {} });
+  await call('/api/programs/start', { body: { id: 'mein-tool' } });
+  assert.deepEqual(opened, [outside]);
+
+  const site = path.join(tmp, 'seite'); fs.mkdirSync(site); fs.writeFileSync(path.join(site, 'spiel.html'), 'HALLO');
+  file = path.join(site, 'spiel.html');
+  await call('/api/programs/add', { body: {} });
+  const view = (await list()).find((p) => p.id === 'spiel').view;
+  assert.equal(view, `http://spiel.localhost:${port}/spiel.html`);
+  const host = `spiel.localhost:${port}`;
+  assert.equal((await call('/spiel.html', { host })).text, 'HALLO');
+  assert.equal((await call('/%2e%2e%2feinstellungen.json', { host })).code, 403);
+  assert.equal((await call('/api/status', { host })).code, 404); // Programm-Fenster kommt nicht an die App-Daten
+
+  assert.equal((await call('/api/programs/start', { origin: `http://${host}`, body: { id: 'mein-tool' } })).code, 403);
+  assert.equal((await call('/api/programs/start', { host: 'boese.de', body: { id: 'mein-tool' } })).code, 403);
+  assert.equal(opened.length, 1);
+  assert.equal((await call('/api/programs/fetch?id=erdbeben&url=http://127.0.0.1/geheim')).code, 400); // nicht unter hosts
+
+  fs.writeFileSync(path.join(programs.DIR, 'Erdbeben', 'programm.json'), '{ kaputt');
+  assert.match((await list()).find((p) => p.id === 'erdbeben').error, /kaputt/);
+});

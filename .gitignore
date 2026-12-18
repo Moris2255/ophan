@@ -1,0 +1,5 @@
+node_modules/
+daten/
+einstellungen.json
+dist/
+.claude/

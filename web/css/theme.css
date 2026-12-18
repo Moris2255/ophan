@@ -1,0 +1,40 @@
+/* ╔══════════════════════════════════════════════════════════════╗
+   ║  FEINTUNING: Farben, Größen und Schrift der Oberfläche        ║
+   ║  Farben der Kartensymbole stehen in js/config.js              ║
+   ╚══════════════════════════════════════════════════════════════╝ */
+:root {
+  --bg: #111418;           /* ganz hinten, Trennlinien */
+  --panel: #1c2127;        /* Leisten links und rechts */
+  --panel-2: #252a31;      /* Kopfzeilen, Knöpfe */
+  --panel-3: #2f343c;      /* Maus darüber */
+  --line: #383e47;         /* feine Ränder */
+  --text: #f6f7f9;
+  --muted: #abb3bf;
+  --accent: #4c90f0;       /* Blau: aktive Reiter, gedrückte Knöpfe */
+  --accent-bg: #1f4b8f;
+  --ok: #32a467;
+  --warn: #ec9a3c;
+  --bad: #e76a6e;
+
+  --font: "Noto Sans Variable", "Segoe UI", sans-serif;
+  --text-size: 13px;
+  --small: 12px;
+  --radius: 3px;           /* runde Ecken */
+  --row: 30px;             /* Höhe einer Zeile */
+  --top: 36px;             /* Höhe der oberen Leiste */
+  --left: 328px;           /* Breite links */
+  --right: 320px;          /* Breite rechts */
+  --shadow: 0 2px 10px rgb(0 0 0 / .45);
+}
+@font-face {
+  font-family: "Noto Sans Variable";
+  src: url("/vendor/font/noto-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+@font-face {
+  font-family: "Noto Sans Variable";
+  src: url("/vendor/font/noto-sans-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  unicode-range: U+0100-02FF, U+1E00-1EFF, U+20A0-20CF;
+}

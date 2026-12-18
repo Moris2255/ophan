@@ -1,0 +1,7 @@
+{
+  "name": "NAME",
+  "description": "Mein eigenes Programm",
+  "icon": "puzzle",
+  "script": "main.js",
+  "hosts": []
+}
