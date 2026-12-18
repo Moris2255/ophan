@@ -117,3 +117,14 @@ test('Modelle: Katalog, geteilte GGUF-Dateien zählen als ein Modell', () => {
   assert.deepEqual(ai.CATALOG.map((x) => x.id), ['qwen4', 'qwen4-uncensored']);
   assert.throws(() => ai.getModel('nope'), /unknown model/);
 });
+
+test('Recherche: RSS lesen, Seitentext, eigenes Netz gesperrt', async () => {
+  const research = await import('../server/research.js');
+  const xml = '<rss><item><title>K&#228;mpfe bei A</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fwww.example.org%2fa.html&amp;c=1</link><description>Text</description><pubDate>Fri, 18 Dec 2026 10:00:00 GMT</pubDate><News:Source>Beispiel</News:Source></item></rss>';
+  assert.deepEqual(research.parseRss(xml), [{ title: 'Kämpfe bei A', url: 'https://www.example.org/a.html', source: 'Beispiel', date: '2026-12-18', text: 'Text' }]);
+  const page = research.htmlText('<title>T</title><nav>Menü Menü Menü Menü Menü Menü Menü</nav><script>x()</script><p>Das ist ein langer Absatz mit echtem Inhalt über die Lage.</p>');
+  assert.equal(page.title, 'T');
+  assert.equal(page.text, 'Das ist ein langer Absatz mit echtem Inhalt über die Lage.');
+  await assert.rejects(research.read({ url: 'http://127.0.0.1:4173/api/ai' }), /not allowed/);
+  await assert.rejects(research.read({ url: 'file:///C:/x' }), /only web pages/);
+});

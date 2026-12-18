@@ -1,5 +1,5 @@
 // Das App-Fenster. Startet den lokalen Server und zeigt die Oberfläche an.
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, powerMonitor, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -19,6 +19,7 @@ if (app.isPackaged) {
   process.env.OPHAN_SETTINGS ||= path.join(app.getPath('userData'), 'einstellungen.json');
 }
 const { start } = await import('./server/server.js');
+const lock = await import('./server/lock.js');
 
 const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
@@ -51,7 +52,22 @@ app.whenReady().then(async () => {
   // Fremde Links im normalen Browser öffnen, nie im App-Fenster.
   const outside = (url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (new URL(url).origin !== home) { e.preventDefault(); outside(url); } });
+  // Der Sperrbildschirm läuft unter localhost (Sicherheitsschlüssel und Windows Hello brauchen einen Namen statt einer IP).
+  const lockHome = `http://localhost:${port}`;
+  win.webContents.on('will-navigate', (e, url) => { const o = new URL(url).origin; if (o !== home && o !== lockHome) { e.preventDefault(); outside(url); } });
+  // Auto-Sperre: nach X Minuten ohne Eingabe am PC und wenn Windows gesperrt wird.
+  const lockWin = (why) => {
+    if (!lock.lockNow(why)) return;
+    win.webContents.executeJavaScript(`localStorage.getItem('ophan.lang')`).catch(() => null)
+      .then((v) => { try { return JSON.parse(v) || 'en'; } catch { return 'en'; } })
+      .then((lng) => win.loadURL(`${lockHome}/sperre.html?lang=${lng}`));
+  };
+  const onLockPage = () => win.webContents.getURL().startsWith(lockHome);
+  setInterval(() => {
+    const { autoMin } = lock.settings();
+    if (lock.enabled() && autoMin && !onLockPage() && powerMonitor.getSystemIdleTime() >= autoMin * 60) lockWin('auto-locked');
+  }, 20_000).unref();
+  powerMonitor.on('lock-screen', () => { if (lock.enabled() && lock.settings().onWinLock && !onLockPage()) lockWin('windows-locked'); });
   win.webContents.session.setPermissionRequestHandler((_, name, done) => done(['fullscreen', 'clipboard-sanitized-write'].includes(name)));
   win.once('ready-to-show', () => { if (!process.env.OPHAN_TEST) win.show(); });
   await win.loadURL(home);

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ophan</title>
+  <link rel="icon" href="/img/logo.svg">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <!-- Sprache kommt von der App mit (eigene Adresse = eigener Speicher) -->
+  <script>const l = new URLSearchParams(location.search).get('lang'); if (l) localStorage.setItem('ophan.lang', JSON.stringify(l));</script>
+  <script type="module" src="/js/sperre.js"></script>
+</head>
+<body class="lock-body">
+  <main id="lock" class="lock-card" aria-live="polite"></main>
+</body>
+</html>

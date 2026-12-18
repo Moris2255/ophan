@@ -24,6 +24,10 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `server/programs.js` | eigene Programme (Plug-ins) finden, starten, prüfen |
 | `server/ai.js` | KI-Analyst: eingebaute Engine (llama.cpp laden, starten, stoppen), Modelle auf der Platte finden, Anfragen an Engine, LM Studio/Ollama oder NVIDIA weiterreichen |
 | `server/watch.js` | Wachen: eigene Regeln, jede Minute geprüft, Treffer gehen über `alerts.js` in die Glocke |
+| `server/research.js` | Recherche der KI: Suche (Bing-RSS, Wikipedia) und Seiten lesen, ohne Zugriff aufs eigene Netz |
+| `web/js/drawings.js` | KI-Notizen: was die KI aus Recherchen einzeichnet (Punkte, Zonen, Gebiete, Routen) |
+| `server/lock.js` | Sperre: Passwort, Sicherheitsschlüssel und Windows Hello (WebAuthn), Sitzungen, Protokoll |
+| `web/sperre.html`, `web/js/sperre.js` | Sperrbildschirm und Einrichten der Sperre (läuft unter `localhost`, nicht `127.0.0.1`) |
 | `web/index.html` | Gerüst der Oberfläche |
 | `web/css/theme.css` | **alle** Farben, Größen, Abstände. Nur hier ändern, nicht im restlichen CSS |
 | `web/css/app.css` | Aufbau der Leisten |
@@ -80,9 +84,15 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 - **Neues Werkzeug für die KI:** in `web/js/ui/analyst.js` bei `TOOLS` beschreiben (Name, kurzer englischer Satz, Parameter) und bei `RUN` umsetzen. Antwort klein halten (wenige Felder, wenige Beispiele), sonst wird das Modell langsam. Text für die Statuszeile in `TOOL_TEXT`.
 - **Neue Art von Wache:** in `server/watch.js` bei `cleanRule()` die Felder übernehmen und in `check()` prüfen, im Werkzeug `add_watch` die Parameter ergänzen, in `watchLine()` die Zeile für die Liste.
 - **Ideenbauer:** `BUILD_TOOLS`, `buildMod()` (Testbericht) und `MOD_API` (was die KI über Mods weiß) in `analyst.js`; gespeichert wird über `writeMod()` in `server/programs.js` (nur eigene Mods mit `"madeBy": "Ophan AI"` werden überschrieben). Neue Möglichkeit für Mods: in `toolkit()` (`web/js/programs.js`) und in `MOD_API` eintragen.
+- **Recherche:** `server/research.js` (`search()`, `read()`), Werkzeuge `web_search`, `read_page`, `draw_on_map` in `analyst.js`. Gezeichnet wird in `web/js/drawings.js` (eigene Cesium-Datenquelle, Farben aus `theme.css`, gespeichert im Browser-Speicher).
+- **Benachrichtigungen:** Mods melden sich mit `ophan.notify(titel, text, { key, lat, lon })` (landet über `pushAlert()` in `web/js/ui/alerts.js` in der Glocke und als Windows-Benachrichtigung, je `key` höchstens alle 30 Minuten). Regelmäßig prüfen mit `ophan.every(sekunden, fn)`.
 - **Modell zum Herunterladen:** Eintrag in `CATALOG` (`server/ai.js`) mit Hugging-Face-Repo, Dateien, Größe und sha256.
 - **Andere Engine-Version:** `TAG` und die Prüfsummen in `ENGINES` (`server/ai.js`), aus den Releases von ggml-org/llama.cpp.
 - **Grenze:** Überblick über öffentliche Ereignisse ja, einzelne Menschen verfolgen oder erkennen nein. Das steht auch in der Anweisung an das Modell (`system()`).
+
+### Sperre
+
+Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die Sperr-Seite und Dateien wie Skripte und Bilder durch, jede andere `/api/`-Anfrage bekommt 401 und die Oberfläche springt zum Sperrbildschirm (`util.js`). Schlüssel und Windows Hello laufen über WebAuthn, das nur unter einem Namen wie `localhost` geht, darum hat die Sperr-Seite ihre eigene Adresse. Nach dem Entsperren gibt es einen Einmal-Code, `/api/lock-enter` tauscht ihn gegen ein Sitzungs-Cookie für `127.0.0.1`. Auto-Sperre (Leerlauf, Windows gesperrt) steuert `electron.js` über `powerMonitor`. Neue Einträge im Protokoll: `log(was, womit)` und den Text in `WHAT` (`sperre.js`). Gespeichert wird in `daten/sperre.json` (nur öffentliche Schlüssel und ein scrypt-Hash, nie das Passwort). Test: `test/sperre.test.js` mit nachgebautem Schlüssel.
 
 ### 6. Aussehen ändern
 
@@ -94,7 +104,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 
 1. **Texte in der App auf Englisch geschrieben und in `t('…')` gepackt**, kurz und einfach. Die deutsche Fassung kommt in die Liste `DE` in `web/js/i18n.js` (Platzhalter wie `{name}` in beiden gleich, `npm test` prüft das). Feste Texte in `index.html` bekommen `data-t`. Doku und Kommentare bleiben deutsch.
 2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter „Sources“ eingetragen.
-3. **Nur offene, öffentliche Daten.** Nichts Militärisches, keine Daten über einzelne Privatpersonen.
+3. **Nur offene, öffentliche Daten.** Keine Live-Verfolgung von Militär (öffentliche Nachrichten und Berichte über Konflikte darf die KI zusammenfassen und einzeichnen), keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.
 5. **Die Oberfläche fragt nie direkt fremde Server**, sondern immer den eigenen Server (`/api/...`). Ausnahme: Kartenbilder.
 6. **Kommentare erklären das Warum**, kurz und auf Deutsch.

@@ -13,6 +13,8 @@ import { weather } from './sources/weather.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
 import * as programs from './programs.js';
+import * as research from './research.js';
+import * as lock from './lock.js';
 import * as vision from './vision.js';
 import * as ai from './ai.js';
 import * as watch from './watch.js';
@@ -117,6 +119,21 @@ function changeSettings(patch) {
 
 let hooks = {};
 
+async function lockApi(url, req, port) {
+  const name = url.pathname.slice('/api/lock/'.length);
+  if (req.method !== 'POST') return name === 'state' ? lock.state(req) : (() => { throw Object.assign(new Error('not found'), { code: 404 }); })();
+  const body = await readBody(req, 20_000);
+  const fn = {
+    challenge: () => lock.challenge(), unlock: () => lock.unlock(body, port), 'setup-code': () => lock.setupCode(req),
+    'register-options': () => lock.registerOptions(req, body), register: () => lock.register(req, body, port),
+    password: () => lock.setPassword(req, body), remove: () => lock.removeKey(req, body), options: () => lock.options(req, body),
+    off: () => lock.off(req), now: () => { if (!lock.allowed(req)) throw Object.assign(new Error('locked'), { code: 401 }); lock.lockNow(body.why === 'idle' ? 'auto-locked' : 'locked'); return { lockPage: `http://localhost:${port}/sperre.html` }; },
+    back: () => { if (!lock.allowed(req) && !req.headers['x-setup']) throw Object.assign(new Error('locked'), { code: 401 }); return lock.state(req).setup ? { code: lock.enterCode() } : (() => { throw Object.assign(new Error('locked'), { code: 401 }); })(); },
+  }[name];
+  if (!fn) throw Object.assign(new Error('not found'), { code: 404 });
+  return fn();
+}
+
 async function handle(req, res) {
   const host = req.headers.host || '';
   try {
@@ -127,6 +144,19 @@ async function handle(req, res) {
       return p ? serveFile(res, p.root, decodeURIComponent(url.pathname).slice(1) || 'index.html') : send(res, 404, { error: 'not found' });
     }
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'not allowed' });
+    // Sperre (server/lock.js): gesperrt gibt es nur den Sperrbildschirm und /api/lock/…
+    const port = Number(host.split(':')[1]) || 80, lockPage = `http://localhost:${port}/sperre.html`;
+    if (url.pathname.startsWith('/api/lock/')) return send(res, 200, await lockApi(url, req, port));
+    if (url.pathname === '/api/lock-enter') {
+      const s = lock.enter(url.searchParams.get('c') ?? '');
+      if (!s || !host.startsWith('127.0.0.1')) return send(res, 403, { error: 'code not valid' });
+      res.writeHead(302, { Location: '/', 'Set-Cookie': `${lock.COOKIE}=${s}; HttpOnly; SameSite=Lax; Path=/`, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (!lock.allowed(req)) {
+      if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'locked', lockPage });
+      if (url.pathname === '/' || url.pathname === '/index.html') { res.writeHead(302, { Location: lockPage, 'Cache-Control': 'no-store' }); return res.end(); }
+    }
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
       const body = await readBody(req, url.pathname === '/api/ai/chat' ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
@@ -135,6 +165,7 @@ async function handle(req, res) {
         '/api/ai/settings': () => ai.change(body), '/api/ai/chat': () => ai.chat(body), '/api/ai/install': () => ai.install(body.kind),
         '/api/ai/stop': () => { ai.stopEngine(); return { ok: true }; },
         '/api/ai/model': () => ai.getModel(String(body.id ?? '')),
+        '/api/research/search': () => research.search(body), '/api/research/read': () => research.read(body),
         '/api/mods': () => programs.writeMod(body), '/api/mods/read': () => programs.readMod(String(body.name ?? '')),
         '/api/watches': () => watch.add(body), '/api/watches/remove': () => watch.remove(String(body.id ?? '')),
       }[url.pathname];
@@ -149,7 +180,7 @@ async function handle(req, res) {
     send(res, 200, await fn(url, req));
   } catch (err) {
     if (res.headersSent) return res.destroy();
-    send(res, [400, 403, 404, 413].includes(err.code) ? err.code : 502, { error: err.message });
+    send(res, [400, 401, 403, 404, 413, 429].includes(err.code) ? err.code : 502, { error: err.message });
   }
 }
 

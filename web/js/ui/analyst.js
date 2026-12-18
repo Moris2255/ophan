@@ -12,15 +12,17 @@ import { focus, select, selection } from '../selection.js';
 import { api, fmt, h, post, store } from '../util.js';
 import { errorOf, loadPrograms, programs } from '../programs.js';
 import { paint as paintPrograms } from './programs.js';
+import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
 import { lang, t } from '../i18n.js';
 import { findObjects } from './search.js';
 import { describe, refreshAlerts } from './alerts.js';
 import { paintLayers } from './sidebar.js';
 
 const $ = (id) => document.getElementById(id);
-const MAX_STEPS = 8, MAX_BUILD_STEPS = 20;
+const MAX_STEPS = 20, MAX_BUILD_STEPS = 20;
 let state = null, history = [], busy = null, poll = null;
 let mode = store.get('ai.mode', 'both'); // analyst | both | ideas
+export const lastRun = () => history; // für App-Tests: was die KI mit den Werkzeugen gemacht hat
 
 // ---------- Werkzeuge für das Modell ----------
 const pos = (it) => [it.lat2 ?? it.lat, it.lon2 ?? it.lon];
@@ -55,6 +57,18 @@ const TOOLS = [
     min_magnitude: { type: 'number' }, disaster_kinds: { type: 'array', items: { type: 'string', enum: ['storm', 'flood', 'volcano', 'wildfire'] } }, min_level: { type: 'string', enum: ['orange', 'red'] },
   }, ['type', 'title']],
   ['list_watches', 'List the user\'s watches.', {}],
+  ['web_search', 'Search the internet for current news or background that Ophan\'s own data does not have. kind news = latest news with dates (default), web = general web, wikipedia = background articles.', {
+    query: { type: 'string', description: 'short search words, best in the language of the region or English' }, kind: { type: 'string', enum: ['news', 'web', 'wikipedia'] }, lang: { type: 'string', enum: ['de', 'en'] } }, ['query']],
+  ['read_page', 'Read the text of a web page from the search results.', { url: { type: 'string' } }, ['url']],
+  ['draw_on_map', 'Draw research results on the map (layer "AI notes") and move the camera there. Give each item either place names (Ophan looks up the coordinates, preferred) or coords. point = one place, optional radius_km for a zone; line = route through several places in order; area = polygon through 3+ places.', {
+    title: { type: 'string', description: 'short title, e.g. "Heavy fighting, 16 Dec"' },
+    items: { type: 'array', items: { type: 'object', properties: {
+      kind: { type: 'string', enum: ['point', 'line', 'area'] }, name: { type: 'string' }, places: { type: 'array', items: { type: 'string' }, description: 'place names, one for point, several for line/area' },
+      coords: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '[[lat, lon], ...] only if no place name exists' },
+      radius_km: { type: 'number' }, date: { type: 'string', description: 'date of the report, e.g. 2026-12-16' } }, required: ['kind', 'name'] } },
+    sources: { type: 'array', items: { type: 'string' }, description: 'URLs the drawing is based on' },
+  }, ['title', 'items']],
+  ['remove_drawing', 'Remove one drawing by title, or all drawings without title.', { title: { type: 'string' } }],
   ['remove_watch', 'Delete a watch by id.', { id: { type: 'string' } }, ['id']],
 ];
 const BUILD_TOOLS = [
@@ -124,8 +138,38 @@ const RUN = {
   list_watches: async () => (await api('/api/watches')).list,
   remove_watch: async ({ id }) => { const r = await post('/api/watches/remove', { id }); paintWatches(); refreshAlerts(); return r; },
   build_mod: buildMod,
+  web_search: (args) => post('/api/research/search', { lang, ...args }),
+  read_page: ({ url }) => post('/api/research/read', { url }),
+  draw_on_map: drawOnMap,
+  remove_drawing: ({ title }) => { removeDrawing(title); return { ok: true }; },
   read_mod: ({ name }) => post('/api/mods/read', { name }),
 };
+
+// Orte per Name nachschlagen, dann zeichnen. Was nicht gefunden wird, meldet die KI zurück.
+// Kleine Modelle schicken Listen manchmal als Text ("[...]" oder "A, B"): beides annehmen.
+const list = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = v.split(/\s*[,;]\s*/); } } return Array.isArray(v) ? v : v ? [v] : []; };
+async function drawOnMap({ title, items = [], sources = [] }) {
+  const out = [], missing = [];
+  sources = list(sources).map(String);
+  for (let it of list(items).slice(0, 40)) {
+    if (typeof it !== 'object' || !it) continue;
+    it = { ...it, places: list(it.places ?? it.place), coords: list(it.coords) };
+    // Nur ein Name ("Homeport: San Diego, CA")? Dann den Namen als Ort nehmen.
+    if (!it.places.length && !it.coords.length && it.name) it.places = [String(it.name).replace(/^[^:]{0,30}:\s*/, '').split(/\s*[/(–]\s*/)[0].trim()];
+    let coords = (it.coords ?? []).filter((c) => Array.isArray(c) && Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180).map(([a, b]) => [+a, +b]);
+    if (it.places?.length) {
+      coords = [];
+      for (const name of it.places.slice(0, 30)) {
+        const [p] = await findPlace(name).catch(() => []);
+        if (p) coords.push([p.lat, p.lon]); else missing.push(name);
+      }
+    }
+    if (coords.length) out.push({ kind: it.kind, name: String(it.name ?? '').slice(0, 80), coords, radius_km: Math.min(300, +it.radius_km || 0) || undefined, date: it.date ? String(it.date).slice(0, 20) : undefined });
+  }
+  if (!out.length) return { ok: false, error: 'nothing to draw', places_not_found: missing };
+  addDrawing({ title: String(title).slice(0, 80), items: out, sources: sources.filter((u) => /^https?:\/\//.test(u)).slice(0, 8), t: Date.now() });
+  return { ok: true, drawn: out.length, places_not_found: missing.length ? missing : undefined, next: missing.length ? 'Places not found are left out. Do not draw again unless something important is missing (then use coords).' : 'Done drawing, now answer.' };
+}
 
 // Mod speichern, starten und prüfen: Fehler beim Start, Fehler beim Laden der Ebenen, wie viele Punkte.
 async function buildMod(args) {
@@ -154,13 +198,19 @@ const MOD_API = `MOD API (main.js is an ES module, browser JavaScript, no import
 export default function (ophan) {
   ophan.addLayer({ name, icon, color: '#hex', every: seconds, load: async () => [{ id, lat, lon, name, alt, size, group, info: {key: value}, link }] , groups: [{ id, name, color }] }) // own points on the map, user can switch the layer on/off
   ophan.addButton({ icon, title, onclick }) // a button in the map toolbar for things done on demand
-  ophan.items('flights' | 'ships' | 'trains' | 'satellites' | 'cameras') // objects Ophan has loaded now. flights: callsign, desc, alt (m), gs (m/s), sq; ships: name, sog; trains: name, mode, live, segs[{from,to,dep,arr,sArr}] (delay = arr - sArr in ms)
-  await ophan.api('/api/alerts') // Ophan data: /api/alerts, /api/weather?lat=..&lon=..
+  ophan.every(seconds, async () => {}) // runs now and then every N seconds (min 15), for checks
+  ophan.notify(title, text, { key, lat, lon }) // notification under the bell + Windows notification. Same key only once per 30 min, so use a key per event
+  ophan.items('flights' | 'ships' | 'trains' | 'satellites' | 'cameras') // objects Ophan has loaded now. only near the current view! flights: cs (callsign), reg, type, desc, alt (m), gs (m/s), sq; ships: name, sog; trains: name, mode, live, segs[{from,to,dep,arr,sArr}] (delay = arr - sArr in ms)
+  await ophan.api(path) // Ophan data anywhere, independent of the view:
+    '/api/flights/near?lat=..&lon=..&r=nautical_miles' -> {list:[flight]} live, '/api/flights/world' -> {list} all flights (15 min old),
+    '/api/trains/view?w=..&s=..&e=..&n=..&level=near' -> {list:[{name:'U2', mode:'SUBWAY', live, segs:[{from, to, dep, arr, sArr}]}]} (times in ms, small box around a city),
+    '/api/ships' -> {list}, '/api/alerts' -> {list}, '/api/weather?lat=..&lon=..', '/api/places?q=name' -> [{name, lat, lon}]
   await ophan.fetch(url) // JSON from the internet, only hosts listed in hosts
   ophan.flyTo(lat, lon, heightMeters); ophan.onSelect((obj) => {}); ophan.store.get(k) / ophan.store.set(k, v); ophan.onStop(fn) // clean up
   ophan.viewer, ophan.Cesium // full CesiumJS access for drawing
 }
-Things that should always be visible are layers. Things the user starts by click are buttons. Keep mods short and simple.`;
+Things that should always be visible are layers. Things the user starts by click are buttons.
+"Tell me / notify me when X happens" for anything the watch tool cannot do: a mod with ophan.every (60-120 s) that checks the data and calls ophan.notify once X is true. Keep mods short and simple.`;
 
 const ROLE = {
   analyst: '',
@@ -174,9 +224,11 @@ ${MOD_API}`;
 const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains, satellites, public webcams and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
-For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.
+For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
+For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
+Public reporting about wars and conflicts is fine to summarize and draw. Do not invent places or dates that the sources do not give.
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
-${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}Now: ${new Date().toISOString().slice(0, 16)} UTC.`;
+${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}Now: ${new Date().toISOString().slice(0, 16)} UTC. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
 
 // ---------- Ablauf einer Frage ----------
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
@@ -192,9 +244,12 @@ async function ask(text) {
     if (state?.provider === 'builtin' && !state.engine.running) step(t('Starting the built-in engine…'));
     else step(t('Thinking…'));
     const max = mode === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS, tools = toolsFor(mode);
-    let builds = 0;
+    let builds = 0, repeats = 0;
+    const done = new Set();
     for (let i = 0; i < max; i++) {
-      const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], tools }, ctl.signal);
+      // Dreht sich das Modell im Kreis (gleicher Aufruf immer wieder), muss es jetzt ohne Werkzeuge antworten.
+      const last = repeats >= 3 || i === max - 1;
+      const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], ...(last ? {} : { tools }) }, ctl.signal);
       history.push(message);
       if (!message.tool_calls?.length) { status.remove(); addBubble('ai', clean(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
@@ -203,10 +258,14 @@ async function ask(text) {
         try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* leer lassen */ }
         if (name === 'build_mod') builds++;
         step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
-        try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
+        const sig = `${name} ${JSON.stringify(args)}`;
+        if (done.has(sig) && name !== 'build_mod') { repeats++; result = { error: 'You already made exactly this call, the result is above. Do not repeat it: use what you have, try different words, or answer now.' }; } else {
+          done.add(sig);
+          try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
+        }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
       }
-      if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); }
+      if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); } // nur falls auch ohne Werkzeuge nichts kam
     }
   } catch (err) {
     status.remove();
@@ -217,12 +276,13 @@ async function ask(text) {
   }
 }
 const TOOL_TEXT = {
+  web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
   view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
   get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
 // ---------- Oberfläche ----------
-let log, input, sendBtn, watchBox, setBox;
+let log, input, sendBtn, watchBox, setBox, noteBox;
 const scroll = () => { log.scrollTop = log.scrollHeight; };
 // **fett** wird fett, Überschriften-Rauten fallen weg. Kein HTML aus der Antwort, nur Text.
 const rich = (text) => text.replace(/^#{1,6}\s+/gm, '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('strong', {}, part) : part));
@@ -254,6 +314,13 @@ async function paintWatches() {
       h('div', { class: 'watch-text' }, h('strong', {}, w.title), h('div', { class: 'muted' }, watchLine(w))),
       h('button', { class: 'icon-btn', type: 'button', title: t('Delete watch'), 'aria-label': t('Delete watch'), onclick: async () => { await post('/api/watches/remove', { id: w.id }); paintWatches(); refreshAlerts(); } }, icon('trash-2', 14))))
       : [h('div', { class: 'muted watch-empty' }, t('None yet. Ask for one, e.g. "Tell me when a helicopter circles over Frankfurt."'))]));
+}
+function paintNotes(list) {
+  noteBox.hidden = !list.length;
+  noteBox.replaceChildren(h('div', { class: 'ai-sub' }, icon('map-pin', 14), t('AI notes on the map')),
+    ...list.map((g) => h('div', { class: 'watch' },
+      h('div', { class: 'watch-text' }, h('strong', {}, g.title), h('div', { class: 'muted' }, [t('{n} marks', { n: g.items.length }), ...g.sources.map((u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } })].filter(Boolean).join(' · '))),
+      h('button', { class: 'icon-btn', type: 'button', title: t('Delete'), 'aria-label': t('Delete'), onclick: () => removeDrawing(g.title) }, icon('trash-2', 14)))));
 }
 function watchLine(w) {
   const where = w.area ? t('{km} km around {place}', { km: fmt(w.area.km), place: w.place || `${fmt(w.area.lat, 2)}, ${fmt(w.area.lon, 2)}` }) : t('worldwide');
@@ -347,9 +414,11 @@ export function initAnalyst() {
     onclick: () => { setBox.hidden = !setBox.hidden; gear.setAttribute('aria-expanded', String(!setBox.hidden)); paintSettings(); } }, icon('settings', 16));
   const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => { setBox.hidden = false; paintSettings(); } }, icon('sparkles', 14), t('Set up the AI first'));
   panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 16), h('strong', {}, t('Analyst')), gear), setBox, hint, log,
+    noteBox = h('div', { class: 'ai-watches', hidden: true }),
     h('div', { class: 'ai-ask' }, input, h('div', { class: 'ai-ask-side' }, modeSelect(), sendBtn)), watchBox);
   paintInput();
   paintWatches();
+  onDrawings(paintNotes); paintNotes(drawings());
   refresh().then(() => { // Lagebild nur, wenn eingeschaltet (Standard: aus)
     if (state?.briefing) setTimeout(() => ask(t('Give me a short briefing: the most important alerts right now, in three sentences.')), 15_000);
   });

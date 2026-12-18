@@ -21,9 +21,12 @@ export function iconButton(name, title, onclick, extra = {}) {
   return h('button', { class: 'icon-btn', type: 'button', title, 'aria-label': title, onclick, ...extra }, icon(name));
 }
 
+// Gesperrt (server/lock.js): sofort zum Sperrbildschirm.
+const locked = (r, d) => { if (r.status === 401 && d.lockPage) location.href = `${d.lockPage}?lang=${encodeURIComponent(JSON.parse(localStorage.getItem('ophan.lang') ?? '"en"'))}`; };
 export async function api(path) {
   const r = await fetch(path);
   const d = await r.json();
+  locked(r, d);
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
 }
@@ -31,6 +34,7 @@ export async function api(path) {
 export async function post(path, body = {}, signal) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   const d = await r.json();
+  locked(r, d);
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
 }

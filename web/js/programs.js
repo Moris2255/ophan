@@ -6,6 +6,7 @@ import { Layer, poll } from './layers/layer.js';
 import { clear, onSelection, select, selection } from './selection.js';
 import { tile } from './symbols.js';
 import { addLayerRow } from './ui/sidebar.js';
+import { pushAlert } from './ui/alerts.js';
 import { api, h, iconButton, store } from './util.js';
 import { t } from './i18n.js';
 
@@ -92,6 +93,16 @@ function toolkit(p, undo) {
     },
     store: { get: (k, d) => store.get(`p.${p.id}.${k}`, d), set: (k, v) => store.set(`p.${p.id}.${k}`, v) },
     openWindow: () => openWindow(p),
+    // Benachrichtigung in Glocke + Windows. key: gleiche Sache nur einmal in 30 min
+    notify: (title, text, o = {}) => pushAlert({ ...o, title, text, by: p.name }),
+    // fn sofort und dann alle n Sekunden (mindestens 15). Fehler landen in der Konsole und beim Programm.
+    every(seconds, fn) {
+      const tick = async () => { try { await fn(); } catch (err) { console.error(`Program ${p.name}:`, err); setTimeout(() => { throw err; }); } };
+      tick();
+      const id = setInterval(tick, Math.max(15, Number(seconds) || 60) * 1000);
+      undo.push(() => clearInterval(id));
+      return () => clearInterval(id);
+    },
     // Was Ophan schon geladen hat: Flüge, Schiffe, Züge, Satelliten, Kameras
     items: (layerId) => [...(layers.find((l) => l.id === layerId)?.items.values() ?? [])].map((it) => ({ ...it, lat: it.lat2 ?? it.lat, lon: it.lon2 ?? it.lon })),
     api: (path) => { if (!/^\/api\/[a-z/]+(\?|$)/.test(path)) throw new Error('only /api/… addresses'); return api(path); },

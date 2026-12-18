@@ -70,6 +70,8 @@ Die Ebene ist automatisch in der Liste, in der Suche und rechts in der Auswahl.
 | `ophan.openWindow()` | das Fenster aus `view` öffnen |
 | `ophan.items('flights')` | was Ophan gerade geladen hat: `flights`, `ships`, `trains`, `satellites`, `cameras` |
 | `ophan.api('/api/alerts')` | Ophans eigene Daten, zum Beispiel Meldungen oder `/api/weather?lat=…&lon=…` |
+| `ophan.notify(titel, text, { key, lat, lon })` | Meldung in der Glocke und als Windows-Benachrichtigung; gleicher `key` höchstens alle 30 Minuten, mit `lat`/`lon` fliegt ein Klick hin |
+| `ophan.every(sekunden, fn)` | `fn` sofort und dann regelmäßig ausführen (mindestens alle 15 Sekunden), hört beim Ausschalten von selbst auf |
 | `ophan.onStop(fn)` | aufräumen, wenn das Programm ausgeschaltet wird |
 | `ophan.viewer`, `ophan.Cesium` | voller Zugriff auf die Karte ([Cesium-Anleitung](https://cesium.com/learn/cesiumjs/ref-doc/)) |
 

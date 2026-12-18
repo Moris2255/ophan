@@ -198,3 +198,12 @@ test('Sprache: jeder Text mit Platzhalter hat sie auch auf Deutsch', () => {
   for (const [en, de] of pairs) assert.equal(vars(de), vars(en), en);
   assert.equal(new Set(pairs.map(([en]) => en)).size, pairs.length, 'kein Text doppelt');
 });
+
+// Ein Tippfehler in einer Oberflächen-Datei lässt die ganze App leer starten: alle einmal auf Syntax prüfen.
+test('Oberfläche: alle Skripte sind gültiges JavaScript', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const fs = await import('node:fs'), path = await import('node:path');
+  const files = fs.readdirSync('web/js', { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => path.join('web/js', f));
+  assert.ok(files.length > 20);
+  for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' });
+});

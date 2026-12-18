@@ -4,7 +4,7 @@ import { basemap, setBasemap } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { names, setNames } from '../layers/layer.js';
-import { ago, api, fmt, h, iconButton, store } from '../util.js';
+import { ago, api, fmt, h, iconButton, post, store } from '../util.js';
 import { LANGS, lang, setLang, t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -93,11 +93,25 @@ function buildLayers() {
       h('button', { class: 'chip', type: 'button', onclick: () => all(true) }, t('Show')), h('button', { class: 'chip', type: 'button', onclick: () => all(false) }, t('Hide'))),
     h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Names')), ...chips),
     h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Language')),
-      ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))));
+      ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
+    lockRow());
   paintNames();
   for (const l of layers) addLayerRow(l);
 }
 export const paintLayers = () => { for (const p of rows) p(); };
+
+// Sperre (server/lock.js): einrichten auf der eigenen Sperr-Seite, sperren sofort oder mit Strg+L.
+function lockRow() {
+  const row = h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Lock')));
+  const setup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };
+  const now = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {}); // schon gesperrt: post() leitet selbst um
+  api('/api/lock/state').then((s) => {
+    row.append(...[h('button', { class: 'chip', type: 'button', title: t('Password, security key, Windows Hello, log'), onclick: setup }, t(s.enabled ? 'Settings' : 'Set up')),
+      s.enabled && h('button', { class: 'chip', type: 'button', title: `${t('Lock now')} (Ctrl+L)`, onclick: now }, icon('lock', 12), t('Lock now'))].filter(Boolean));
+    if (s.enabled) addEventListener('keydown', (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); now(); } });
+  }).catch(() => {});
+  return row;
+}
 
 // ---------- Datenquellen ----------
 function keyForm() {

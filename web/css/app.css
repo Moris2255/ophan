@@ -267,3 +267,24 @@ body.resizing #globe { pointer-events: none; }
 .ai-mode option { background: var(--panel); color: var(--text); }
 .ai-get { display: grid; gap: 6px; }
 .ai-badge { color: var(--accent); display: inline-flex; }
+
+/* ---------- Sperre (sperre.html) ---------- */
+.lock-body { display: grid; grid-template: 1fr / 1fr; grid-template-areas: none; place-items: center; height: auto; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); overflow: auto; }
+.lock-card { width: min(380px, 92vw); display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: center; padding: 32px 0; }
+.lock-card.setup { width: min(520px, 94vw); text-align: left; gap: 8px; }
+.lock-card h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+.lock-logo { align-self: center; }
+.lock-head { display: flex; align-items: center; gap: 8px; }
+.lock-head h1 { margin: 0; }
+.lock-card .btn.wide { justify-content: center; padding: 10px; }
+.lock-card .key-form .field { flex: 1; }
+.lock-msg { color: var(--muted); font-size: 12px; min-height: 16px; }
+.lock-log { max-height: 220px; overflow: auto; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.lock-row { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; padding: 2px 0; }
+.lock-row.bad span:nth-child(2) { color: var(--warn); }
+.lock-foot { margin-top: 12px; }
+.lock-foot .gap { flex: 1; }
+.lock-card select.field { color: var(--text); background: var(--panel-2); }
+.lock-card select.field option { background: var(--panel); color: var(--text); }
+.lock-body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: 45px; -webkit-app-region: drag; } /* Fenster auch gesperrt verschiebbar */
+.lock-body input, .lock-card .lock-log { user-select: text; }

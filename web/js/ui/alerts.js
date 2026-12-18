@@ -12,13 +12,34 @@ import { t } from '../i18n.js';
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
 const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note', watch: '--accent' }[level]).trim();
-const ICON = { watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
+const ICON = { mod: 'sparkles', watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
 const KIND = { storm: 'Tropical storm', flood: 'Flood', volcano: 'Volcano', wildfire: 'Wildfire' };
 const RECENT = 3 * 3600e3; // nur so frische Meldungen ploppen auf
 let recheck = () => {};
 export const refreshAlerts = () => recheck(); // z. B. nach einer neuen Wache
 
+// Benachrichtigungen aus Mods (ophan.notify): in die Glocke, als Meldung unten rechts und als Windows-Benachrichtigung.
+// Gleicher key höchstens alle 30 Minuten, damit eine Wache nicht jede Minute klingelt.
+let local = store.get('alerts.local', []).filter((a) => Date.now() - a.t < 6 * 3600e3);
+const lastKey = new Map();
+export function pushAlert({ key, title, text = '', lat, lon, link, by = '' }) {
+  key = String(key ?? `${title}|${text}`);
+  if (Date.now() - (lastKey.get(key) ?? 0) < 30 * 60e3) return false;
+  lastKey.set(key, Date.now());
+  const a = { id: `m-${key}-${Date.now()}`, kind: 'mod', level: 'watch', t: Date.now(), title: String(title).slice(0, 120), text: String(text).slice(0, 300), by: String(by).slice(0, 60),
+    lat: Number.isFinite(+lat) && lat !== null ? +lat : undefined, lon: Number.isFinite(+lon) && lon !== null ? +lon : undefined, link: /^https:\/\//.test(link ?? '') ? link : undefined };
+  local = [a, ...local].slice(0, 50);
+  store.set('alerts.local', local);
+  try { // Windows-Benachrichtigung, Klick holt Ophan nach vorn
+    const n = new Notification(a.title, { body: [a.text, a.by].filter(Boolean).join('\n') });
+    n.onclick = () => { window.focus(); open(a); };
+  } catch { /* geht nicht überall */ }
+  recheck();
+  return true;
+}
+
 export function describe(a) {
+  if (a.kind === 'mod') return { title: a.title, line: a.text, more: a.by };
   if (a.kind === 'watch') { // Treffer einer eigenen Wache (server/watch.js)
     const inner = a.event ? describe({ ...a, kind: a.event }) : { title: a.title, more: [a.type, a.circling && t('circling'), a.alt ? `${fmt(a.alt)} m` : t('On the ground')].filter(Boolean).join(' · ') };
     return { title: t('Watch: {name}', { name: a.watch }), line: inner.title + (inner.line ? ` · ${inner.line}` : ''), more: inner.more };
@@ -51,6 +72,7 @@ function showPin(a) {
 }
 
 export async function open(a) {
+  if (a.lat == null || a.lon == null) return;
   if (a.kind === 'squawk' || a.ref?.layer === 'flights') {
     pin && (pin.show = false);
     flyTo(a.lat, a.lon, 250_000);
@@ -117,6 +139,7 @@ export function initAlerts() {
 
   const check = async () => {
     try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
+    list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].sort((x, y) => y.t - x.t);
     const fresh = list.filter((a) => !seen.has(a.id));
     for (const a of fresh) seen.add(a.id);
     store.set('alerts.seen', [...seen].slice(-400));
