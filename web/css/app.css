@@ -261,3 +261,9 @@ body.resizing #globe { pointer-events: none; }
 .watch-empty { padding: 2px 0 4px; }
 .alert-row.lvl-watch { border-left-color: var(--accent); }
 .alert-row.lvl-watch .alert-icon { color: var(--accent); }
+.ai-ask-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.ai-mode { background: transparent; color: var(--muted); border: none; font: inherit; font-size: 11px; cursor: pointer; padding: 0; max-width: 92px; }
+.ai-mode:hover, .ai-mode:focus-visible { color: var(--text); }
+.ai-mode option { background: var(--panel); color: var(--text); }
+.ai-get { display: grid; gap: 6px; }
+.ai-badge { color: var(--accent); display: inline-flex; }

@@ -79,6 +79,8 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 
 - **Neues Werkzeug für die KI:** in `web/js/ui/analyst.js` bei `TOOLS` beschreiben (Name, kurzer englischer Satz, Parameter) und bei `RUN` umsetzen. Antwort klein halten (wenige Felder, wenige Beispiele), sonst wird das Modell langsam. Text für die Statuszeile in `TOOL_TEXT`.
 - **Neue Art von Wache:** in `server/watch.js` bei `cleanRule()` die Felder übernehmen und in `check()` prüfen, im Werkzeug `add_watch` die Parameter ergänzen, in `watchLine()` die Zeile für die Liste.
+- **Ideenbauer:** `BUILD_TOOLS`, `buildMod()` (Testbericht) und `MOD_API` (was die KI über Mods weiß) in `analyst.js`; gespeichert wird über `writeMod()` in `server/programs.js` (nur eigene Mods mit `"madeBy": "Ophan AI"` werden überschrieben). Neue Möglichkeit für Mods: in `toolkit()` (`web/js/programs.js`) und in `MOD_API` eintragen.
+- **Modell zum Herunterladen:** Eintrag in `CATALOG` (`server/ai.js`) mit Hugging-Face-Repo, Dateien, Größe und sha256.
 - **Andere Engine-Version:** `TAG` und die Prüfsummen in `ENGINES` (`server/ai.js`), aus den Releases von ggml-org/llama.cpp.
 - **Grenze:** Überblick über öffentliche Ereignisse ja, einzelne Menschen verfolgen oder erkennen nein. Das steht auch in der Anweisung an das Modell (`system()`).
 

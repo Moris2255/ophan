@@ -66,7 +66,7 @@ export async function frame(req, res, raw) {
   try { url = new URL(raw); } catch { throw Object.assign(new Error('Address missing'), { code: 400 }); }
   if (url.protocol !== 'https:' || !(await allowed(url))) throw Object.assign(new Error('not allowed'), { code: 403 });
   const range = req.headers.range;
-  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.7', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
+  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.8', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
   const type = up.headers.get('content-type') || '';
   if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Camera: HTTP ${up.status}`), { code: 502 });
   const head = { 'Content-Type': type, 'Cache-Control': 'no-store' };

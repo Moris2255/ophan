@@ -39,6 +39,7 @@ function read(folder, id) {
     try {
       const j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
       for (const k of ['name', 'description', 'icon', 'view', 'script', 'start']) p[k] = text(j[k], 500) || p[k];
+      p.ai = j.madeBy === 'Ophan AI';
       if (text(j.root, 500)) p.root = path.resolve(folder, text(j.root, 500));
       if (Array.isArray(j.hosts)) p.hosts = j.hosts.filter((x) => typeof x === 'string').map((x) => x.toLowerCase());
       p.width = Number(j.width) || undefined; p.height = Number(j.height) || undefined;
@@ -72,7 +73,7 @@ export const find = (id) => scan().find((p) => p.id === id);
 const need = (id) => find(id) ?? (() => { throw fail('Program not found', 404); })();
 
 export const list = (port) => scan().map((p) => ({
-  id: p.id, name: p.name, description: p.description, icon: p.icon, error: p.error, width: p.width, height: p.height,
+  id: p.id, name: p.name, description: p.description, icon: p.icon, error: p.error, width: p.width, height: p.height, ai: !!p.ai,
   script: p.script && !p.error ? `/programme/${p.id}/${p.script}?v=${p.version}` : null,
   // Jedes Programm bekommt eine eigene Adresse und damit auch einen eigenen Speicher.
   view: !p.view || p.error ? null : isUrl(p.view) ? p.view : `http://${p.id}.localhost:${port}/${p.view}`,
@@ -132,4 +133,27 @@ export async function fetchFor(id, address) {
   try { url = new URL(address); } catch { throw fail('Invalid address'); }
   if (!/^https?:$/.test(url.protocol) || !p.hosts.includes(url.hostname)) throw fail(`${url.hostname || address} is not listed under "hosts" in programm.json`);
   return { text: await get(url.href, { type: 'text' }) };
+}
+
+// ---------- Mods vom Ideenbauer (KI) ----------
+// Ein Mod ist ein ganz normales Karten-Skript. Die KI überschreibt nur ihre eigenen Mods, nie Programme von Hand.
+const HOST = /^[a-z0-9.-]+\.[a-z]{2,}$/;
+export function writeMod(body) {
+  const name = text(body.name, 60), code = typeof body.code === 'string' ? body.code : '';
+  if (!name || !code.trim()) throw fail('name and code are needed');
+  if (code.length > 60_000) throw fail('code is too long');
+  const mine = scan().find((p) => p.ai && p.name.toLowerCase() === name.toLowerCase());
+  const dir = mine?.folder ?? freeFolder(name);
+  const hosts = (Array.isArray(body.hosts) ? body.hosts : mine?.hosts ?? []).map((x) => String(x).toLowerCase().replace(/^https?:\/\//, '').split('/')[0]).filter((x) => HOST.test(x)).slice(0, 10);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'programm.json'), JSON.stringify({ name, description: text(body.description, 200), icon: text(body.icon, 40) || 'sparkles', script: 'main.js', hosts, madeBy: 'Ophan AI' }, null, 2));
+  fs.writeFileSync(path.join(dir, 'main.js'), code);
+  return { id: scan().find((p) => p.folder === dir)?.id, folder: dir };
+}
+export function readMod(name) {
+  const p = scan().find((x) => x.name.toLowerCase() === text(name, 60).toLowerCase() || x.id === name);
+  if (!p) throw fail('mod not found', 404);
+  let code = '';
+  try { code = fs.readFileSync(path.join(p.root, p.script || 'main.js'), 'utf8').slice(0, 30_000); } catch { /* kein Skript */ }
+  return { name: p.name, description: p.description, made_by_ai: !!p.ai, hosts: p.hosts, code };
 }

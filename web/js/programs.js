@@ -92,6 +92,9 @@ function toolkit(p, undo) {
     },
     store: { get: (k, d) => store.get(`p.${p.id}.${k}`, d), set: (k, v) => store.set(`p.${p.id}.${k}`, v) },
     openWindow: () => openWindow(p),
+    // Was Ophan schon geladen hat: Flüge, Schiffe, Züge, Satelliten, Kameras
+    items: (layerId) => [...(layers.find((l) => l.id === layerId)?.items.values() ?? [])].map((it) => ({ ...it, lat: it.lat2 ?? it.lat, lon: it.lon2 ?? it.lon })),
+    api: (path) => { if (!/^\/api\/[a-z/]+(\?|$)/.test(path)) throw new Error('only /api/… addresses'); return api(path); },
     onStop: (fn) => undo.push(fn),
   };
 }

@@ -2,20 +2,25 @@
 // die KI benutzt dafür Werkzeuge (Karte bewegen, Objekte suchen, Ebenen schalten, Wachen anlegen …).
 // Das Modell läuft über den Server (server/ai.js): eingebaute Engine, LM Studio/Ollama oder NVIDIA-Cloud.
 // Wachen (server/watch.js) werden jede Minute geprüft, Treffer kommen in die Glocke.
+// Ideenbauer: Ideen werden zu Mods (Karten-Skripte im Programme-Ordner). Die KI baut, testet und bessert nach,
+// bis der Mod läuft (Dranbleiben). Modus oben im Eingabefeld: nur Analyst, beides, nur Ideen.
 import { flyTo } from '../control.js';
 import { getView } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select, selection } from '../selection.js';
-import { api, fmt, h, post } from '../util.js';
+import { api, fmt, h, post, store } from '../util.js';
+import { errorOf, loadPrograms, programs } from '../programs.js';
+import { paint as paintPrograms } from './programs.js';
 import { lang, t } from '../i18n.js';
 import { findObjects } from './search.js';
 import { describe, refreshAlerts } from './alerts.js';
 import { paintLayers } from './sidebar.js';
 
 const $ = (id) => document.getElementById(id);
-const MAX_STEPS = 8;
+const MAX_STEPS = 8, MAX_BUILD_STEPS = 20;
 let state = null, history = [], busy = null, poll = null;
+let mode = store.get('ai.mode', 'both'); // analyst | both | ideas
 
 // ---------- Werkzeuge für das Modell ----------
 const pos = (it) => [it.lat2 ?? it.lat, it.lon2 ?? it.lon];
@@ -26,6 +31,10 @@ const brief = (layer, it) => {
   if (layer.id === 'flights') Object.assign(out, { type: it.desc || it.type || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
   if (layer.id === 'ships') Object.assign(out, { speed_kn: it.sog, type_code: it.type });
   if (layer.id === 'cameras') Object.assign(out, { place: it.place });
+  if (layer.id === 'trains' && !it.gps) {
+    const s = it.segs?.findLast((x) => x.dep <= Date.now()) ?? it.segs?.[0];
+    Object.assign(out, { kind: it.mode?.toLowerCase(), next_stop: s?.to, delay_min: it.live && s ? Math.round((s.arr - s.sArr) / 60e3) : 'no live data' });
+  }
   return out;
 };
 
@@ -47,7 +56,18 @@ const TOOLS = [
   }, ['type', 'title']],
   ['list_watches', 'List the user\'s watches.', {}],
   ['remove_watch', 'Delete a watch by id.', { id: { type: 'string' } }, ['id']],
-].map(([name, description, properties, required = []]) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } }));
+];
+const BUILD_TOOLS = [
+  ['build_mod', 'Create or replace a mod (a map script, see MOD API). Ophan saves it, runs it right away and returns a test report. Use the same name again to fix or improve it.', {
+    name: { type: 'string', description: 'short name, 2-4 words' }, description: { type: 'string', description: 'one sentence for the user' },
+    icon: { type: 'string', description: 'one of: star, flag, map-pin, plane, ship, train-front, satellite, zap, flame, bell, rocket, activity, waves, mountain, cloud, sparkles' },
+    hosts: { type: 'array', items: { type: 'string' }, description: 'internet hosts ophan.fetch may use, e.g. api.example.org' },
+    code: { type: 'string', description: 'full main.js, starts with export default function (ophan) {' },
+  }, ['name', 'code']],
+  ['read_mod', 'Read the code of an existing mod or program.', { name: { type: 'string' } }, ['name']],
+];
+const fn = ([name, description, properties, required = []]) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
+const toolsFor = (m) => [...(m === 'ideas' ? TOOLS.filter(([n]) => ['view_summary', 'find_place', 'fly_to', 'search_objects'].includes(n)) : TOOLS), ...(m === 'analyst' ? [] : BUILD_TOOLS)].map(fn);
 
 async function findPlace(query) {
   const list = await api(`/api/places?lang=${lang}&q=${encodeURIComponent(query)}`);
@@ -103,14 +123,60 @@ const RUN = {
   add_watch: async (args) => { const r = await post('/api/watches', args); paintWatches(); refreshAlerts(); return r; },
   list_watches: async () => (await api('/api/watches')).list,
   remove_watch: async ({ id }) => { const r = await post('/api/watches/remove', { id }); paintWatches(); refreshAlerts(); return r; },
+  build_mod: buildMod,
+  read_mod: ({ name }) => post('/api/mods/read', { name }),
 };
+
+// Mod speichern, starten und prüfen: Fehler beim Start, Fehler beim Laden der Ebenen, wie viele Punkte.
+async function buildMod(args) {
+  const { id } = await post('/api/mods', args);
+  const errors = [], catchErr = (e) => errors.push(String(e.reason?.message ?? e.message ?? e.reason ?? e).slice(0, 300));
+  addEventListener('error', catchErr); addEventListener('unhandledrejection', catchErr);
+  try {
+    await loadPrograms();
+    paintPrograms();
+    const p = programs.find((x) => x.id === id);
+    if (!p) return { ok: false, error: 'mod not found after saving' };
+    const own = () => layers.filter((l) => l.id.startsWith(`p-${id}-`));
+    for (let i = 0; i < 30 && own().some((l) => !l.loaded && !l.error) && !errorOf(p); i++) await new Promise((ok) => setTimeout(ok, 300));
+    await new Promise((ok) => setTimeout(ok, 800)); // späte Fehler abwarten
+    const error = errorOf(p), list = own().map((l) => ({ layer: l.name, points: l.count, error: l.error || undefined }));
+    const buttons = document.querySelectorAll('#tools-own button').length;
+    const ok = !error && !errors.length && list.every((l) => !l.error);
+    return { ok, error: error || undefined, runtime_errors: errors.length ? errors.slice(0, 5) : undefined, layers: list, toolbar_buttons: buttons,
+      check: ok ? 'It runs. Does it really do what the user wanted (e.g. points > 0 where data is expected)? If not, improve it with build_mod.' : 'Fix the problem and call build_mod again with the same name.' };
+  } finally {
+    removeEventListener('error', catchErr); removeEventListener('unhandledrejection', catchErr);
+  }
+}
+
+const MOD_API = `MOD API (main.js is an ES module, browser JavaScript, no imports, no Node):
+export default function (ophan) {
+  ophan.addLayer({ name, icon, color: '#hex', every: seconds, load: async () => [{ id, lat, lon, name, alt, size, group, info: {key: value}, link }] , groups: [{ id, name, color }] }) // own points on the map, user can switch the layer on/off
+  ophan.addButton({ icon, title, onclick }) // a button in the map toolbar for things done on demand
+  ophan.items('flights' | 'ships' | 'trains' | 'satellites' | 'cameras') // objects Ophan has loaded now. flights: callsign, desc, alt (m), gs (m/s), sq; ships: name, sog; trains: name, mode, live, segs[{from,to,dep,arr,sArr}] (delay = arr - sArr in ms)
+  await ophan.api('/api/alerts') // Ophan data: /api/alerts, /api/weather?lat=..&lon=..
+  await ophan.fetch(url) // JSON from the internet, only hosts listed in hosts
+  ophan.flyTo(lat, lon, heightMeters); ophan.onSelect((obj) => {}); ophan.store.get(k) / ophan.store.set(k, v); ophan.onStop(fn) // clean up
+  ophan.viewer, ophan.Cesium // full CesiumJS access for drawing
+}
+Things that should always be visible are layers. Things the user starts by click are buttons. Keep mods short and simple.`;
+
+const ROLE = {
+  analyst: '',
+  both: `First decide what the message is. A question or request for information: use the map tools and answer. An idea for something new Ophan should do or show: build it as a mod.`,
+  ideas: `Every message is an idea: build it as a mod. Use the map tools only to look at data you need for the mod.`,
+};
+const BUILD_RULES = `Building a mod: write the code, call build_mod, read the test report. Keep at it: if there is an error, no data, or it does not do what the user wanted, fix it and call build_mod again with the same name, up to 5 times. Do not ask the user in between.
+When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
+${MOD_API}`;
 
 const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains, satellites, public webcams and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.
-You help with situational awareness of public events. Do not help to follow or identify private individuals.
-Now: ${new Date().toISOString().slice(0, 16)} UTC.`;
+You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
+${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}Now: ${new Date().toISOString().slice(0, 16)} UTC.`;
 
 // ---------- Ablauf einer Frage ----------
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
@@ -125,19 +191,22 @@ async function ask(text) {
   try {
     if (state?.provider === 'builtin' && !state.engine.running) step(t('Starting the built-in engine…'));
     else step(t('Thinking…'));
-    for (let i = 0; i < MAX_STEPS; i++) {
-      const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], tools: TOOLS }, ctl.signal);
+    const max = mode === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS, tools = toolsFor(mode);
+    let builds = 0;
+    for (let i = 0; i < max; i++) {
+      const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], tools }, ctl.signal);
       history.push(message);
       if (!message.tool_calls?.length) { status.remove(); addBubble('ai', clean(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
         const name = call.function?.name;
         let args = {}, result;
         try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* leer lassen */ }
-        step(t(TOOL_TEXT[name] ?? 'Working…'));
+        if (name === 'build_mod') builds++;
+        step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
         try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
       }
-      if (i === MAX_STEPS - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); }
+      if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); }
     }
   } catch (err) {
     status.remove();
@@ -149,7 +218,7 @@ async function ask(text) {
 }
 const TOOL_TEXT = {
   view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
-  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…',
+  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
 // ---------- Oberfläche ----------
@@ -163,6 +232,14 @@ function addBubble(kind, text) {
   log.append(el); scroll();
   return el;
 }
+const MODES = [['analyst', 'Analyst'], ['both', 'Analyst + ideas'], ['ideas', 'Ideas']];
+function modeSelect() {
+  const sel = h('select', { class: 'ai-mode', title: t('What the AI does with your message'), 'aria-label': t('Mode'),
+    onchange: () => { mode = sel.value; store.set('ai.mode', mode); input.placeholder = placeholder(); } },
+  ...MODES.map(([id, name]) => h('option', { value: id, selected: id === mode }, t(name))));
+  return sel;
+}
+const placeholder = () => t(mode === 'ideas' ? 'Describe your idea…' : mode === 'both' ? 'Ask or describe an idea…' : 'Ask the map…');
 function paintInput() {
   sendBtn.replaceChildren(icon(busy ? 'square' : 'send-horizontal', 16));
   sendBtn.title = busy ? t('Stop') : t('Send');
@@ -202,7 +279,16 @@ function paintSettings() {
       if (e.downloadError) rows.push(h('div', { class: 'error' }, t(e.downloadError)));
     }
     rows.push(h('label', { class: 'ai-label' }, t('Model')), modelSelect(s.models.map((m) => [m.id, `${m.name} · ${fmt(m.gb, 1)} GB`]), e.model, (v) => save({ aiEngineModel: v }),
-      s.models.length ? null : t('No model found. Put a .gguf file into the folder ki/modelle or download one in LM Studio.')));
+      s.models.length ? null : t('No model yet. Download one below.')));
+    const md = s.modelDownload, missing = s.catalog.filter((m) => !m.have);
+    if (md) {
+      const pc = Math.min(99, Math.floor((md.done / md.total) * 100));
+      rows.push(h('div', { class: 'ai-progress' }, h('div', { style: `width:${pc}%` }), h('span', {}, t('Downloading model… {p} % of {gb} GB', { p: pc, gb: fmt(md.total / 1e9, 0) }))));
+    } else if (missing.length) {
+      rows.push(h('div', { class: 'ai-get' }, ...missing.map((m) => h('button', { class: 'btn wide', type: 'button', title: m.by,
+        onclick: () => post('/api/ai/model', { id: m.id }).then(refresh, (err) => alertLine(err.message)) }, icon('download', 14), t('{name} ({gb} GB)', { name: m.name, gb: fmt(m.gb, 0) })))));
+    }
+    if (s.modelError) rows.push(h('div', { class: 'error' }, t(s.modelError)));
     rows.push(h('div', { class: 'ai-engine muted' }, icon('cpu', 14), e.running ? t('Engine running ({kind})', { kind: kind.toUpperCase() }) : e.starting ? t('Engine starting…') : t('Engine starts with your first question ({kind})', { kind: kind.toUpperCase() }),
       e.running && h('button', { class: 'chip', type: 'button', onclick: () => post('/api/ai/stop').then(refresh) }, t('Stop'))));
     if (e.error) rows.push(h('div', { class: 'error' }, e.error));
@@ -239,7 +325,7 @@ const alertLine = (msg) => { setBox.prepend(h('div', { class: 'error' }, t(msg))
 async function refresh() {
   try { state = await api('/api/ai'); } catch { return; }
   if (!setBox.hidden) paintSettings();
-  const e = state.engine, waiting = e.download || e.starting;
+  const e = state.engine, waiting = e.download || e.starting || state.modelDownload;
   if (waiting && !poll) poll = setInterval(refresh, 1000);
   if (!waiting && poll) { clearInterval(poll); poll = null; }
   const ready = state.provider === 'builtin' ? e.installed[e.kind] && e.model : state.provider === 'nvidia' ? state.hasNvidiaKey : true;
@@ -252,7 +338,7 @@ export function initAnalyst() {
     h('div', { class: 'ai-hello muted' }, h('p', {}, t('Ask the map, for example:')),
       ...['What is flying over Berlin right now?', 'Show me the strongest earthquake today.', 'Tell me when a helicopter circles over Frankfurt.'].map((q) =>
         h('button', { class: 'chip ai-example', type: 'button', onclick: () => ask(t(q)) }, t(q)))));
-  input = h('textarea', { class: 'field ai-input', rows: 2, placeholder: t('Ask the map…'), 'aria-label': t('Question'),
+  input = h('textarea', { class: 'field ai-input', rows: 2, placeholder: placeholder(), 'aria-label': t('Question'),
     onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = input.value; input.value = ''; ask(v); } } });
   sendBtn = h('button', { class: 'icon-btn ai-send', type: 'button', onclick: () => { if (busy) busy.abort(); else { const v = input.value; input.value = ''; ask(v); } } });
   watchBox = h('div', { class: 'ai-watches' });
@@ -261,7 +347,7 @@ export function initAnalyst() {
     onclick: () => { setBox.hidden = !setBox.hidden; gear.setAttribute('aria-expanded', String(!setBox.hidden)); paintSettings(); } }, icon('settings', 16));
   const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => { setBox.hidden = false; paintSettings(); } }, icon('sparkles', 14), t('Set up the AI first'));
   panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 16), h('strong', {}, t('Analyst')), gear), setBox, hint, log,
-    h('div', { class: 'ai-ask' }, input, sendBtn), watchBox);
+    h('div', { class: 'ai-ask' }, input, h('div', { class: 'ai-ask-side' }, modeSelect(), sendBtn)), watchBox);
   paintInput();
   paintWatches();
   refresh().then(() => { // Lagebild nur, wenn eingeschaltet (Standard: aus)

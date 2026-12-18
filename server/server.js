@@ -129,11 +129,13 @@ async function handle(req, res) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'not allowed' });
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
-      const body = await readBody(req, url.pathname === '/api/ai/chat' ? 400_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
+      const body = await readBody(req, url.pathname === '/api/ai/chat' ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));
       const post = {
         '/api/ai/settings': () => ai.change(body), '/api/ai/chat': () => ai.chat(body), '/api/ai/install': () => ai.install(body.kind),
         '/api/ai/stop': () => { ai.stopEngine(); return { ok: true }; },
+        '/api/ai/model': () => ai.getModel(String(body.id ?? '')),
+        '/api/mods': () => programs.writeMod(body), '/api/mods/read': () => programs.readMod(String(body.name ?? '')),
         '/api/watches': () => watch.add(body), '/api/watches/remove': () => watch.remove(String(body.id ?? '')),
       }[url.pathname];
       if (post) return send(res, 200, await post());

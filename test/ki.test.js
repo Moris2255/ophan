@@ -9,10 +9,12 @@ import { after, test } from 'node:test';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ophan-ki-'));
 process.env.OPHAN_DATA = tmp;
 process.env.OPHAN_SETTINGS = path.join(tmp, 'einstellungen.json');
+process.env.OPHAN_PROGRAMS = path.join(tmp, 'Programme');
 
 const util = await import('../server/util.js');
 const watch = await import('../server/watch.js');
 const ai = await import('../server/ai.js');
+const programs = await import('../server/programs.js');
 after(() => { ai.stopEngine(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 test('Wachen: Regeln werden gesäubert, Flugzeug-Wache braucht einen Ort', () => {
@@ -86,4 +88,32 @@ test('KI: NVIDIA-Schlüssel bleibt im Server, eingebaute Engine meldet fehlende 
   await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /not installed yet/);
   const args = ai.engineArgs({ path: 'C:/m.gguf' }, 1234);
   assert.ok(args.includes('--jinja') && !args.includes('-ngl')); // --fit verteilt selbst auf Karte und Arbeitsspeicher
+});
+
+test('Ideenbauer: Mod schreiben, nachbessern, fremde Programme bleiben heil', () => {
+  const dir = programs.DIR;
+  fs.mkdirSync(path.join(dir, 'Bahnhof'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Bahnhof', 'main.js'), 'export default function () {} // von Hand');
+  const a = programs.writeMod({ name: 'Bahnhof', code: 'export default function (o) { o.addLayer({}); }', hosts: ['https://api.example.org/x', 'bad host'] });
+  assert.notEqual(a.folder, path.join(dir, 'Bahnhof')); // eigenes Programm nicht überschrieben
+  assert.match(fs.readFileSync(path.join(dir, 'Bahnhof', 'main.js'), 'utf8'), /von Hand/);
+  const b = programs.writeMod({ name: 'bahnhof', code: 'export default function (o) { /* v2 */ }' });
+  assert.equal(b.folder, a.folder); // zweiter Versuch ersetzt den eigenen Mod
+  const j = JSON.parse(fs.readFileSync(path.join(a.folder, 'programm.json'), 'utf8'));
+  assert.equal(j.madeBy, 'Ophan AI');
+  assert.deepEqual(j.hosts, ['api.example.org']);
+  assert.match(programs.readMod(b.id).code, /v2/);
+  assert.equal(programs.list(1).find((p) => p.id === b.id).ai, true);
+  assert.throws(() => programs.writeMod({ name: 'x', code: '' }), /needed/);
+});
+
+test('Modelle: Katalog, geteilte GGUF-Dateien zählen als ein Modell', () => {
+  const dir = path.join(tmp, 'ki', 'modelle', 'split');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of ['M-Q4-00001-of-00002.gguf', 'M-Q4-00002-of-00002.gguf']) { const f = fs.openSync(path.join(dir, n), 'w'); fs.ftruncateSync(f, 200e6); fs.closeSync(f); }
+  const m = ai.models(true).filter((x) => x.name === 'M-Q4');
+  assert.equal(m.length, 1);
+  assert.equal(m[0].size, 400e6);
+  assert.deepEqual(ai.CATALOG.map((x) => x.id), ['qwen4', 'qwen4-uncensored']);
+  assert.throws(() => ai.getModel('nope'), /unknown model/);
 });

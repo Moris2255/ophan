@@ -161,6 +161,10 @@ export function initSidebar() {
   $('tab-layers').addEventListener('click', () => showTab('layers'));
   $('tab-programs').addEventListener('click', () => showTab('programs'));
   $('tab-analyst').addEventListener('click', () => showTab('analyst'));
+  document.addEventListener('keydown', (e) => { // Strg+I wie der Chat in VS Code
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'i') return;
+    e.preventDefault(); setFold(false); showTab('analyst'); document.querySelector('.ai-input')?.focus();
+  });
   $('tab-sources').addEventListener('click', () => { showTab('sources'); paintSources(true); });
   const fold = iconButton('chevron-left', t('Show or hide the sidebar'), () => setFold(!document.body.classList.contains('folded')));
   fold.id = 'fold';

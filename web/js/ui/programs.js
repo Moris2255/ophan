@@ -19,7 +19,7 @@ function row(p) {
   const toggle = p.script && iconButton(on ? 'eye' : 'eye-off', on ? t('Turn off') : t('Turn on'), attempt(() => setOn(p, !on)), { 'aria-pressed': String(on) });
   toggle?.classList?.add('eye');
   return h('div', { class: `source program${p.script && !on ? ' off' : ''}` },
-    h('div', { class: 'source-head' }, icon(p.icon), h('strong', { class: 'name' }, p.name),
+    h('div', { class: 'source-head' }, icon(p.icon), h('strong', { class: 'name' }, p.name), p.ai && h('span', { class: 'ai-badge', title: t('Made by the AI') }, icon('sparkles', 12)),
       inApp && iconButton('folder-open', t('Open folder'), attempt(() => act('folder', { id: p.id }))), toggle),
     p.description && h('div', { class: 'muted' }, p.description),
     error && h('div', { class: 'error' }, error),
@@ -28,7 +28,7 @@ function row(p) {
       p.start && inApp && h('button', { class: 'btn', type: 'button', onclick: attempt(() => act('start', { id: p.id })) }, icon('play', 14), t('Start'))));
 }
 
-function paint() {
+export function paint() {
   $('program-error').textContent = message;
   $('program-error').hidden = !message;
   $('program-list').replaceChildren(...(programs.length ? programs.map(row) : [h('div', { class: 'empty' }, t('No programs yet'))]));

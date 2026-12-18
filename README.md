@@ -2,7 +2,7 @@
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Ophan-Setup-0.7.0.exe` doppelklicken.
+**Installieren:** `dist/Ophan-Setup-0.8.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
 **Wie alles aufgebaut ist und wie man etwas fest einbaut:** siehe [AUFBAU.md](AUFBAU.md).
 
@@ -46,11 +46,12 @@ Die Oberfläche gibt es auf Englisch und Deutsch, umstellen unter Layers → Lan
 
 ### KI-Analyst (Reiter „Analyst“)
 
-Man fragt die Karte in normaler Sprache: „Was fliegt gerade über Berlin?“, „Zeig mir das stärkste Erdbeben heute“. Die KI schaut sich die echten Daten an, bewegt die Karte und antwortet kurz.
+Man fragt die Karte in normaler Sprache: „Was fliegt gerade über Berlin?“, „Zeig mir das stärkste Erdbeben heute“. Die KI schaut sich die echten Daten an, bewegt die Karte und antwortet kurz. **Strg+I** öffnet den Reiter von überall, wie der Chat in VS Code.
+**Ideenbauer:** Unten am Eingabefeld wählt man den Modus: *Analyst* (nur Fragen), *Analyst + Ideen* (Standard, die KI entscheidet selbst, ob es eine Frage oder eine Idee ist) oder *Ideen*. Eine Idee („eine Ebene mit allen Flugzeugen unter 1000 m in Rot“) baut die KI als **Mod**: ein normales Karten-Skript im Programme-Ordner, mit Funken-Zeichen im Reiter „Programme“. Sie bleibt dran: speichern, starten, Testbericht lesen (Fehler? Punkte da?), nachbessern, bis es läuft, dann kommt nur „Fertig: …“. Dauerhaftes (Daten auf der Karte) wird eine Ebene zum Ein- und Ausschalten, Dinge auf Abruf ein Knopf bei den Werkzeugen. Die KI überschreibt nur ihre eigenen Mods, nie Programme von Hand. Mods dürfen so viel wie Plug-ins, siehe [PROGRAMME.md](PROGRAMME.md).
 **Wachen:** „Sag Bescheid, wenn ein Hubschrauber über Frankfurt kreist“ legt eine Regel an, die jede Minute geprüft wird. Treffer landen in der Glocke. Wachen gibt es für Flugzeuge in einem Umkreis (mit Rufzeichen, Typ, Höhe, Squawk oder „kreist“), Erdbeben und Katastrophen. Sie stehen unten im Reiter und lassen sich dort löschen.
 **Lagebild:** auf Wunsch ein kurzer Überblick beim Start, Standard ist aus (Zahnrad → „Short briefing“).
 Welches Modell, stellt das Zahnrad im Reiter ein:
-- **Built-in** (Standard): Ophans eigene Engine, llama.cpp, dieselbe Technik, auf der Ollama und LM Studio aufbauen. Läuft in der App mit, nichts verlässt den PC. Beim ersten Mal lädt Ophan die Engine von GitHub (NVIDIA-Karte: CUDA, 628 MB, sonst Vulkan, 29 MB, mit Prüfsumme). Als Modell geht jede GGUF-Datei, die schon auf dem PC liegt: Ophan findet die Modelle aus LM Studio und Ollama selbst, eigene kommen nach `daten/ki/modelle`. Empfehlung: Qwen4-35B-A3B (auch Uncensored). Die Engine startet mit der ersten Frage und gibt den Grafikspeicher nach 10 Minuten Pause wieder frei.
+- **Built-in** (Standard): Ophans eigene Engine, llama.cpp, dieselbe Technik, auf der Ollama und LM Studio aufbauen. Läuft in der App mit, nichts verlässt den PC. Beim ersten Mal lädt Ophan die Engine von GitHub (NVIDIA-Karte: CUDA, 628 MB, sonst Vulkan, 29 MB, mit Prüfsumme). Als Modell geht jede GGUF-Datei, die schon auf dem PC liegt: Ophan findet die Modelle aus LM Studio und Ollama selbst, eigene kommen nach `daten/ki/modelle`. Hat man noch keins, lädt Ophan im Zahnrad Qwen4-35B-A3B (offiziell, 36 GB) oder die Uncensored-Fassung von AtomicChat (39 GB) direkt von Hugging Face, mit Prüfsumme, und macht nach einem Abbruch dort weiter. Gedacht für einen kräftigen PC (Grafikkarte mit 8 GB oder mehr, 32 GB Arbeitsspeicher). Die Engine startet mit der ersten Frage und gibt den Grafikspeicher nach 10 Minuten Pause wieder frei.
 - **LM Studio / Ollama**: nimmt einen schon laufenden Server (Adresse wählbar).
 - **NVIDIA cloud**: kostenloser Schlüssel von build.nvidia.com. Dann gehen die Fragen und die Kartendaten, die die KI ansieht, an NVIDIA. Der Schlüssel bleibt in `einstellungen.json` und wird nie an die Oberfläche zurückgegeben.
 Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen einzelner Menschen.

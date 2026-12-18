@@ -31,7 +31,7 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
   const contact = settings.contact ? ` (${settings.contact})` : '';
   const res = await fetch(url, {
     signal: AbortSignal.timeout(timeout),
-    headers: { 'User-Agent': `Ophan/0.7${contact}`, ...headers },
+    headers: { 'User-Agent': `Ophan/0.8${contact}`, ...headers },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   if (type === 'json') return res.json();

@@ -68,7 +68,10 @@ Die Ebene ist automatisch in der Liste, in der Suche und rechts in der Auswahl.
 | `ophan.onSelect(fn)` | wird bei jedem Klick auf ein Objekt gerufen, `null` heißt nichts ausgewählt |
 | `ophan.store.get(name)` / `.set(name, wert)` | etwas merken |
 | `ophan.openWindow()` | das Fenster aus `view` öffnen |
+| `ophan.items('flights')` | was Ophan gerade geladen hat: `flights`, `ships`, `trains`, `satellites`, `cameras` |
+| `ophan.api('/api/alerts')` | Ophans eigene Daten, zum Beispiel Meldungen oder `/api/weather?lat=…&lon=…` |
 | `ophan.onStop(fn)` | aufräumen, wenn das Programm ausgeschaltet wird |
 | `ophan.viewer`, `ophan.Cesium` | voller Zugriff auf die Karte ([Cesium-Anleitung](https://cesium.com/learn/cesiumjs/ref-doc/)) |
 
 Ein fertiges Beispiel ist das Programm „Erdbeben“, das beim ersten Start angelegt wird.
+Programme mit `"madeBy": "Ophan AI"` in `programm.json` hat der Ideenbauer im Reiter „Analyst“ gebaut. Ändert man sie von Hand, besser die Zeile löschen, sonst kann die KI sie beim nächsten Nachbessern überschreiben.
