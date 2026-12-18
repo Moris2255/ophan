@@ -1,0 +1,244 @@
+// KI-ANALYST: reicht Chat-Anfragen an ein Sprachmodell weiter. Drei Wege, alle mit derselben (OpenAI-)Schnittstelle:
+//   builtin  Ophans eigene Engine (llama.cpp). Läuft in der App mit, kein LM Studio oder Ollama nötig.
+//            Die Engine lädt Ophan beim ersten Mal selbst (Vulkan 29 MB oder CUDA 630 MB), das Modell ist eine GGUF-Datei
+//            von der Platte (aus LM Studio, Ollama oder daten/ki/modelle).
+//   local    ein schon laufender Server: LM Studio (Port 1234) oder Ollama (Port 11434)
+//   nvidia   NVIDIA-Cloud (build.nvidia.com), braucht einen kostenlosen Schlüssel „nvapi-…“
+// Der Schlüssel bleibt hier im Server und geht nie zurück an die Oberfläche.
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { DATA_DIR, settings, saveSettings } from './util.js';
+
+const KI = path.join(DATA_DIR, 'ki');
+export const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1';
+
+// ---------- Engine (llama.cpp, offizielle Builds von GitHub, mit Prüfsumme) ----------
+const TAG = 'b13467', BASE = `https://github.com/ggml-org/llama.cpp/releases/download/${TAG}/`;
+export const ENGINES = {
+  vulkan: { size: 29, files: [[`llama-${TAG}-bin-win-vulkan-x64.zip`, 'be5eb82592b1a8c1829507ba806744fe24a13463ef2d8930b7f4280431a7b22d']] },
+  cuda: { size: 628, files: [
+    [`llama-${TAG}-bin-win-cuda-13.5-x64.zip`, '44408564a99713f089fbd9640e658c32abe52fe4b71f692773aab3a42a1af7d5'],
+    ['cudart-llama-bin-win-cuda-13.5-x64.zip', 'c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba'],
+  ] },
+};
+// NVIDIA-Karte da? Dann CUDA (bei Qwen4 rund fünfmal so schnell wie Vulkan), sonst Vulkan für AMD/Intel.
+let nvidia;
+export const hasNvidia = () => (nvidia ??= spawnSync('nvidia-smi', ['-L'], { windowsHide: true, timeout: 5000 }).status === 0);
+const engineKind = () => (['cuda', 'vulkan'].includes(settings.aiEngine) ? settings.aiEngine : hasNvidia() ? 'cuda' : 'vulkan');
+const engineDir = (kind) => path.join(KI, `engine-${kind}-${TAG}`);
+const engineExe = (kind) => path.join(engineDir(kind), 'llama-server.exe');
+const installed = (kind) => fs.existsSync(engineExe(kind));
+
+const job = { kind: null, done: 0, total: 0, error: null }; // laufender Download
+export async function install(kind) {
+  if (!ENGINES[kind]) throw Object.assign(new Error('unknown engine'), { code: 400 });
+  if (installed(kind) || job.kind) return state();
+  Object.assign(job, { kind, done: 0, total: ENGINES[kind].size * 1048576, error: null });
+  (async () => {
+    const dir = engineDir(kind), tmp = `${dir}.tmp`;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    for (const [name, sha] of ENGINES[kind].files) {
+      const zip = path.join(tmp, name), res = await fetch(BASE + name, { signal: AbortSignal.timeout(20 * 60e3) });
+      if (!res.ok) throw new Error('download failed');
+      const hash = crypto.createHash('sha256');
+      const count = new TransformStream({ transform(chunk, c) { job.done += chunk.length; hash.update(chunk); c.enqueue(chunk); } });
+      await pipeline(Readable.fromWeb(res.body.pipeThrough(count)), fs.createWriteStream(zip));
+      if (hash.digest('hex') !== sha) throw new Error('download damaged (checksum)');
+      await run(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', tmp]); // Windows-eigenes tar entpackt auch .zip
+      fs.rmSync(zip);
+    }
+    if (!fs.existsSync(path.join(tmp, 'llama-server.exe'))) throw new Error('llama-server.exe missing in the download');
+    fs.renameSync(tmp, dir);
+  })().catch((err) => { job.error = err.message; }).finally(() => { job.kind = null; });
+  return state();
+}
+const run = (cmd, args) => new Promise((ok, bad) => {
+  const p = spawn(cmd, args, { windowsHide: true, stdio: 'ignore' });
+  p.on('error', bad);
+  p.on('exit', (code) => (code === 0 ? ok() : bad(new Error(`${cmd} failed (${code})`))));
+});
+
+// ---------- Modelle auf der Platte finden ----------
+function ggufs(dir, depth = 0, out = []) {
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && depth < 4) ggufs(p, depth + 1, out);
+    else if (e.isFile() && /\.gguf$/i.test(e.name) && !/^mmproj/i.test(e.name)) {
+      const size = fs.statSync(p).size;
+      if (size > 300e6) out.push({ name: e.name.replace(/\.gguf$/i, ''), path: p, size, from: depth ? 'LM Studio' : 'Ophan' });
+    }
+  }
+  return out;
+}
+function ollamaModels() {
+  const root = path.join(os.homedir(), '.ollama', 'models'), lib = path.join(root, 'manifests', 'registry.ollama.ai', 'library'), out = [];
+  let names = [];
+  try { names = fs.readdirSync(lib); } catch { return out; }
+  for (const name of names) {
+    let tags = [];
+    try { tags = fs.readdirSync(path.join(lib, name)); } catch { continue; }
+    for (const tag of tags) {
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(lib, name, tag), 'utf8'));
+        const layer = m.layers.find((l) => l.mediaType === 'application/vnd.ollama.image.model');
+        const p = path.join(root, 'blobs', layer.digest.replace(':', '-'));
+        if (fs.existsSync(p)) out.push({ name: `${name}:${tag}`, path: p, size: layer.size, from: 'Ollama' });
+      } catch { /* kaputtes Manifest überspringen */ }
+    }
+  }
+  return out;
+}
+let found = null, foundAt = 0;
+export function models() {
+  if (found && Date.now() - foundAt < 60e3) return found;
+  fs.mkdirSync(path.join(KI, 'modelle'), { recursive: true });
+  found = [...ggufs(path.join(KI, 'modelle')), ...ggufs(path.join(os.homedir(), '.lmstudio', 'models'), 1), ...ollamaModels()]
+    .sort((a, b) => a.name.localeCompare(b.name));
+  foundAt = Date.now();
+  return found;
+}
+
+// ---------- Engine starten und stoppen ----------
+const IDLE = 10 * 60e3; // nach 10 min ohne Frage wird der Grafikspeicher wieder frei
+let proc = null, guard = null, port = 0, loaded = '', starting = null, lastUse = 0, engineError = null;
+const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+// Die Engine verteilt das Modell selbst auf Grafikkarte und Arbeitsspeicher (--fit, Standard), auch wenn schon
+// anderes auf der Karte liegt. Bei Qwen4-35B-A3B auf 8 GB wandern so die Experten in den Arbeitsspeicher.
+// Ohne Nachdenk-Phase antwortet das Modell viel schneller, für Karten-Fragen reicht das.
+// Große Stapel (-b/-ub 2048) lesen lange Fragen samt Werkzeugliste gut 1,5-mal so schnell (gemessen mit Qwen4 auf 8 GB).
+export const engineArgs = (model, p) => ['-m', model.path, '--host', '127.0.0.1', '--port', String(p), '-c', '16384', '-b', '2048', '-ub', '2048', '--jinja', '--no-webui', '--reasoning-budget', '0'];
+export function stopEngine() {
+  if (proc) { proc.kill(); proc = null; }
+  if (guard) { guard.kill(); guard = null; }
+  loaded = ''; starting = null;
+}
+// Wächter: endet Ophan (auch durch Absturz), beendet er die Engine. Sonst bliebe sie mit vielen GB im Speicher liegen.
+function watchdog(childPid) {
+  if (process.platform !== 'win32') return null;
+  const cmd = `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue; Stop-Process -Id ${childPid} -Force -ErrorAction SilentlyContinue`;
+  const g = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', cmd], { windowsHide: true, detached: true, stdio: 'ignore' });
+  g.unref();
+  return g;
+}
+process.on('exit', stopEngine);
+setInterval(() => { if (proc && !starting && Date.now() - lastUse > IDLE) stopEngine(); }, 60e3).unref();
+
+async function ensureEngine() {
+  lastUse = Date.now();
+  const kind = engineKind();
+  if (!installed(kind)) throw Object.assign(new Error('The built-in engine is not installed yet'), { code: 400 });
+  const model = models().find((m) => m.path === settings.aiEngineModel);
+  if (!model) throw Object.assign(new Error('Pick a model first'), { code: 400 });
+  const want = `${kind}|${model.path}`;
+  if (proc && loaded === want) return starting ?? `http://127.0.0.1:${port}/v1`;
+  stopEngine();
+  engineError = null;
+  loaded = want;
+  starting = (async () => {
+    port = await freePort();
+    let log = '';
+    const p = spawn(engineExe(kind), engineArgs(model, port), { cwd: engineDir(kind), windowsHide: true });
+    proc = p;
+    guard = watchdog(p.pid);
+    p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
+    p.on('exit', (code) => { if (proc === p) { proc = null; loaded = ''; engineError = code ? lastLine(log) || `engine stopped (${code})` : null; } });
+    for (let i = 0; i < 600; i++) { // ein großes Modell braucht ein, zwei Minuten
+      if (proc !== p) throw new Error(engineError || 'engine stopped');
+      try { if ((await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) })).ok) return `http://127.0.0.1:${port}/v1`; } catch { /* lädt noch */ }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error('engine did not start in time');
+  })();
+  try { return await starting; } catch (err) { stopEngine(); engineError = err.message; throw err; } finally { starting = null; }
+}
+const lastLine = (log) => log.split('\n').map((l) => l.trim()).filter((l) => /error|fail/i.test(l)).at(-1)?.slice(0, 200) ?? '';
+
+// ---------- Anfragen ----------
+function target() {
+  const p = settings.aiProvider || 'builtin';
+  if (p === 'nvidia') {
+    if (!settings.nvidiaKey) throw Object.assign(new Error('NVIDIA key missing'), { code: 400 });
+    return { url: NVIDIA_URL, key: settings.nvidiaKey, model: settings.aiModel };
+  }
+  if (p === 'local') {
+    const url = (settings.aiLocalUrl || 'http://127.0.0.1:1234/v1').replace(/\/+$/, '');
+    if (!/^https?:\/\//.test(url)) throw Object.assign(new Error('invalid address'), { code: 400 });
+    return { url, model: settings.aiModel };
+  }
+  return null; // builtin
+}
+
+const listCache = new Map();
+async function remoteModels(t) {
+  const key = `${t.url}|${!!t.key}`, hit = listCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.list;
+  const res = await fetch(`${t.url}/models`, { headers: t.key ? { Authorization: `Bearer ${t.key}` } : {}, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const list = ((await res.json()).data ?? []).map((m) => m.id).filter((id) => !/embed|rerank|guard|safety|clip|parse|vision-only/i.test(id)).sort();
+  listCache.set(key, { at: Date.now(), list });
+  return list;
+}
+
+export async function state() {
+  const provider = settings.aiProvider || 'builtin';
+  const out = {
+    provider, model: settings.aiModel || '', localUrl: settings.aiLocalUrl || 'http://127.0.0.1:1234/v1', hasNvidiaKey: !!settings.nvidiaKey,
+    briefing: settings.aiBriefing === '1',
+    engine: {
+      kind: engineKind(), nvidia: hasNvidia(), installed: { vulkan: installed('vulkan'), cuda: installed('cuda') }, sizes: { vulkan: ENGINES.vulkan.size, cuda: ENGINES.cuda.size },
+      download: job.kind ? { kind: job.kind, done: job.done, total: job.total } : null, downloadError: job.error,
+      running: !!proc && !starting, starting: !!starting, error: engineError, model: settings.aiEngineModel || '',
+    },
+    models: [], error: null,
+  };
+  try {
+    if (provider === 'builtin') out.models = models().map((m) => ({ id: m.path, name: m.name, from: m.from, gb: Math.round(m.size / 1e8) / 10 }));
+    else out.models = (await remoteModels(target())).map((id) => ({ id, name: id }));
+  } catch (err) { out.error = provider === 'local' ? 'Nothing answers at this address. Start LM Studio or Ollama.' : err.message; }
+  return out;
+}
+
+export function change(patch) {
+  const allowed = {};
+  for (const k of ['aiProvider', 'aiModel', 'aiLocalUrl', 'nvidiaKey', 'aiEngine', 'aiEngineModel', 'aiBriefing']) if (typeof patch[k] === 'string') allowed[k] = patch[k];
+  if (allowed.aiProvider && !['builtin', 'local', 'nvidia'].includes(allowed.aiProvider)) throw Object.assign(new Error('unknown provider'), { code: 400 });
+  if (allowed.aiProvider && allowed.aiProvider !== settings.aiProvider && !('aiModel' in allowed)) allowed.aiModel = '';
+  if ('aiEngineModel' in allowed && !models().some((m) => m.path === allowed.aiEngineModel)) throw Object.assign(new Error('model not found'), { code: 400 });
+  saveSettings(allowed);
+  if (('aiEngine' in allowed || 'aiEngineModel' in allowed) && proc) stopEngine();
+  return { ok: true };
+}
+
+export async function chat(body) {
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
+  if (!messages.length) throw Object.assign(new Error('no messages'), { code: 400 });
+  let t = target();
+  if (!t) t = { url: await ensureEngine(), model: 'ophan' };
+  if (!t.model) {
+    const list = await remoteModels(t).catch(() => []);
+    t.model = list.find((id) => /qwen/i.test(id)) ?? list[0];
+    if (!t.model) throw Object.assign(new Error('Pick a model first'), { code: 400 });
+  }
+  const started = Date.now();
+  const res = await fetch(`${t.url}/chat/completions`, {
+    method: 'POST', signal: AbortSignal.timeout(5 * 60e3),
+    headers: { 'Content-Type': 'application/json', ...(t.key && { Authorization: `Bearer ${t.key}` }) },
+    body: JSON.stringify({ model: t.model, messages, tools: body.tools?.length ? body.tools : undefined, temperature: 0.3, max_tokens: 1500 }),
+  });
+  const text = await res.text();
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error(`the model answered with something unreadable (HTTP ${res.status})`); }
+  if (!res.ok) throw new Error(d.error?.message || d.error || d.detail || `HTTP ${res.status}`);
+  lastUse = Date.now();
+  const msg = d.choices?.[0]?.message ?? { role: 'assistant', content: '' };
+  return { message: { role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls }, model: t.model, ms: Date.now() - started, tokens: d.usage?.completion_tokens };
+}

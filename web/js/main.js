@@ -12,6 +12,7 @@ import { initToolbar, showCoord } from './ui/toolbar.js';
 import { initResize } from './ui/resize.js';
 import { initWeather } from './ui/weather.js';
 import { initAlerts } from './ui/alerts.js';
+import { initAnalyst } from './ui/analyst.js';
 import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
@@ -23,6 +24,7 @@ initDetails();
 initResize();
 initWeather();
 initAlerts();
+initAnalyst();
 initSearch();
 for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();

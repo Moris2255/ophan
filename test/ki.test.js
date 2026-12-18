@@ -1,0 +1,89 @@
+// npm test: KI-Analyst und Wachen, ganz ohne Internet und ohne echtes Modell.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ophan-ki-'));
+process.env.OPHAN_DATA = tmp;
+process.env.OPHAN_SETTINGS = path.join(tmp, 'einstellungen.json');
+
+const util = await import('../server/util.js');
+const watch = await import('../server/watch.js');
+const ai = await import('../server/ai.js');
+after(() => { ai.stopEngine(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+test('Wachen: Regeln werden gesäubert, Flugzeug-Wache braucht einen Ort', () => {
+  assert.throws(() => watch.cleanRule({ type: 'aircraft', title: 'x' }), /needs a place/);
+  assert.throws(() => watch.cleanRule({ type: 'boat' }), /type must be/);
+  const r = watch.cleanRule({ type: 'aircraft', title: 'Hubschrauber FRA', lat: 50.03, lon: 8.57, radius_km: 9999, aircraft_type: 'heli', circling: true, junk: 1 });
+  assert.deepEqual(r, { type: 'aircraft', title: 'Hubschrauber FRA', area: { lat: 50.03, lon: 8.57, km: 450 }, aircraftType: 'HELI', circling: true });
+  assert.deepEqual(watch.cleanRule({ type: 'quake', title: 'Beben', min_magnitude: 2 }), { type: 'quake', title: 'Beben', minMag: 4.5 });
+  assert.deepEqual(watch.cleanRule({ type: 'disaster', title: 'V', disaster_kinds: ['volcano', 'meteor'], min_level: 'red' }), { type: 'disaster', title: 'V', kinds: ['volcano'], minLevel: 'red' });
+});
+
+test('Wachen: Flugzeug passt, Kreisen wird erkannt, Ereignisse werden gefiltert', () => {
+  const rule = watch.cleanRule({ type: 'aircraft', title: 'DLH tief', lat: 50, lon: 8.5, radius_km: 30, callsign_prefix: 'dlh', max_altitude_m: 1000 });
+  const plane = { id: 'abc', cs: 'DLH4AB', lat: 50.1, lon: 8.6, alt: 800, ground: false, type: 'A320', desc: '' };
+  assert.ok(watch.matchAircraft(rule, plane));
+  assert.ok(!watch.matchAircraft(rule, { ...plane, alt: 3000 }));
+  assert.ok(!watch.matchAircraft(rule, { ...plane, cs: 'RYR1' }));
+  assert.ok(!watch.matchAircraft(rule, { ...plane, lat: 51 }));
+  const now = Date.now(), loop = Array.from({ length: 10 }, (_, i) => ({ t: now - (10 - i) * 30e3, trk: (i * 45) % 360, lat: 50, lon: 8.5 }));
+  assert.ok(watch.circles(loop, now));
+  assert.ok(!watch.circles(loop.map((s) => ({ ...s, trk: 90 })), now));
+  const quakes = [{ id: 'q1', mag: 6.1, lat: 38, lon: 142 }, { id: 'q2', mag: 4.8, lat: 38, lon: 142 }];
+  assert.deepEqual(watch.checkEvents({ id: 'j', ...watch.cleanRule({ type: 'quake', title: 'J', min_magnitude: 5.5, lat: 36, lon: 140, radius_km: 500 }) }, { quakes }).map((q) => q.id), ['w-j-q1']);
+  const disasters = [{ id: 'd1', kind: 'storm', level: 'orange', lat: 20, lon: -80 }, { id: 'd2', kind: 'volcano', level: 'red', lat: 0, lon: 0 }];
+  assert.equal(watch.checkEvents({ id: 'z', ...watch.cleanRule({ type: 'disaster', title: 'rot', min_level: 'red' }) }, { disasters })[0].event, 'volcano');
+});
+
+test('Wachen: anlegen, speichern, löschen', () => {
+  const w = watch.add({ type: 'quake', title: 'Alles ab 7', min_magnitude: 7 });
+  assert.equal(watch.list().length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'wachen.json'), 'utf8'))[0].id, w.id);
+  assert.deepEqual(watch.remove(w.id), { removed: 1 });
+  assert.equal(watch.list().length, 0);
+});
+
+test('KI: Anfrage geht an LM Studio/Ollama, Modell wird gewählt, Werkzeuge reisen mit', async () => {
+  let got = null;
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'text-embedding-x' }, { id: 'gemma-4' }, { id: 'qwen4-35b-a3b' }] }));
+    got = { url: req.url, auth: req.headers.authorization, body: JSON.parse(body) };
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'view_summary', arguments: '{}' } }] } }], usage: { completion_tokens: 7 } }));
+  });
+  await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+  after(() => fake.close());
+  ai.change({ aiProvider: 'local', aiLocalUrl: `http://127.0.0.1:${fake.address().port}/v1/` });
+  const s = await ai.state();
+  assert.deepEqual(s.models.map((m) => m.id), ['gemma-4', 'qwen4-35b-a3b']); // Einbettungs-Modelle fliegen raus
+  const tools = [{ type: 'function', function: { name: 'view_summary', parameters: { type: 'object', properties: {} } } }];
+  const r = await ai.chat({ messages: [{ role: 'user', content: 'Was fliegt über Berlin?' }], tools });
+  assert.equal(got.url, '/v1/chat/completions');
+  assert.equal(got.body.model, 'qwen4-35b-a3b');
+  assert.equal(got.auth, undefined);
+  assert.deepEqual(got.body.tools, tools);
+  assert.equal(r.message.tool_calls[0].function.name, 'view_summary');
+  await assert.rejects(ai.chat({ messages: [] }), /no messages/);
+});
+
+test('KI: NVIDIA-Schlüssel bleibt im Server, eingebaute Engine meldet fehlende Teile', async () => {
+  ai.change({ aiProvider: 'nvidia' });
+  await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /NVIDIA key missing/);
+  ai.change({ nvidiaKey: 'nvapi-geheim123' });
+  assert.equal(util.settings.nvidiaKey, 'nvapi-geheim123');
+  ai.change({ aiProvider: 'builtin' }); // ohne Internet: kein Abruf der NVIDIA-Modellliste
+  const s = await ai.state();
+  assert.ok(!JSON.stringify(s).includes('geheim'));
+  assert.equal(s.hasNvidiaKey, true);
+  assert.throws(() => ai.change({ aiProvider: 'evil' }), /unknown provider/);
+  await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /not installed yet/);
+  const args = ai.engineArgs({ path: 'C:/m.gguf' }, 1234);
+  assert.ok(args.includes('--jinja') && !args.includes('-ngl')); // --fit verteilt selbst auf Karte und Arbeitsspeicher
+});

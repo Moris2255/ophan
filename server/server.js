@@ -14,6 +14,8 @@ import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
 import * as programs from './programs.js';
 import * as vision from './vision.js';
+import * as ai from './ai.js';
+import * as watch from './watch.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -58,6 +60,8 @@ const API = {
   '/api/cameras': () => cameras.cameras(),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
   '/api/alerts': () => alerts(),
+  '/api/ai': () => ai.state(),
+  '/api/watches': () => ({ list: watch.list() }),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact } }),
@@ -94,12 +98,12 @@ function servePage(res, pathname) {
 }
 
 // Nur die eigene Oberfläche darf etwas auslösen, keine fremde Webseite und kein Programm-Fenster.
-async function readBody(req) {
+async function readBody(req, max = 5000) {
   if (req.headers.origin !== `http://${req.headers.host}`) throw Object.assign(new Error('not allowed'), { code: 403 });
   let body = '';
   for await (const part of req) {
     body += part;
-    if (body.length > 5000) throw Object.assign(new Error('too large'), { code: 413 });
+    if (body.length > max) throw Object.assign(new Error('too large'), { code: 413 });
   }
   try { return JSON.parse(body || '{}'); } catch { throw Object.assign(new Error('invalid JSON'), { code: 400 }); }
 }
@@ -125,8 +129,14 @@ async function handle(req, res) {
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'not allowed' });
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
-      const body = await readBody(req), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
+      const body = await readBody(req, url.pathname === '/api/ai/chat' ? 400_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));
+      const post = {
+        '/api/ai/settings': () => ai.change(body), '/api/ai/chat': () => ai.chat(body), '/api/ai/install': () => ai.install(body.kind),
+        '/api/ai/stop': () => { ai.stopEngine(); return { ok: true }; },
+        '/api/watches': () => watch.add(body), '/api/watches/remove': () => watch.remove(String(body.id ?? '')),
+      }[url.pathname];
+      if (post) return send(res, 200, await post());
       if (name) return send(res, 200, await programs.action(name, body, hooks));
       return send(res, 404, { error: 'not found' });
     }

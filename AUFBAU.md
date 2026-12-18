@@ -22,6 +22,8 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras, Wetter, Meldungen) |
 | `server/vision.js` | Erkennungsmodell bereitstellen, Kamerabilder und Live-Streams durchreichen |
 | `server/programs.js` | eigene Programme (Plug-ins) finden, starten, prüfen |
+| `server/ai.js` | KI-Analyst: eingebaute Engine (llama.cpp laden, starten, stoppen), Modelle auf der Platte finden, Anfragen an Engine, LM Studio/Ollama oder NVIDIA weiterreichen |
+| `server/watch.js` | Wachen: eigene Regeln, jede Minute geprüft, Treffer gehen über `alerts.js` in die Glocke |
 | `web/index.html` | Gerüst der Oberfläche |
 | `web/css/theme.css` | **alle** Farben, Größen, Abstände. Nur hier ändern, nicht im restlichen CSS |
 | `web/css/app.css` | Aufbau der Leisten |
@@ -30,11 +32,11 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/control.js` | Maus, Zoom, Kameraflüge, Verfolgen |
 | `web/js/selection.js` | Anklicken, Hinfliegen, Verfolgen |
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
-| `web/js/ui/` | linke Leiste, Suche, Werkzeuge, rechte Leiste, Kamerabild, Wetter, Meldungen (Glocke) |
+| `web/js/ui/` | linke Leiste, Suche, Werkzeuge, rechte Leiste, Kamerabild, Wetter, Meldungen (Glocke), KI-Analyst (`analyst.js`: Chat, Werkzeuge der KI, Wachen, Einstellungen) |
 | `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
 | `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
-| `test/ophan.test.js` | Tests, laufen mit `npm test` |
+| `test/ophan.test.js`, `test/ki.test.js` | Tests, laufen mit `npm test` |
 | `vorlagen/` | Vorlagen für eigene Programme |
 
 ## Was willst du einbauen?
@@ -73,7 +75,14 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 - Anderes Modell: `MODEL` in `server/vision.js` (Adresse, Größe, Prüfsumme). Es muss eine **freie Lizenz** haben (Apache 2.0 oder MIT). Nicht Ultralytics-YOLO (AGPL), das macht beim Verkaufen Ärger.
 - **Grenzen, die bleiben:** keine Gesichtserkennung, keine Kennzeichen lesen, keine Personen oder bestimmte Fahrzeuge über mehrere Kameras hinweg verfolgen. Zählen und Rahmen innerhalb einer Kamera ja.
 
-### 5. Aussehen ändern
+### 5. KI-Analyst erweitern
+
+- **Neues Werkzeug für die KI:** in `web/js/ui/analyst.js` bei `TOOLS` beschreiben (Name, kurzer englischer Satz, Parameter) und bei `RUN` umsetzen. Antwort klein halten (wenige Felder, wenige Beispiele), sonst wird das Modell langsam. Text für die Statuszeile in `TOOL_TEXT`.
+- **Neue Art von Wache:** in `server/watch.js` bei `cleanRule()` die Felder übernehmen und in `check()` prüfen, im Werkzeug `add_watch` die Parameter ergänzen, in `watchLine()` die Zeile für die Liste.
+- **Andere Engine-Version:** `TAG` und die Prüfsummen in `ENGINES` (`server/ai.js`), aus den Releases von ggml-org/llama.cpp.
+- **Grenze:** Überblick über öffentliche Ereignisse ja, einzelne Menschen verfolgen oder erkennen nein. Das steht auch in der Anweisung an das Modell (`system()`).
+
+### 6. Aussehen ändern
 
 - Farben, Größen, Abstände: nur `web/css/theme.css`. Ein Design für alles, keine Sonderfarben in einzelnen Dateien.
 - Symbole der Ebenen: `web/js/symbols.js` und `web/js/icons.js`.

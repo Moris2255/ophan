@@ -2,7 +2,7 @@
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Ophan-Setup-0.6.1.exe` doppelklicken.
+**Installieren:** `dist/Ophan-Setup-0.7.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
 **Wie alles aufgebaut ist und wie man etwas fest einbaut:** siehe [AUFBAU.md](AUFBAU.md).
 
@@ -44,6 +44,17 @@ Oben rechts steht das Wetter in der Kartenmitte (ab etwa Landesgröße, Klick ze
 Die Glocke oben rechts sammelt, was gerade passiert: Flugzeuge mit Notfall-Code (7500 Entführung, 7600 Funkausfall, 7700 Notfall), Erdbeben ab Stärke 5 und Wirbelstürme, Fluten, Vulkane und Waldbrände mit Warnstufe Orange oder Rot. Neue Meldungen erscheinen kurz unten rechts (in der Liste mit „Pop-ups“ abschaltbar). Klick auf eine Meldung fliegt hin, beim Flugzeug wird es gleich ausgewählt.
 Die Oberfläche gibt es auf Englisch und Deutsch, umstellen unter Layers → Language.
 
+### KI-Analyst (Reiter „Analyst“)
+
+Man fragt die Karte in normaler Sprache: „Was fliegt gerade über Berlin?“, „Zeig mir das stärkste Erdbeben heute“. Die KI schaut sich die echten Daten an, bewegt die Karte und antwortet kurz.
+**Wachen:** „Sag Bescheid, wenn ein Hubschrauber über Frankfurt kreist“ legt eine Regel an, die jede Minute geprüft wird. Treffer landen in der Glocke. Wachen gibt es für Flugzeuge in einem Umkreis (mit Rufzeichen, Typ, Höhe, Squawk oder „kreist“), Erdbeben und Katastrophen. Sie stehen unten im Reiter und lassen sich dort löschen.
+**Lagebild:** auf Wunsch ein kurzer Überblick beim Start, Standard ist aus (Zahnrad → „Short briefing“).
+Welches Modell, stellt das Zahnrad im Reiter ein:
+- **Built-in** (Standard): Ophans eigene Engine, llama.cpp, dieselbe Technik, auf der Ollama und LM Studio aufbauen. Läuft in der App mit, nichts verlässt den PC. Beim ersten Mal lädt Ophan die Engine von GitHub (NVIDIA-Karte: CUDA, 628 MB, sonst Vulkan, 29 MB, mit Prüfsumme). Als Modell geht jede GGUF-Datei, die schon auf dem PC liegt: Ophan findet die Modelle aus LM Studio und Ollama selbst, eigene kommen nach `daten/ki/modelle`. Empfehlung: Qwen4-35B-A3B (auch Uncensored). Die Engine startet mit der ersten Frage und gibt den Grafikspeicher nach 10 Minuten Pause wieder frei.
+- **LM Studio / Ollama**: nimmt einen schon laufenden Server (Adresse wählbar).
+- **NVIDIA cloud**: kostenloser Schlüssel von build.nvidia.com. Dann gehen die Fragen und die Kartendaten, die die KI ansieht, an NVIDIA. Der Schlüssel bleibt in `einstellungen.json` und wird nie an die Oberfläche zurückgegeben.
+Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen einzelner Menschen.
+
 ## Woher die Daten kommen
 
 | Daten | Quelle | Gut zu wissen |
@@ -64,6 +75,7 @@ Die Oberfläche gibt es auf Englisch und Deutsch, umstellen unter Layers → Lan
 | Notfall-Codes | adsb.fi, ersatzweise adsb.lol | jede Minute, höchstens eine Abfrage pro Sekunde |
 | Erdbeben | USGS | ab Stärke 5, letzte 24 h, alle 5 min |
 | Katastrophen | GDACS (EU/UN) | Warnstufe Orange/Rot, alle 30 min |
+| KI-Engine | llama.cpp (ggml-org, MIT) über GitHub | nur wenn „Built-in“ gewählt ist, einmalig |
 
 Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` deshalb nicht viel kleiner machen.
 **Bevor du Ophan veröffentlichst oder verkaufst,** die Bedingungen jeder Quelle prüfen. OpenSky und Transitous erlauben zum Beispiel nur nicht-kommerzielle Nutzung, Transitous will außerdem offenen Quellcode und eine Kontaktadresse (`contact` in `einstellungen.json`).
@@ -71,7 +83,7 @@ Die Dienste sind kostenlos, aber nicht grenzenlos. Die Abstände in `config.js` 
 ## Ordner
 
 - `electron.js` Fenster, `server/` holt und speichert die Daten, `web/` Oberfläche, `test/` Tests (`npm test`)
-- `daten/` Zwischenspeicher, kann gelöscht werden
+- `daten/` Zwischenspeicher, kann gelöscht werden (außer `daten/wachen.json` mit deinen Wachen und `daten/ki` mit Engine und eigenen Modellen)
 - `einstellungen.json` dein Schlüssel, liegt nur auf diesem PC und wird von Git ignoriert
 - `vorlagen/` Beispiel und Vorlage für eigene Programme
 - In der installierten App liegen `daten` und `einstellungen.json` in `%APPDATA%\Ophan`

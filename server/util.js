@@ -9,10 +9,14 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ---------- Einstellungen (Schlüssel usw., kommt nie ins Git) ----------
 const SETTINGS_FILE = process.env.OPHAN_SETTINGS || path.join(ROOT, 'einstellungen.json');
-export const settings = { aisstreamKey: '', contact: '' };
+export const settings = {
+  aisstreamKey: '', contact: '',
+  // KI-Analyst (server/ai.js)
+  aiProvider: 'builtin', aiModel: '', aiLocalUrl: '', nvidiaKey: '', aiEngine: '', aiEngineModel: '', aiBriefing: '',
+};
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch { /* noch keine da */ }
 export function saveSettings(patch) {
-  for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') settings[k] = patch[k].trim().slice(0, 200);
+  for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') settings[k] = patch[k].trim().slice(0, 400);
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
@@ -27,7 +31,7 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
   const contact = settings.contact ? ` (${settings.contact})` : '';
   const res = await fetch(url, {
     signal: AbortSignal.timeout(timeout),
-    headers: { 'User-Agent': `Ophan/0.6${contact}`, ...headers },
+    headers: { 'User-Agent': `Ophan/0.7${contact}`, ...headers },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   if (type === 'json') return res.json();

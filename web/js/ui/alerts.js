@@ -11,12 +11,18 @@ import { t } from '../i18n.js';
 
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
-const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note' }[level]).trim();
-const ICON = { squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
+const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note', watch: '--accent' }[level]).trim();
+const ICON = { watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
 const KIND = { storm: 'Tropical storm', flood: 'Flood', volcano: 'Volcano', wildfire: 'Wildfire' };
 const RECENT = 3 * 3600e3; // nur so frische Meldungen ploppen auf
+let recheck = () => {};
+export const refreshAlerts = () => recheck(); // z. B. nach einer neuen Wache
 
 export function describe(a) {
+  if (a.kind === 'watch') { // Treffer einer eigenen Wache (server/watch.js)
+    const inner = a.event ? describe({ ...a, kind: a.event }) : { title: a.title, more: [a.type, a.circling && t('circling'), a.alt ? `${fmt(a.alt)} m` : t('On the ground')].filter(Boolean).join(' · ') };
+    return { title: t('Watch: {name}', { name: a.watch }), line: inner.title + (inner.line ? ` · ${inner.line}` : ''), more: inner.more };
+  }
   if (a.kind === 'squawk') return {
     title: a.title,
     line: t('Squawk {code}: {meaning}', { code: a.code, meaning: t(a.meaning) }),
@@ -45,7 +51,7 @@ function showPin(a) {
 }
 
 export async function open(a) {
-  if (a.kind === 'squawk') {
+  if (a.kind === 'squawk' || a.ref?.layer === 'flights') {
     pin && (pin.show = false);
     flyTo(a.lat, a.lon, 250_000);
     const flights = layers.find((l) => l.id === 'flights');
@@ -58,7 +64,7 @@ export async function open(a) {
     return;
   }
   showPin(a);
-  flyTo(a.lat, a.lon, a.kind === 'quake' ? 600_000 : 1_500_000);
+  flyTo(a.lat, a.lon, a.kind === 'quake' || a.event === 'quake' ? 600_000 : 1_500_000);
 }
 
 function row(a, onclick) {
@@ -95,7 +101,7 @@ export function initAlerts() {
     e.stopPropagation();
     pop.hidden = !pop.hidden;
     bell.setAttribute('aria-expanded', String(!pop.hidden));
-    if (!pop.hidden) { paint(); const r = bell.getBoundingClientRect(); pop.style.top = `${r.bottom + 6}px`; pop.style.right = `${Math.max(8, innerWidth - r.right - 120)}px`; }
+    if (!pop.hidden) { paint(); check(); const r = bell.getBoundingClientRect(); pop.style.top = `${r.bottom + 6}px`; pop.style.right = `${Math.max(8, innerWidth - r.right - 120)}px`; }
   });
   document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
@@ -123,6 +129,7 @@ export function initAlerts() {
     bell.title = list.length ? t('{n} alerts', { n: list.length }) : t('Alerts');
     if (!pop.hidden) paint();
   };
+  recheck = check;
   check();
   setInterval(() => { if (!document.hidden) check(); }, 60_000);
 }

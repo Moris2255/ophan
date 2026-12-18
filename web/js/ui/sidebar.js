@@ -12,7 +12,7 @@ let status = { sources: {}, settings: {} };
 
 // ---------- Reiter ----------
 function showTab(name) {
-  for (const t of ['layers', 'sources', 'programs']) {
+  for (const t of ['layers', 'sources', 'programs', 'analyst']) {
     $(`tab-${t}`).setAttribute('aria-selected', t === name);
     $(`panel-${t}`).hidden = t !== name;
   }
@@ -160,6 +160,7 @@ function buildBasemaps() {
 export function initSidebar() {
   $('tab-layers').addEventListener('click', () => showTab('layers'));
   $('tab-programs').addEventListener('click', () => showTab('programs'));
+  $('tab-analyst').addEventListener('click', () => showTab('analyst'));
   $('tab-sources').addEventListener('click', () => { showTab('sources'); paintSources(true); });
   const fold = iconButton('chevron-left', t('Show or hide the sidebar'), () => setFold(!document.body.classList.contains('folded')));
   fold.id = 'fold';

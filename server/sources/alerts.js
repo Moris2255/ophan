@@ -3,6 +3,7 @@
 // - Erdbeben ab Stärke 5 der letzten 24 h (USGS)
 // - Wirbelstürme, Fluten, Vulkane und Waldbrände mit Warnstufe Orange/Rot (GDACS, EU/UN)
 import { cached, get, report } from '../util.js';
+import * as watch from '../watch.js';
 
 report('squawk', { name: 'adsb.fi (emergency codes)', what: 'Aircraft squawking 7500, 7600 or 7700', every: 'every minute', link: 'https://adsb.fi' });
 report('usgs', { name: 'USGS Earthquakes', what: 'Earthquakes from magnitude 5', every: 'every 5 min', link: 'https://earthquake.usgs.gov' });
@@ -44,8 +45,8 @@ async function squawks() {
   return e.value;
 }
 
-export function quakeAlerts(d) {
-  return d.features.filter((f) => f.properties.mag >= 5).map(({ id, properties: p, geometry: g }) => ({
+export function quakeAlerts(d, min = 5) {
+  return d.features.filter((f) => f.properties.mag >= min).map(({ id, properties: p, geometry: g }) => ({
     id: `eq-${id}`, kind: 'quake', level: p.mag >= 6.5 || p.alert === 'red' || p.alert === 'orange' ? 'red' : p.mag >= 6 ? 'orange' : 'yellow',
     mag: Math.round(p.mag * 10) / 10, place: p.place || '', depth: Math.round(g.coordinates[2]), tsunami: !!p.tsunami, t: p.time,
     lat: g.coordinates[1], lon: g.coordinates[0], link: p.url,
@@ -53,9 +54,9 @@ export function quakeAlerts(d) {
 }
 
 async function quakes() {
-  const e = await cached('alerts-quakes', 5 * 60e3, async () => quakeAlerts(await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson')), { retry: 60e3 });
-  report('usgs', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
-  return e.value;
+  const e = await cached('alerts-quakes', 5 * 60e3, async () => quakeAlerts(await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'), 4.5), { retry: 60e3 });
+  report('usgs', { ok: !e.error, last: e.time, count: e.value.filter((q) => q.mag >= 5).length, error: e.error?.message ?? null });
+  return e.value ?? []; // ab 4,5: eigene Wachen dürfen tiefer gehen als die Glocke
 }
 
 const KINDS = { TC: 'storm', FL: 'flood', VO: 'volcano', WF: 'wildfire' };
@@ -79,7 +80,8 @@ async function disasters() {
 }
 
 export async function alerts() {
-  const parts = await Promise.allSettled([squawks(), quakes(), disasters()]);
-  const list = parts.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
+  const [sq, eq, gd] = (await Promise.allSettled([squawks(), quakes(), disasters()])).map((p) => (p.status === 'fulfilled' ? p.value : []));
+  const own = await watch.check({ quakes: eq, disasters: gd }).catch(() => []);
+  const list = [...own, ...sq, ...eq.filter((q) => q.mag >= 5), ...gd];
   return { time: Date.now(), list: list.sort((a, b) => b.t - a.t) };
 }

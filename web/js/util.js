@@ -28,6 +28,13 @@ export async function api(path) {
   return d;
 }
 
+export async function post(path, body = {}, signal) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
 export const store = {
   get(k, fallback) { try { return JSON.parse(localStorage.getItem(`ophan.${k}`) ?? localStorage.getItem(`orbis.${k}`)) ?? fallback; } catch { return fallback; } }, // orbis. = alter Name
   set(k, v) { localStorage.setItem(`ophan.${k}`, JSON.stringify(v)); },

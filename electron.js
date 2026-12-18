@@ -58,3 +58,6 @@ app.whenReady().then(async () => {
   if (process.env.OPHAN_TEST) { const { run } = await import(process.env.OPHAN_TEST); await run(win, app); }
 });
 app.on('window-all-closed', () => app.quit());
+// Eingebaute KI-Engine (server/ai.js) sofort mit beenden, nicht erst durch den Wächter.
+const stopAi = () => import('./server/ai.js').then((m) => m.stopEngine()).catch(() => {});
+app.on('will-quit', stopAi);

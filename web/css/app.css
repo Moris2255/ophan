@@ -220,3 +220,44 @@ body.resizing #globe { pointer-events: none; }
 #toasts { position: fixed; right: 64px; bottom: 36px; z-index: 30; display: grid; gap: 8px; width: 340px; pointer-events: none; }
 .alert-row.toast { pointer-events: auto; background: var(--panel); border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); animation: toast-in .25s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- KI-Analyst (js/ui/analyst.js) ---------- */
+.panel.analyst { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.panel.analyst[hidden] { display: none; }
+.ai-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--bg); }
+.ai-head strong { flex: 1; font-weight: 600; }
+.ai-head .icon { color: var(--accent); }
+.ai-settings { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: var(--small); max-height: 55%; overflow-y: auto; }
+.ai-settings[hidden], #ai-setup-hint[hidden] { display: none; }
+.ai-settings p { margin: 0; }
+.ai-settings select.field { width: 100%; flex: none; color: var(--text); }
+.ai-settings select.field option { background: var(--panel); color: var(--text); }
+.ai-label { color: var(--muted); margin-top: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-engine { display: flex; align-items: center; gap: 6px; }
+.ai-engine .chip { margin-left: auto; }
+.ai-toggle { display: flex; align-items: center; gap: 8px; margin-top: 4px; cursor: pointer; }
+.ai-progress { position: relative; height: 24px; border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.ai-progress div { position: absolute; inset: 0 auto 0 0; background: var(--accent-bg); transition: width .4s; }
+.ai-progress span { position: relative; display: flex; height: 100%; align-items: center; justify-content: center; }
+#ai-setup-hint { margin: 10px 14px 0; width: auto; }
+.ai-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.ai-hello p { margin: 0 0 8px; }
+.ai-example { display: block; height: auto; min-height: 24px; padding: 4px 8px; margin-bottom: 6px; text-align: left; white-space: normal; }
+.msg { padding: 7px 10px; border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.msg-user { align-self: flex-end; max-width: 88%; background: var(--accent-bg); }
+.msg-ai { align-self: flex-start; max-width: 100%; background: var(--panel-2); }
+.msg-status { align-self: flex-start; color: var(--muted); font-size: var(--small); padding: 2px 0; animation: ai-pulse 1.4s ease-in-out infinite; }
+.msg-error { color: var(--bad); background: var(--panel-2); font-size: var(--small); }
+@keyframes ai-pulse { 50% { opacity: .45; } }
+.ai-ask { display: flex; gap: 6px; align-items: flex-end; padding: 8px 14px; border-top: 1px solid var(--bg); }
+.ai-input { height: auto; min-height: 44px; max-height: 120px; padding: 6px 8px; resize: none; font: inherit; color: inherit; }
+.ai-send { flex: none; }
+.ai-watches { max-height: 32%; overflow-y: auto; padding: 6px 14px 10px; border-top: 1px solid var(--bg); font-size: var(--small); }
+.ai-sub { display: flex; align-items: center; gap: 6px; color: var(--muted); padding: 4px 0; }
+.watch { display: flex; align-items: flex-start; gap: 6px; padding: 5px 0; }
+.watch-text { flex: 1; min-width: 0; }
+.watch-text strong { font-weight: 600; }
+.watch-empty { padding: 2px 0 4px; }
+.alert-row.lvl-watch { border-left-color: var(--accent); }
+.alert-row.lvl-watch .alert-icon { color: var(--accent); }
