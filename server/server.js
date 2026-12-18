@@ -9,6 +9,7 @@ import * as flights from './sources/flights.js';
 import * as ships from './sources/ships.js';
 import { satellites } from './sources/satellites.js';
 import * as trains from './sources/trains.js';
+import { weather } from './sources/weather.js';
 import * as cameras from './sources/cameras.js';
 import * as programs from './programs.js';
 import * as vision from './vision.js';
@@ -30,7 +31,7 @@ const MOUNTS = [
 
 function num(url, k) {
   const raw = url.searchParams.get(k), v = Number(raw);
-  if (!raw || !Number.isFinite(v)) throw Object.assign(new Error(`${k} fehlt`), { code: 400 });
+  if (!raw || !Number.isFinite(v)) throw Object.assign(new Error(`${k} missing`), { code: 400 });
   return v;
 }
 const word = (url, k) => (url.searchParams.get(k) || '').replace(/[^\w-]/g, '');
@@ -38,7 +39,7 @@ const word = (url, k) => (url.searchParams.get(k) || '').replace(/[^\w-]/g, '');
 async function places(url) {
   const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
   if (!term) return [];
-  const e = await cached(`place-${term.toLowerCase()}`, 24 * 3600e3, () => get(`https://photon.komoot.io/api/?lang=de&limit=6&q=${encodeURIComponent(term)}`, { timeout: 8000 }));
+  const e = await cached(`place-${term.toLowerCase()}`, 24 * 3600e3, () => get(`https://photon.komoot.io/api/?lang=en&limit=6&q=${encodeURIComponent(term)}`, { timeout: 8000 }));
   return e.value.features.filter((f) => f.properties.name).map(({ properties: p, geometry: g }) => ({
     name: p.name, info: [p.state, p.country].filter(Boolean).join(', '), lon: g.coordinates[0], lat: g.coordinates[1], extent: p.extent,
   }));
@@ -53,6 +54,7 @@ const API = {
   '/api/trains/gps': () => trains.gps(),
   '/api/trains/view': (u) => trains.view({ w: num(u, 'w'), s: num(u, 's'), e: num(u, 'e'), n: num(u, 'n'), level: u.searchParams.get('level') }),
   '/api/cameras': () => cameras.cameras(),
+  '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact } }),
@@ -70,9 +72,9 @@ function send(res, code, body) {
 
 function serveFile(res, base, rel, cache = 'no-cache') {
   const file = path.join(base, rel);
-  if (!file.startsWith(path.resolve(base) + path.sep)) return send(res, 403, { error: 'nicht erlaubt' });
+  if (!file.startsWith(path.resolve(base) + path.sep)) return send(res, 403, { error: 'not allowed' });
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) return send(res, 404, { error: 'nicht gefunden' });
+    if (err || !st.isFile()) return send(res, 404, { error: 'not found' });
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache });
     fs.createReadStream(file).pipe(res);
   });
@@ -82,7 +84,7 @@ function servePage(res, pathname) {
   const own = pathname.match(/^\/programme\/([a-z0-9-]+)\/(.+)$/);
   if (own) { // Skripte der eigenen Programme
     const p = programs.find(own[1]);
-    return p ? serveFile(res, p.root, own[2]) : send(res, 404, { error: 'nicht gefunden' });
+    return p ? serveFile(res, p.root, own[2]) : send(res, 404, { error: 'not found' });
   }
   const [prefix, dir] = MOUNTS.find(([p]) => pathname.startsWith(p));
   serveFile(res, path.join(ROOT, dir), pathname.slice(prefix.length) || 'index.html', prefix === '/' ? 'no-cache' : 'max-age=86400');
@@ -90,13 +92,13 @@ function servePage(res, pathname) {
 
 // Nur die eigene Oberfläche darf etwas auslösen, keine fremde Webseite und kein Programm-Fenster.
 async function readBody(req) {
-  if (req.headers.origin !== `http://${req.headers.host}`) throw Object.assign(new Error('nicht erlaubt'), { code: 403 });
+  if (req.headers.origin !== `http://${req.headers.host}`) throw Object.assign(new Error('not allowed'), { code: 403 });
   let body = '';
   for await (const part of req) {
     body += part;
-    if (body.length > 5000) throw Object.assign(new Error('zu groß'), { code: 413 });
+    if (body.length > 5000) throw Object.assign(new Error('too large'), { code: 413 });
   }
-  try { return JSON.parse(body || '{}'); } catch { throw Object.assign(new Error('kein gültiges JSON'), { code: 400 }); }
+  try { return JSON.parse(body || '{}'); } catch { throw Object.assign(new Error('invalid JSON'), { code: 400 }); }
 }
 
 function changeSettings(patch) {
@@ -115,20 +117,20 @@ async function handle(req, res) {
     const sub = host.match(/^([a-z0-9-]+)\.localhost(:\d+)?$/);
     if (sub) { // Fenster eines eigenen Programms
       const p = programs.find(sub[1]);
-      return p ? serveFile(res, p.root, decodeURIComponent(url.pathname).slice(1) || 'index.html') : send(res, 404, { error: 'nicht gefunden' });
+      return p ? serveFile(res, p.root, decodeURIComponent(url.pathname).slice(1) || 'index.html') : send(res, 404, { error: 'not found' });
     }
-    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'nicht erlaubt' });
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'not allowed' });
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
       const body = await readBody(req), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));
       if (name) return send(res, 200, await programs.action(name, body, hooks));
-      return send(res, 404, { error: 'nicht gefunden' });
+      return send(res, 404, { error: 'not found' });
     }
     if (url.pathname === '/api/vision/model') return serveFile(res, path.dirname(vision.MODEL.file), path.basename(vision.MODEL.file), 'max-age=86400');
     if (url.pathname === '/api/vision/frame') return await vision.frame(req, res, url.searchParams.get('url'));
     const fn = API[url.pathname];
-    if (!fn) return send(res, 404, { error: 'nicht gefunden' });
+    if (!fn) return send(res, 404, { error: 'not found' });
     send(res, 200, await fn(url, req));
   } catch (err) {
     if (res.headersSent) return res.destroy();
@@ -148,5 +150,5 @@ export function start(port = 4173, appHooks = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { port } = await start(Number(process.env.PORT) || 4173);
-  console.log(`Ophan läuft: http://127.0.0.1:${port}`);
+  console.log(`Ophan running: http://127.0.0.1:${port}`);
 }

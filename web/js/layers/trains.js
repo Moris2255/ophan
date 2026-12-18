@@ -85,20 +85,20 @@ class Trains extends Layer {
     if (it.gps) {
       return {
         title: it.name, subtitle: it.op,
-        head: [['Letzte Meldung', ago(it.t)], ['Von', it.from], ['Nach', it.to], ['Quelle', it.src]],
-        rows: [['Tempo', `${fmt(it.kmh)} km/h`], ['Nächster Halt', it.next]],
+        head: [['Last update', ago(it.t)], ['From', it.from], ['To', it.to], ['Source', it.src]],
+        rows: [['Speed', `${fmt(it.kmh)} km/h`], ['Next stop', it.next]],
       };
     }
     const s = it.cur, late = s ? Math.round((s.arr - s.sArr) / 60e3) : 0;
     const moving = s && it.f > 0 && it.f < 1;
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [['Letzter Halt', s?.from], ['Nächster Halt', s?.to], ['Ankunft', s && `${clock(s.arr)} Uhr`], ['Quelle', 'Transitous']],
+      head: [['Last stop', s?.from], ['Next stop', s?.to], ['Arrival', s && clock(s.arr)], ['Source', 'Transitous']],
       rows: [
-        ['Verspätung', it.live ? (late > 0 ? `+${late} min` : 'pünktlich') : 'keine Echtzeitdaten'],
-        ['Ø Tempo im Abschnitt', moving ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : s ? 'steht im Bahnhof' : null],
-        ['Abfahrt', s && `${clock(s.dep)} Uhr`],
-        ['Position', it.live ? 'berechnet aus Echtzeit-Fahrplan' : 'berechnet aus Fahrplan'],
+        ['Delay', it.live ? (late > 0 ? `+${late} min` : 'on time') : 'no live data'],
+        ['Avg. speed on this leg', moving ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : s ? 'standing in the station' : null],
+        ['Departure', s && clock(s.dep)],
+        ['Position', it.live ? 'estimated from live timetable' : 'estimated from timetable'],
       ],
     };
   }
@@ -107,10 +107,10 @@ class Trains extends Layer {
 const { colors } = CONFIG;
 const group = (id, name, color) => ({ id, name, color, image: tile('train-front', color) });
 export default new Trains({
-  id: 'trains', name: 'Züge', icon: 'train-front', sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
+  id: 'trains', name: 'Trains', icon: 'train-front', sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
   groups: [
-    group('long', 'Fernverkehr', colors.trains),
-    group('regio', 'Regionalzüge', colors.trainsRegio),
-    group('city', 'S-Bahn, U-Bahn, Tram', colors.trainsCity),
+    group('long', 'Long distance', colors.trains),
+    group('regio', 'Regional', colors.trainsRegio),
+    group('city', 'Metro, suburban, tram', colors.trainsCity),
   ],
 });

@@ -29,8 +29,8 @@ const hooks = {
   open: (target) => (/^https?:\/\//.test(target) ? shell.openExternal(target).then(() => '') : shell.openPath(target)),
   async pick() {
     const r = await dialog.showOpenDialog(win, {
-      title: 'Programm hinzufügen', properties: ['openFile', 'dontAddToRecent', 'noResolveAliases'],
-      filters: [{ name: 'Programme und Webseiten', extensions: ['exe', 'bat', 'cmd', 'lnk', 'py', 'html', 'htm'] }, { name: 'Alle Dateien', extensions: ['*'] }],
+      title: 'Add program', properties: ['openFile', 'dontAddToRecent', 'noResolveAliases'],
+      filters: [{ name: 'Programs and websites', extensions: ['exe', 'bat', 'cmd', 'lnk', 'py', 'html', 'htm'] }, { name: 'All files', extensions: ['*'] }],
     });
     return r.filePaths[0];
   },

@@ -34,7 +34,7 @@ function paint() {
   box.hidden = !input.value.trim();
   box.replaceChildren(...(results.length ? results.map((r, i) => h('button', {
     type: 'button', role: 'option', class: 'result', 'aria-selected': String(i === active), onclick: () => pick(i),
-  }, icon(r.icon), h('span', { class: 'name' }, r.name), h('span', { class: 'muted' }, r.info))) : [h('div', { class: 'empty' }, 'Nichts gefunden')]));
+  }, icon(r.icon), h('span', { class: 'name' }, r.name), h('span', { class: 'muted' }, r.info))) : [h('div', { class: 'empty' }, 'Nothing found')]));
 }
 
 function pick(i) {

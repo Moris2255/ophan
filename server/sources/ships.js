@@ -4,8 +4,8 @@
 import WebSocket from 'ws';
 import { cached, get, report, settings } from '../util.js';
 
-report('digitraffic-ais', { name: 'Digitraffic AIS', what: 'Schiffe Ostsee', every: 'jede Minute', link: 'https://www.digitraffic.fi/en/marine-traffic/' });
-report('aisstream', { name: 'aisstream.io', what: 'Schiffe weltweit', every: 'live', link: 'https://aisstream.io', needsKey: true, ok: null });
+report('digitraffic-ais', { name: 'Digitraffic AIS', what: 'Ships, Baltic Sea', every: 'every minute', link: 'https://www.digitraffic.fi/en/marine-traffic/' });
+report('aisstream', { name: 'aisstream.io', what: 'Ships worldwide', every: 'live', link: 'https://aisstream.io', needsKey: true, ok: null });
 
 const URL_WS = process.env.AISSTREAM_URL || 'wss://stream.aisstream.io/v0/stream';
 const MAX_AGE = 3600e3; // Schiffe ohne neue Meldung nach 1 h ausblenden
@@ -46,7 +46,7 @@ export function connect() {
     report('aisstream', { ok: null, last: null, count: 0, error: null });
     return;
   }
-  report('aisstream', { ok: null, error: 'verbinde …' });
+  report('aisstream', { ok: null, error: 'connecting …' });
   ws = new WebSocket(URL_WS);
   ws.on('open', () => ws.send(JSON.stringify({
     APIKey: settings.aisstreamKey,
@@ -61,7 +61,7 @@ export function connect() {
   });
   ws.on('error', (err) => { keyError ??= err.message; });
   ws.on('close', () => {
-    report('aisstream', { ok: false, error: keyError ?? 'Verbindung getrennt, neuer Versuch läuft' });
+    report('aisstream', { ok: false, error: keyError ?? 'Disconnected, retrying' });
     retryTimer = setTimeout(connect, retryMs);
     retryTimer.unref();
     retryMs = Math.min(retryMs * 2, 5 * 60e3);

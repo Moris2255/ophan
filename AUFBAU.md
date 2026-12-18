@@ -40,19 +40,19 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 
 ### 1. Etwas Eigenes ausprobieren (Ebene, Knopf, Fenster) → eigenes Programm
 
-Der schnellste Weg, ohne den Code von Ophan anzufassen. Ordner in `~/Ophan/Programme` anlegen, `main.js` hinein, in der App auf „Neu laden“. Alles Weitere steht in [PROGRAMME.md](PROGRAMME.md).
+Der schnellste Weg, ohne den Code von Ophan anzufassen. Ordner in `~/Ophan/Programme` anlegen, `main.js` hinein, in der App auf „Reload“. Alles Weitere steht in [PROGRAMME.md](PROGRAMME.md).
 Wenn es sich bewährt hat, kann man es später fest einbauen (Punkt 2).
 
 ### 2. Neue fest eingebaute Datenquelle mit Ebene
 
 1. **Quelle** `server/sources/<name>.js` anlegen. Vorlage: `ships.js`. Die Datei
    - holt mit `get(url)` und speichert mit `cached(schlüssel, gültigkeit, laden)`, damit die Quelle nicht überlastet wird,
-   - meldet sich mit `report(id, { name, what, every, link })` im Reiter „Datenquellen“,
+   - meldet sich mit `report(id, { name, what, every, link })` im Reiter „Sources“,
    - gibt nur einfache Objekte zurück: `{ id, g, name, lat, lon, ... }`. `g` ist die Gruppe (für Ein/Aus).
 2. **Adresse** in `server/server.js` bei `API` eintragen, z. B. `'/api/wetter': () => wetter.list()`.
 3. **Ebene** `web/js/layers/<name>.js` anlegen. Vorlage: `cameras.js` für Dinge, die stillstehen, `ships.js` für Dinge, die sich bewegen. Pflicht sind
    - `start()`: Daten holen (`poll(this, abstand, async () => …)`) und je Objekt `this.put(id, daten)`,
-   - `details(it)`: was rechts in „Auswahl“ steht (`title`, `subtitle`, `head`, `rows`, optional `media`).
+   - `details(it)`: was rechts unter „Selection“ steht (`title`, `subtitle`, `head`, `rows`, optional `media`).
 4. In `web/js/layers/index.js` eintragen. Liste links, Zähler oben, Suche, Anklicken und Verfolgen gehen dann von selbst.
 5. Farbe der Gruppe in `web/js/config.js` bei `colors` festlegen.
 6. Einen Test in `test/ophan.test.js` ergänzen, wenn die Quelle etwas umrechnet (wie `parseNz` bei den Kameras).
@@ -80,8 +80,8 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 
 ## Regeln, damit es gut funktioniert
 
-1. **Texte in der App auf Deutsch**, kurz, ohne Fachchinesisch.
-2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter „Datenquellen“ eingetragen.
+1. **Texte in der App auf Englisch**, kurz und einfach (Doku und Kommentare bleiben deutsch).
+2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter „Sources“ eingetragen.
 3. **Nur offene, öffentliche Daten.** Nichts Militärisches, keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.
 5. **Die Oberfläche fragt nie direkt fremde Server**, sondern immer den eigenen Server (`/api/...`). Ausnahme: Kartenbilder.

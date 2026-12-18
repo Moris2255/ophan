@@ -93,35 +93,35 @@ class Flights extends Layer {
     const airport = (p) => `${p.municipality} (${p.iata_code || p.icao_code})`;
     return {
       title: this.label(it),
-      subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? 'Am Boden' : 'Flugzeug'),
+      subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? 'On the ground' : 'Aircraft'),
       head: [
-        ['Letzte Meldung', ago(it.t)],
-        r && ['Von', airport(r.origin)],
-        r && ['Nach', airport(r.destination)],
-        ['Quelle', it.src],
+        ['Last update', ago(it.t)],
+        r && ['From', airport(r.origin)],
+        r && ['To', airport(r.destination)],
+        ['Source', it.src],
       ],
       rows: [
-        ['Höhe', it.ground ? 'am Boden' : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
-        ['Tempo', `${fmt(it.gs * KMH)} km/h`],
-        ['Steigen / Sinken', `${fmt(it.vr, 1)} m/s`],
-        ['Kurs', `${fmt(it.trk)}°`],
-        ['Typ', a ? `${a.manufacturer} ${a.type}` : it.desc || it.type],
-        ['Kennzeichen', it.reg || a?.registration],
-        ['Halter', a?.registered_owner],
-        ['Land', a?.registered_owner_country_name || it.country],
+        ['Altitude', it.ground ? 'on the ground' : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
+        ['Speed', `${fmt(it.gs * KMH)} km/h`],
+        ['Climb / descent', `${fmt(it.vr, 1)} m/s`],
+        ['Track', `${fmt(it.trk)}°`],
+        ['Type', a ? `${a.manufacturer} ${a.type}` : it.desc || it.type],
+        ['Registration', it.reg || a?.registration],
+        ['Owner', a?.registered_owner],
+        ['Country', a?.registered_owner_country_name || it.country],
         ['Transponder', it.id.toUpperCase()],
         ['Squawk', it.sq],
       ],
-      media: a?.url_photo_thumbnail ? { images: [{ label: 'Foto', url: a.url_photo_thumbnail }], by: 'airport-data.com' } : null,
-      mediaTitle: 'Foto',
+      media: a?.url_photo_thumbnail ? { images: [{ label: 'Photo', url: a.url_photo_thumbnail }], by: 'airport-data.com' } : null,
+      mediaTitle: 'Photo',
     };
   }
 }
 
 export default new Flights({
-  id: 'flights', name: 'Flüge', icon: 'plane', sources: ['opensky', 'adsb'], size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
+  id: 'flights', name: 'Flights', icon: 'plane', sources: ['opensky', 'adsb'], size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
   groups: [
-    { id: 'air', name: 'In der Luft', color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
-    { id: 'ground', name: 'Am Boden', color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },
+    { id: 'air', name: 'Airborne', color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
+    { id: 'ground', name: 'On the ground', color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },
   ],
 });

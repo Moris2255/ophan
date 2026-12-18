@@ -11,7 +11,7 @@ Links gibt es den Reiter **Programme**. Jedes Programm ist ein Unterordner von `
 | **Karten-Skript** (JavaScript) | zeigt eigene Daten auf der Weltkugel, mit eigener Ebene | „Neu“ klicken, Name eingeben, `main.js` bearbeiten |
 
 Beim Hinzufügen bleibt dein Programm, wo es ist. Ophan merkt sich nur den Weg dorthin.
-Nach Änderungen auf „Neu laden“ klicken (runder Pfeil). Zum Entfernen den Unterordner löschen.
+Nach Änderungen auf „Reload“ klicken (runder Pfeil). Zum Entfernen den Unterordner löschen.
 
 **Achtung:** Karten-Skripte und gestartete Programme dürfen alles, was du auch darfst. Nur eigene oder vertrauenswürdige benutzen.
 

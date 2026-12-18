@@ -9,12 +9,16 @@ import { initPrograms } from './ui/programs.js';
 import { initSearch } from './ui/search.js';
 import { initSidebar } from './ui/sidebar.js';
 import { initToolbar, showCoord } from './ui/toolbar.js';
+import { initResize } from './ui/resize.js';
+import { initWeather } from './ui/weather.js';
 
 const C = window.Cesium;
 
 initSidebar();
 initToolbar();
 initDetails();
+initResize();
+initWeather();
 initSearch();
 for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cached, DATA_DIR, get, report, ROOT } from '../util.js';
 
-report('celestrak', { name: 'CelesTrak', what: 'Satellitenbahnen', every: 'alle 6 h', link: 'https://celestrak.org' });
+report('celestrak', { name: 'CelesTrak', what: 'Satellite orbits', every: 'every 6 h', link: 'https://celestrak.org' });
 
 // Gruppen nach Namen. Reihenfolge zählt: der erste Treffer gewinnt.
 const GROUPS = [
@@ -35,7 +35,7 @@ if (!fs.existsSync(file) && fs.existsSync(stock)) fs.writeFileSync(file, fs.read
 export async function satellites() {
   const e = await cached('satellites', 6 * 3600e3, async () => {
     const list = parse(await get('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=tle', { type: 'text', timeout: 60000 }));
-    if (list.length < 100) throw new Error('unerwartete Antwort');
+    if (list.length < 100) throw new Error('unexpected response');
     return list;
   }, { disk: true, retry: 2 * 3600e3 }).catch((err) => { report('celestrak', { ok: false, error: err.message }); throw err; });
   report('celestrak', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });

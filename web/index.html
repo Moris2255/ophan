@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,24 +19,24 @@
     <div id="counts"></div>
     <div id="search-wrap">
       <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input id="search" type="text" placeholder="Ort, Flug, Schiff, Satellit …" autocomplete="off" spellcheck="false" aria-label="Suche" title="Strg + K">
+      <input id="search" type="text" placeholder="Place, flight, ship, satellite …" autocomplete="off" spellcheck="false" aria-label="Search" title="Ctrl + K">
       <div id="results" role="listbox" hidden></div>
     </div>
     <div id="clock"><span id="time"></span><span id="utc"></span></div>
   </header>
 
-  <aside id="sidebar" aria-label="Ebenen und Datenquellen">
+  <aside id="sidebar" aria-label="Layers and data sources">
     <div class="tabs" role="tablist">
-      <button id="tab-layers" role="tab" type="button" aria-selected="true">Ebenen</button>
-      <button id="tab-sources" role="tab" type="button" aria-selected="false">Datenquellen</button>
-      <button id="tab-programs" role="tab" type="button" aria-selected="false">Programme</button>
+      <button id="tab-layers" role="tab" type="button" aria-selected="true">Layers</button>
+      <button id="tab-sources" role="tab" type="button" aria-selected="false">Sources</button>
+      <button id="tab-programs" role="tab" type="button" aria-selected="false">Programs</button>
     </div>
     <div id="panel-layers" class="panel" role="tabpanel"><div id="layer-all"></div><div id="layer-list"></div></div>
     <div id="panel-sources" class="panel" role="tabpanel" hidden><div id="source-list"></div></div>
     <div id="panel-programs" class="panel" role="tabpanel" hidden><div id="program-actions"></div><div id="program-list"></div></div>
     <div id="basemap">
       <div id="basemap-menu" role="menu" hidden></div>
-      <button id="basemap-btn" type="button" aria-haspopup="menu" aria-expanded="false"><img id="basemap-thumb" alt=""><span id="basemap-name"></span><span class="muted">Kartenbild</span></button>
+      <button id="basemap-btn" type="button" aria-haspopup="menu" aria-expanded="false"><img id="basemap-thumb" alt=""><span id="basemap-name"></span><span class="muted">Base map</span></button>
     </div>
   </aside>
 
@@ -50,17 +50,18 @@
     <footer id="statusbar"><span id="height"></span><span id="coord"></span><span id="credits"></span></footer>
   </main>
 
-  <aside id="details" aria-label="Auswahl" hidden>
-    <div class="details-head"><strong>Auswahl</strong><div id="d-tools"></div></div>
+  <aside id="details" aria-label="Selection" hidden>
+    <div class="details-head"><strong>Selection</strong><div id="d-tools"></div></div>
     <div class="details-scroll">
       <div class="entity">
         <div class="entity-title"><span id="d-icon"></span><div><h2 id="d-title"></h2><div id="d-sub"></div></div></div>
         <dl id="d-head" class="head-list"></dl>
-        <button id="btn-follow" class="btn wide" type="button">Verfolgen</button>
-        <a id="d-link" class="btn wide" target="_blank" rel="noopener" hidden>Webseite öffnen</a>
+        <button id="btn-follow" class="btn wide" type="button">Follow</button>
+        <a id="d-link" class="btn wide" target="_blank" rel="noopener" hidden>Open website</a>
       </div>
-      <section id="sec-media"><button class="sec-head" type="button" data-icon="video"><span id="media-title">Bild</span></button><div class="sec-body"><div id="media-slot"></div></div></section>
-      <section id="sec-props"><button class="sec-head" type="button" data-icon="list"><span>Eigenschaften</span></button><div class="sec-body"><dl id="d-rows"></dl></div></section>
+      <section id="sec-media"><button class="sec-head" type="button" data-icon="video"><span id="media-title">Image</span></button><div class="sec-body"><div id="media-slot"></div></div></section>
+      <section id="sec-weather" hidden><button class="sec-head" type="button" data-icon="thermometer"><span>Weather</span></button><div class="sec-body"><div id="weather-note" class="muted"></div><dl id="d-weather" class="head-list"></dl></div></section>
+      <section id="sec-props"><button class="sec-head" type="button" data-icon="list"><span>Details</span></button><div class="sec-body"><dl id="d-rows"></dl></div></section>
     </div>
   </aside>
 </body>

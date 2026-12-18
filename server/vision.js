@@ -22,12 +22,12 @@ async function download() {
   const part = `${MODEL.file}.part`;
   fs.mkdirSync(path.dirname(part), { recursive: true });
   const res = await fetch(MODEL.url, { signal: AbortSignal.timeout(15 * 60e3) });
-  if (!res.ok) throw new Error(`Modell: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Model: HTTP ${res.status}`);
   const hash = crypto.createHash('sha256');
   state.have = 0;
   const count = new TransformStream({ transform(chunk, c) { state.have += chunk.length; hash.update(chunk); c.enqueue(chunk); } });
   await pipeline(Readable.fromWeb(res.body.pipeThrough(count)), fs.createWriteStream(part));
-  if (hash.digest('hex') !== MODEL.sha256) { fs.rmSync(part, { force: true }); throw new Error('Modell kam beschädigt an'); }
+  if (hash.digest('hex') !== MODEL.sha256) { fs.rmSync(part, { force: true }); throw new Error('Model arrived damaged'); }
   fs.renameSync(part, MODEL.file);
 }
 
@@ -63,12 +63,12 @@ export function rewritePlaylist(text, base) {
 
 export async function frame(req, res, raw) {
   let url;
-  try { url = new URL(raw); } catch { throw Object.assign(new Error('Adresse fehlt'), { code: 400 }); }
-  if (url.protocol !== 'https:' || !(await allowed(url))) throw Object.assign(new Error('nicht erlaubt'), { code: 403 });
+  try { url = new URL(raw); } catch { throw Object.assign(new Error('Address missing'), { code: 400 }); }
+  if (url.protocol !== 'https:' || !(await allowed(url))) throw Object.assign(new Error('not allowed'), { code: 403 });
   const range = req.headers.range;
-  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.4', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
+  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.5', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
   const type = up.headers.get('content-type') || '';
-  if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Kamera: HTTP ${up.status}`), { code: 502 });
+  if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Camera: HTTP ${up.status}`), { code: 502 });
   const head = { 'Content-Type': type, 'Cache-Control': 'no-store' };
   if (/mpegurl/i.test(type)) { // Playlist: alle Adressen darin zeigen ebenfalls auf diesen Server
     const text = rewritePlaylist(await up.text(), url);

@@ -4,7 +4,7 @@
 import { icon } from '../icons.js';
 import { h, store } from '../util.js';
 
-const NAME = { person: ['Person', 'Personen'], bicycle: ['Fahrrad', 'Fahrräder'], car: ['Auto', 'Autos'], motorcycle: ['Motorrad', 'Motorräder'], bus: ['Bus', 'Busse'], truck: ['LKW', 'LKW'] };
+const NAME = { person: ['Person', 'People'], bicycle: ['Bicycle', 'Bicycles'], car: ['Car', 'Cars'], motorcycle: ['Motorbike', 'Motorbikes'], bus: ['Bus', 'Buses'], truck: ['Truck', 'Trucks'] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
 const ORDER = ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person'];
 const kind = (t) => (t === 'person' ? 'p' : t === 'bicycle' || t === 'motorcycle' ? 'r' : 'v'); // was ineinander übergehen darf
@@ -36,7 +36,7 @@ function boot() {
         waiting.delete(data.id);
         if (data.type === 'error') w.reject(new Error(data.message)); else w.resolve(data);
       };
-      worker.onerror = (e) => reject(new Error(e.message || 'Erkennung abgestürzt'));
+      worker.onerror = (e) => reject(new Error(e.message || 'Detection crashed'));
       worker.postMessage({ type: 'load' });
     });
     tell({ state: 'bereit' });
@@ -96,9 +96,9 @@ export class Tracker {
 export function createVision(stage) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
-  const button = h('button', { class: 'icon-btn scan', type: 'button', title: 'Analyse: Fahrzeuge und Personen erkennen', 'aria-label': 'Analyse', 'aria-pressed': 'false', onclick: () => toggle(!on) }, icon('scan-eye'));
+  const button = h('button', { class: 'icon-btn scan', type: 'button', title: 'Analyse: detect vehicles and people', 'aria-label': 'Analyse', 'aria-pressed': 'false', onclick: () => toggle(!on) }, icon('scan-eye'));
   stage.append(canvas);
-  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, raf = 0, ms = 0, frameAt = 0, failed = '';
+  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '';
 
   const isVideo = () => el?.tagName === 'VIDEO';
   // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
@@ -111,7 +111,8 @@ export function createVision(stage) {
   }
 
   async function analyse() {
-    if (!on || busy || !el || !ready || engine.state !== 'bereit') return;
+    if (busy) { again = true; return; } // läuft noch fürs alte Bild: danach gleich das neue
+    if (!on || !el || !ready || engine.state !== 'bereit') return;
     if (isVideo() ? el.readyState < 2 || !el.videoWidth : !el.complete || !el.naturalWidth) return;
     busy = true;
     try {
@@ -129,8 +130,11 @@ export function createVision(stage) {
         frameAt = Date.now();
       }
     } catch (err) {
-      failed = /tainted|cross-origin|insecure/i.test(err.message) ? 'Dieses Bild lässt sich nicht auslesen' : err.message;
-    } finally { busy = false; }
+      failed = /tainted|cross-origin|insecure/i.test(err.message) ? 'This image cannot be read' : err.message;
+    } finally {
+      busy = false;
+      if (again) { again = false; if (!isVideo()) analyse(); }
+    }
   }
 
   function draw() {
@@ -179,21 +183,22 @@ export function createVision(stage) {
 
   function hud(a, list) {
     const lines = [];
-    if (engine.state === 'laden') lines.push(`ERKENNUNG WIRD GELADEN · ${Math.round(engine.progress * 100)} % VON 115 MB (EINMALIG)`);
-    else if (engine.state === 'start') lines.push('ERKENNUNG STARTET …');
-    else if (engine.state === 'fehler') lines.push(`ERKENNUNG GEHT NICHT: ${engine.error.toUpperCase()}`);
+    if (engine.state === 'laden') lines.push(`LOADING DETECTION · ${Math.round(engine.progress * 100)} % OF 115 MB (ONE TIME)`);
+    else if (engine.state === 'start') lines.push('STARTING DETECTION …');
+    else if (engine.state === 'fehler') lines.push(`DETECTION UNAVAILABLE: ${engine.error.toUpperCase()}`);
     else if (failed) lines.push(failed.toUpperCase());
+    else if (engine.state === 'bereit' && !isVideo() && !frameAt) lines.push('ANALYSING …');
     else if (engine.state === 'bereit') {
       const count = {};
       for (const d of list) count[d.type] = (count[d.type] || 0) + 1;
       const now = ORDER.filter((t) => count[t]).map((t) => `${count[t]} ${NAME[t][count[t] === 1 ? 0 : 1]}`.toUpperCase());
-      lines.push(now.length ? now.join('   ') : 'NICHTS ERKANNT');
+      lines.push(now.length ? now.join('   ') : 'NOTHING DETECTED');
       if (isVideo()) {
         const all = ORDER.filter((t) => tracker.total[t] && t !== 'person').reduce((s, t) => s + tracker.total[t], 0);
-        lines.push(`${all} FAHRZEUGE GEZÄHLT · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
-      } else lines.push(`STANDBILD ${new Date(frameAt).toLocaleTimeString('de-DE')} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
+        lines.push(`${all} VEHICLES COUNTED · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
+      } else lines.push(`STILL ${new Date(frameAt).toLocaleTimeString('en-GB')} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
       const p = picked != null && (isVideo() ? tracker.tracks.find((t) => t.id === picked) : shown.find((d) => d.id === picked));
-      if (p) lines.push(`AUSGEWÄHLT: ${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}${isVideo() ? ` · SEIT ${Math.round((performance.now() - p.first) / 1000)} S IM BILD` : ''}`);
+      if (p) lines.push(`SELECTED: ${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}${isVideo() ? ` · IN VIEW FOR ${Math.round((performance.now() - p.first) / 1000)} S` : ''}`);
     }
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const x0 = (a?.x ?? 0) + 6;
@@ -235,7 +240,7 @@ export function createVision(stage) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
-    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0;
+    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0;
     if (!el) return;
     if (isVideo()) el.controls = !on;
     else el.addEventListener('load', onLoad);

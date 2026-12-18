@@ -63,13 +63,13 @@ export function addLayerRow(l) {
   $('counts').append(tally);
   const paintRow = () => {
     paintEye();
-    count.textContent = l.loaded ? fmt(l.count) : l.on ? 'lädt …' : '';
+    count.textContent = l.loaded ? fmt(l.count) : l.on ? 'loading …' : '';
     row.classList.toggle('off', !l.on);
     kids.classList.toggle('off', !l.on);
     const src = l.sources.map((s) => status.sources[s]).filter(Boolean);
     const bad = src.filter((s) => s.ok === false), good = l.sources.length ? src.some((s) => s.ok) : l.loaded && !l.error;
     live.className = `live ${l.on && good ? (bad.length ? 'warn' : 'ok') : l.on && (bad.length || l.error) ? (l.count ? 'warn' : 'bad') : ''}`;
-    live.title = bad.length ? `Problem bei: ${bad.map((s) => s.name).join(', ')}` : l.error ?? (good ? 'Daten kommen an' : '');
+    live.title = bad.length ? `Problem with: ${bad.map((s) => s.name).join(', ')}` : l.error ?? (good ? 'Receiving data' : '');
     sum.textContent = l.loaded ? fmt(l.count) : '–';
     tally.title = `${l.name} ${l.on ? 'ausblenden' : 'einblenden'}`;
     tally.setAttribute('aria-label', `${tally.title} (${sum.textContent})`);
@@ -84,13 +84,13 @@ export function addLayerRow(l) {
 
 function buildLayers() {
   const all = (on) => { for (const l of layers) l.showAll(on); paintLayers(); };
-  const modes = [['off', 'Aus', 'Nie Namen anzeigen'], ['near', 'Nah', 'Namen nur, wenn du nah dran bist'], ['always', 'Immer', 'Namen in jeder Entfernung, soweit Platz ist']];
+  const modes = [['off', 'Off', 'Never show names'], ['near', 'Near', 'Names only when zoomed in'], ['always', 'Always', 'Names at any distance, where there is room']];
   const chips = modes.map(([id, name, title]) => h('button', { class: 'chip', type: 'button', title, onclick: () => { setNames(id); paintNames(); } }, name));
   const paintNames = () => chips.forEach((c, i) => c.setAttribute('aria-pressed', modes[i][0] === names.mode));
   $('layer-all').append(
-    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'Alle Ebenen'),
-      h('button', { class: 'chip', type: 'button', onclick: () => all(true) }, 'Einblenden'), h('button', { class: 'chip', type: 'button', onclick: () => all(false) }, 'Ausblenden')),
-    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'Namen'), ...chips));
+    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'All layers'),
+      h('button', { class: 'chip', type: 'button', onclick: () => all(true) }, 'Show'), h('button', { class: 'chip', type: 'button', onclick: () => all(false) }, 'Hide')),
+    h('div', { class: 'all-row' }, h('span', { class: 'name' }, 'Names'), ...chips));
   paintNames();
   for (const l of layers) addLayerRow(l);
 }
@@ -99,7 +99,7 @@ export const paintLayers = () => { for (const p of rows) p(); };
 // ---------- Datenquellen ----------
 function keyForm() {
   const has = status.settings.aisstreamKey;
-  const input = h('input', { type: 'password', class: 'field', placeholder: has ? 'Schlüssel ist gespeichert' : 'Schlüssel einfügen', autocomplete: 'off', 'aria-label': 'aisstream-Schlüssel' });
+  const input = h('input', { type: 'password', class: 'field', placeholder: has ? 'Key is saved' : 'Paste key', autocomplete: 'off', 'aria-label': 'aisstream key' });
   const save = async (value) => {
     await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aisstreamKey: value }) });
     input.value = '';
@@ -107,7 +107,7 @@ function keyForm() {
     paintSources(true);
   };
   return h('form', { class: 'key-form', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) save(input.value); } },
-    input, h('button', { class: 'btn primary', type: 'submit' }, 'Speichern'), has && h('button', { class: 'btn', type: 'button', onclick: () => save('') }, 'Entfernen'));
+    input, h('button', { class: 'btn primary', type: 'submit' }, 'Save'), has && h('button', { class: 'btn', type: 'button', onclick: () => save('') }, 'Remove'));
 }
 
 const cards = new Map();
@@ -120,12 +120,12 @@ function paintSources(rebuild = false) {
       c = { dot: h('span', { class: 'live' }), state: h('span', { class: 'muted' }) };
       cards.set(id, c);
       $('source-list').append(h('div', { class: 'source' },
-        h('div', { class: 'source-head' }, c.dot, h('strong', {}, s.name), h('a', { class: 'icon-btn', href: s.link, target: '_blank', rel: 'noopener', title: 'Webseite öffnen', 'aria-label': `${s.name} öffnen` }, icon('external-link', 14))),
+        h('div', { class: 'source-head' }, c.dot, h('strong', {}, s.name), h('a', { class: 'icon-btn', href: s.link, target: '_blank', rel: 'noopener', title: 'Open website', 'aria-label': `Open ${s.name}` }, icon('external-link', 14))),
         h('div', { class: 'muted' }, `${s.what}, ${s.every}`), c.state,
-        s.needsKey && h('div', {}, h('p', { class: 'muted' }, 'Für Schiffe weltweit: auf aisstream.io kostenlos anmelden, Schlüssel erstellen und hier einfügen.'), keyForm())));
+        s.needsKey && h('div', {}, h('p', { class: 'muted' }, 'For ships worldwide: sign up for free at aisstream.io, create a key and paste it here.'), keyForm())));
     }
     c.dot.className = `live ${s.ok ? 'ok' : s.ok === false ? 'bad' : ''}`;
-    c.state.textContent = s.error ? s.error : s.ok ? `${fmt(s.count ?? 0)} Einträge, ${ago(s.last)}` : s.needsKey ? 'Schlüssel fehlt' : 'noch nicht abgefragt';
+    c.state.textContent = s.error ? s.error : s.ok ? `${fmt(s.count ?? 0)} entries, ${ago(s.last)}` : s.needsKey ? 'Key missing' : 'not queried yet';
     c.state.className = s.ok === false ? 'error' : 'muted';
   }
 }
@@ -158,7 +158,7 @@ export function initSidebar() {
   $('tab-layers').addEventListener('click', () => showTab('layers'));
   $('tab-programs').addEventListener('click', () => showTab('programs'));
   $('tab-sources').addEventListener('click', () => { showTab('sources'); paintSources(true); });
-  const fold = iconButton('chevron-left', 'Leiste ein- oder ausklappen', () => setFold(!document.body.classList.contains('folded')));
+  const fold = iconButton('chevron-left', 'Show or hide the sidebar', () => setFold(!document.body.classList.contains('folded')));
   fold.id = 'fold';
   const setFold = (v) => { document.body.classList.toggle('folded', v); store.set('folded', v); };
   $('map').append(fold);

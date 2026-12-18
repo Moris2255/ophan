@@ -11,7 +11,7 @@ async function london() {
     const p = Object.fromEntries(c.additionalProperties.map((x) => [x.key, x.value]));
     if (p.available === 'false') return null;
     return cam('london', c.id, c.commonName, c.lat, c.lon, {
-      place: 'London', refresh: 120, by: 'Transport for London', video: p.videoUrl, images: [{ label: p.view || 'Bild', url: p.imageUrl }],
+      place: 'London', refresh: 120, by: 'Transport for London', video: p.videoUrl, images: [{ label: p.view || 'Image', url: p.imageUrl }],
     });
   });
 }
@@ -19,7 +19,7 @@ async function london() {
 async function finland() {
   const d = await get('https://tie.digitraffic.fi/api/weathercam/v1/stations', { headers: { 'Digitraffic-User': 'Ophan' } });
   return d.features.map((f) => cam('finland', f.id, f.properties.name.replace(/^[^_]+_/, '').replaceAll('_', ' '), f.geometry.coordinates[1], f.geometry.coordinates[0], {
-    place: 'Finnland', refresh: 300, by: 'Fintraffic / digitraffic.fi (CC BY 4.0)',
+    place: 'Finland', refresh: 300, by: 'Fintraffic / digitraffic.fi (CC BY 4.0)',
     images: f.properties.presets.filter((p) => p.inCollection).map((p, i) => ({ label: `Blick ${i + 1}`, url: `https://weathercam.digitraffic.fi/${p.id}.jpg` })),
   }));
 }
@@ -44,7 +44,7 @@ async function california() {
 async function iceland() {
   const by = new Map();
   for (const c of await get('https://gagnaveita.vegagerdin.is/api/vefmyndavelar2014_1')) {
-    if (!by.has(c.Maelist_nr)) by.set(c.Maelist_nr, cam('iceland', c.Maelist_nr, c.Myndavel, c.Breidd, c.Lengd, { place: 'Island', refresh: 300, by: 'Vegagerðin' }));
+    if (!by.has(c.Maelist_nr)) by.set(c.Maelist_nr, cam('iceland', c.Maelist_nr, c.Myndavel, c.Breidd, c.Lengd, { place: 'Iceland', refresh: 300, by: 'Vegagerðin' }));
     const { images } = by.get(c.Maelist_nr);
     images.push({ label: `Blick ${images.length + 1}`, url: c.Slod });
   }
@@ -64,7 +64,7 @@ async function hongkong() {
   return rows.filter((r) => r.length >= head.length).map((r) => {
     const c = Object.fromEntries(head.map((k, i) => [k, r[i]]));
     return cam('hongkong', c.key, c.description, c.latitude, c.longitude, {
-      place: `${c.district}, Hongkong`, refresh: 120, by: 'Transport Department HK', images: [{ label: 'Bild', url: c.url }],
+      place: `${c.district}, Hong Kong`, refresh: 120, by: 'Transport Department HK', images: [{ label: 'Image', url: c.url }],
     });
   });
 }
@@ -75,7 +75,7 @@ export function parseNz(xml) {
     const v = (k) => c.match(new RegExp(`<${k}>([^<]*)</${k}>`))?.[1]?.replaceAll('&amp;', '&');
     if (v('offline') === 'true' || !v('imageUrl')) return null;
     return cam('newzealand', v('id'), v('name') || v('description'), v('latitude'), v('longitude'), {
-      place: 'Neuseeland', refresh: 120, by: 'NZ Transport Agency', images: [{ label: v('direction') || 'Bild', url: new URL(v('imageUrl'), 'https://trafficnz.info').href }],
+      place: 'New Zealand', refresh: 120, by: 'NZ Transport Agency', images: [{ label: v('direction') || 'Image', url: new URL(v('imageUrl'), 'https://trafficnz.info').href }],
     });
   });
 }
@@ -84,8 +84,8 @@ const newzealand = async () => parseNz(await get('https://trafficnz.info/service
 // Singapur vergibt ständig neue Bildadressen, darum holt die App sie erst beim Anklicken.
 const sgLive = () => cached('cams-sg-live', 60e3, async () => (await get('https://api.data.gov.sg/v1/transport/traffic-images')).items[0].cameras);
 async function singapore() {
-  return (await sgLive()).value.map((c) => cam('singapore', c.camera_id, `Kamera ${c.camera_id}`, c.location.latitude, c.location.longitude, {
-    place: 'Singapur', refresh: 60, by: 'LTA / data.gov.sg', lookup: true,
+  return (await sgLive()).value.map((c) => cam('singapore', c.camera_id, `Camera ${c.camera_id}`, c.location.latitude, c.location.longitude, {
+    place: 'Singapore', refresh: 60, by: 'LTA / data.gov.sg', lookup: true,
   }));
 }
 export async function lookup(id) {
@@ -95,22 +95,22 @@ export async function lookup(id) {
 
 const SOURCES = [
   ['london', 'London (TfL)', london, 'https://tfl.gov.uk/info-for/open-data-users/'],
-  ['finland', 'Finnland (Digitraffic)', finland, 'https://www.digitraffic.fi/en/road-traffic/'],
-  ['california', 'Kalifornien (Caltrans)', california, 'https://cwwp2.dot.ca.gov/'],
-  ['iceland', 'Island (Vegagerðin)', iceland, 'https://www.vegagerdin.is/'],
-  ['canada', 'Kanada (DriveBC)', canada, 'https://www.drivebc.ca/'],
-  ['hongkong', 'Hongkong (TD)', hongkong, 'https://data.gov.hk/'],
-  ['newzealand', 'Neuseeland (NZTA)', newzealand, 'https://trafficnz.info/'],
-  ['singapore', 'Singapur (LTA)', singapore, 'https://data.gov.sg/'],
+  ['finland', 'Finland (Digitraffic)', finland, 'https://www.digitraffic.fi/en/road-traffic/'],
+  ['california', 'California (Caltrans)', california, 'https://cwwp2.dot.ca.gov/'],
+  ['iceland', 'Iceland (Vegagerðin)', iceland, 'https://www.vegagerdin.is/'],
+  ['canada', 'Canada (DriveBC)', canada, 'https://www.drivebc.ca/'],
+  ['hongkong', 'Hong Kong (TD)', hongkong, 'https://data.gov.hk/'],
+  ['newzealand', 'New Zealand (NZTA)', newzealand, 'https://trafficnz.info/'],
+  ['singapore', 'Singapore (LTA)', singapore, 'https://data.gov.sg/'],
 ];
-for (const [id, name, , link] of SOURCES) report(`cam-${id}`, { name, what: 'Kameras', every: 'Liste täglich, Bilder live', link });
+for (const [id, name, , link] of SOURCES) report(`cam-${id}`, { name, what: 'Cameras', every: 'list daily, images live', link });
 
 export async function cameras() {
   const lists = await Promise.all(SOURCES.map(async ([id, , load]) => {
     try {
       const e = await cached(`cams-${id}`, 24 * 3600e3, async () => {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
-        if (!list.length) throw new Error('leere Antwort');
+        if (!list.length) throw new Error('empty response');
         return list;
       }, { disk: true, retry: 5 * 60e3 });
       report(`cam-${id}`, { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });

@@ -33,16 +33,16 @@ export const store = {
 };
 
 // ---------- Zahlen und Zeiten ----------
-export const fmt = (n, digits = 0) => Number(n).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
+export const fmt = (n, digits = 0) => Number(n).toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 export function ago(ms) {
   if (!ms) return '–';
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return `vor ${s} s`;
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
-  return `vor ${fmt(s / 3600, 1)} h`;
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return `${fmt(s / 3600, 1)} h ago`;
 }
-export const coord = (lat, lon) => `${fmt(Math.abs(lat), 4)}° ${lat >= 0 ? 'N' : 'S'}, ${fmt(Math.abs(lon), 4)}° ${lon >= 0 ? 'O' : 'W'}`;
+export const coord = (lat, lon) => `${fmt(Math.abs(lat), 4)}° ${lat >= 0 ? 'N' : 'S'}, ${fmt(Math.abs(lon), 4)}° ${lon >= 0 ? 'E' : 'W'}`;
 export const distText = (m) => (m < 1000 ? `${fmt(m)} m` : m < 100000 ? `${fmt(m / 1000, 1)} km` : `${fmt(m / 1000)} km`);
 
 // ---------- Geometrie auf der Kugel ----------

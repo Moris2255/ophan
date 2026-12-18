@@ -4,9 +4,9 @@
 // Transitous ist ein Freiwilligen-Dienst: nur nicht-kommerziell und sparsam abfragen.
 import { cached, get, report } from '../util.js';
 
-report('transitous', { name: 'Transitous', what: 'Züge nach Fahrplan + Echtzeit', every: 'nah dran alle 3 min, Fernzüge weltweit alle 8 min', link: 'https://transitous.org/sources/' });
-report('amtraker', { name: 'Amtraker', what: 'Züge USA / Kanada (GPS)', every: 'jede Minute', link: 'https://amtraker.com' });
-report('digitraffic-rail', { name: 'Digitraffic Rail', what: 'Züge Finnland (GPS)', every: 'alle 20 s', link: 'https://www.digitraffic.fi/en/railway-traffic/' });
+report('transitous', { name: 'Transitous', what: 'Trains from timetables + live data', every: 'every 3 min when zoomed in, long distance worldwide every 8 min', link: 'https://transitous.org/sources/' });
+report('amtraker', { name: 'Amtraker', what: 'Trains USA / Canada (GPS)', every: 'every minute', link: 'https://amtraker.com' });
+report('digitraffic-rail', { name: 'Digitraffic Rail', what: 'Trains Finland (GPS)', every: 'every 20 s', link: 'https://www.digitraffic.fi/en/railway-traffic/' });
 
 async function tracked(id, key, ttl, load) {
   try {
@@ -26,8 +26,8 @@ export async function gps() {
     tracked('digitraffic-rail', 'trains-fi', 18e3, async () => {
       const list = await get('https://rata.digitraffic.fi/api/v1/train-locations/latest/', { headers: { 'Digitraffic-User': 'Ophan' } });
       return list.map((t) => ({
-        id: `fi-${t.departureDate}-${t.trainNumber}`, name: `Zug ${t.trainNumber}`, g: 'long',
-        lon: t.location.coordinates[0], lat: t.location.coordinates[1], kmh: t.speed, t: Date.parse(t.timestamp), op: 'Finnland', src: 'Digitraffic (GPS)',
+        id: `fi-${t.departureDate}-${t.trainNumber}`, name: `Train ${t.trainNumber}`, g: 'long',
+        lon: t.location.coordinates[0], lat: t.location.coordinates[1], kmh: t.speed, t: Date.parse(t.timestamp), op: 'Finland', src: 'Digitraffic (GPS)',
       }));
     }),
     tracked('amtraker', 'trains-us', 60e3, async () => {
@@ -56,7 +56,7 @@ export function mergeTrips(segments) {
     if (!g || !trip || !s.polyline) continue;
     if (/_(us-Amtrak|ca-Viarail)_/.test(trip.tripId)) continue; // gibt es schon mit echtem GPS
     let t = trips.get(trip.tripId);
-    if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Zug').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [] }));
+    if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [] }));
     t.live ||= !!s.realTime;
     t.segs.push({
       from: s.from.name, to: s.to.name, dep: Date.parse(s.departure), arr: Date.parse(s.arrival),
@@ -89,6 +89,6 @@ export async function view({ w, s, e, n, level }) {
     const q = `min=${b[0]},${b[1]}&max=${b[2]},${b[3]}&zoom=${zoom}&startTime=${iso(-60e3)}&endTime=${iso(world ? WORLD.ahead : ttl + 60e3)}`;
     return mergeTrips(await get(`https://api.transitous.org/api/v1/map/trips?${q}`, { timeout: 45000 }));
   });
-  if (!list) throw new Error('Transitous nicht erreichbar');
+  if (!list) throw new Error('Transitous unreachable');
   return { time: Date.now(), list };
 }

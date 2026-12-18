@@ -36,7 +36,7 @@ function paint() {
   $('d-link').hidden = !/^https:\/\//.test(d.link ?? '');
   if (!$('d-link').hidden) $('d-link').href = d.link;
   $('sec-media').hidden = !d.media;
-  $('media-title').textContent = d.mediaTitle ?? 'Bild';
+  $('media-title').textContent = d.mediaTitle ?? 'Image';
   const key = d.media ? `${layer.id}/${it.id}/${d.media.images?.[0]?.url ?? ''}` : null;
   if (key !== mediaKey) {
     media?.stop();
@@ -56,12 +56,13 @@ function section(id) { // auf- und zuklappbar, merkt sich den Zustand
 }
 
 export function initDetails() {
-  $('d-tools').append(iconButton('crosshair', 'Hinfliegen', focus), iconButton('x', 'Auswahl schließen', clear));
+  $('d-tools').append(iconButton('crosshair', 'Fly there', focus), iconButton('x', 'Close selection', clear));
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));
   $('btn-follow').addEventListener('click', () => follow(!following()));
   section('sec-media');
   section('sec-props');
+  section('sec-weather');
   onSelection(paint);
   setInterval(() => { if (selection.it && !document.hidden) paint(); }, 1000);
 }

@@ -42,16 +42,16 @@ function read(folder, id) {
       if (text(j.root, 500)) p.root = path.resolve(folder, text(j.root, 500));
       if (Array.isArray(j.hosts)) p.hosts = j.hosts.filter((x) => typeof x === 'string').map((x) => x.toLowerCase());
       p.width = Number(j.width) || undefined; p.height = Number(j.height) || undefined;
-    } catch (err) { p.error = `programm.json ist kaputt: ${err.message}`; return p; }
+    } catch (err) { p.error = `programm.json is broken: ${err.message}`; return p; }
   }
   // Ohne Angaben: was da ist, wird erkannt.
   if (!p.view && !p.script && !p.start) {
     if (fs.existsSync(path.join(p.root, 'index.html'))) p.view = 'index.html';
     if (fs.existsSync(path.join(p.root, 'main.js')) && !p.view) p.script = 'main.js';
-    if (!p.view && !p.script) p.error = 'Hier fehlt eine index.html, main.js oder programm.json';
+    if (!p.view && !p.script) p.error = 'Missing an index.html, main.js or programm.json here';
   }
   if (p.script) {
-    try { p.version = Math.round(fs.statSync(path.join(p.root, p.script)).mtimeMs); } catch { p.error = `${p.script} nicht gefunden`; }
+    try { p.version = Math.round(fs.statSync(path.join(p.root, p.script)).mtimeMs); } catch { p.error = `${p.script} not found`; }
   }
   return p;
 }
@@ -60,7 +60,7 @@ export function scan() {
   let names = [];
   try { names = fs.readdirSync(DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name); } catch { /* Ordner gibt es nicht */ }
   const used = new Set();
-  return names.sort((a, b) => a.localeCompare(b, 'de')).map((n) => {
+  return names.sort((a, b) => a.localeCompare(b, 'en')).map((n) => {
     const base = slug(n);
     let id = base;
     for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
@@ -69,7 +69,7 @@ export function scan() {
   });
 }
 export const find = (id) => scan().find((p) => p.id === id);
-const need = (id) => find(id) ?? (() => { throw fail('Programm nicht gefunden', 404); })();
+const need = (id) => find(id) ?? (() => { throw fail('Program not found', 404); })();
 
 export const list = (port) => scan().map((p) => ({
   id: p.id, name: p.name, description: p.description, icon: p.icon, error: p.error, width: p.width, height: p.height,
@@ -80,7 +80,7 @@ export const list = (port) => scan().map((p) => ({
 }));
 
 function freeFolder(name) {
-  const clean = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 60) || 'Programm';
+  const clean = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 60) || 'Program';
   let dir = path.join(DIR, clean);
   for (let i = 2; fs.existsSync(dir); i++) dir = path.join(DIR, `${clean} ${i}`);
   return dir;
@@ -99,29 +99,29 @@ export function register(file) {
 // hooks kommen aus electron.js: open(ziel) öffnet Ordner, Programme und Webseiten, pick() fragt nach einer Datei.
 export async function action(name, body, hooks) {
   const open = async (target) => {
-    if (!hooks.open) throw fail('Das geht nur in der App, nicht im Browser');
+    if (!hooks.open) throw fail('This only works in the app, not in the browser');
     const problem = await hooks.open(target);
     if (problem) throw fail(problem);
   };
   if (name === 'start') {
     const p = need(body.id);
-    if (!p.start) throw fail('Hier gibt es nichts zu starten');
+    if (!p.start) throw fail('Nothing to start here');
     const target = isUrl(p.start) ? p.start : path.resolve(p.root, p.start);
-    if (!isUrl(target) && !fs.existsSync(target)) throw fail(`Nicht gefunden: ${target}`);
+    if (!isUrl(target) && !fs.existsSync(target)) throw fail(`Not found: ${target}`);
     await open(target);
   } else if (name === 'folder') {
     fs.mkdirSync(DIR, { recursive: true });
     await open(body.id ? need(body.id).folder : DIR);
   } else if (name === 'add') {
-    if (!hooks.pick) throw fail('Das geht nur in der App, nicht im Browser');
+    if (!hooks.pick) throw fail('This only works in the app, not in the browser');
     const file = await hooks.pick();
     if (file) register(file);
     return { ok: !!file };
   } else if (name === 'new') {
     const label = text(body.name, 60);
-    if (!label) throw fail('Name fehlt');
+    if (!label) throw fail('Name missing');
     copy('neu', freeFolder(label), label);
-  } else throw fail('unbekannt', 404);
+  } else throw fail('unknown', 404);
   return { ok: true };
 }
 
@@ -129,7 +129,7 @@ export async function action(name, body, hooks) {
 export async function fetchFor(id, address) {
   const p = need(id);
   let url;
-  try { url = new URL(address); } catch { throw fail('Adresse ist ungültig'); }
-  if (!/^https?:$/.test(url.protocol) || !p.hosts.includes(url.hostname)) throw fail(`${url.hostname || address} steht nicht unter "hosts" in programm.json`);
+  try { url = new URL(address); } catch { throw fail('Invalid address'); }
+  if (!/^https?:$/.test(url.protocol) || !p.hosts.includes(url.hostname)) throw fail(`${url.hostname || address} is not listed under "hosts" in programm.json`);
   return { text: await get(url.href, { type: 'text' }) };
 }

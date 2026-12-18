@@ -86,12 +86,12 @@ class Satellites extends Layer {
     const year = Number(it.year);
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [['Höhe', c && `${fmt(c.height / 1000)} km`], ['Tempo', speed ? `${fmt(speed * 3.6)} km/h` : null], ['Quelle', 'CelesTrak']],
+      head: [['Altitude', c && `${fmt(c.height / 1000)} km`], ['Speed', speed ? `${fmt(speed * 3.6)} km/h` : null], ['Source', 'CelesTrak']],
       rows: [
-        ['Umlaufzeit', it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
-        ['Bahnneigung', it.incl != null ? `${fmt(it.incl, 1)}°` : null],
-        ['Gestartet', String(year < 57 ? 2000 + year : 1900 + year)],
-        ['NORAD-Nummer', it.id],
+        ['Orbital period', it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
+        ['Inclination', it.incl != null ? `${fmt(it.incl, 1)}°` : null],
+        ['Launched', String(year < 57 ? 2000 + year : 1900 + year)],
+        ['NORAD ID', it.id],
       ],
     };
   }
@@ -105,13 +105,13 @@ class Satellites extends Layer {
 
 const { colors } = CONFIG;
 const layer = new Satellites({
-  id: 'satellites', name: 'Satelliten', icon: 'satellite', sources: ['celestrak'], size: 8, labelDistance: 1, focus: 0,
+  id: 'satellites', name: 'Satellites', icon: 'satellite', sources: ['celestrak'], size: 8, labelDistance: 1, focus: 0,
   groups: [
-    { id: 'station', name: 'Raumstationen und Kapseln', color: colors.station },
+    { id: 'station', name: 'Space stations and capsules', color: colors.station },
     { id: 'nav', name: 'Navigation (GPS, Galileo …)', color: colors.nav },
-    { id: 'earth', name: 'Wetter und Erdbeobachtung', color: colors.earth },
+    { id: 'earth', name: 'Weather and Earth observation', color: colors.earth },
     { id: 'starlink', name: 'Starlink', color: colors.starlink, on: false },
-    { id: 'other', name: 'Alle anderen', color: colors.satOther, on: false },
+    { id: 'other', name: 'All others', color: colors.satOther, on: false },
   ],
 });
 export default layer;

@@ -4,8 +4,8 @@
 import { cached, get, report } from '../util.js';
 
 const FT = 0.3048, KT = 0.514444;
-report('opensky', { name: 'OpenSky Network', what: 'Flüge weltweit', every: 'alle 15 min', link: 'https://opensky-network.org' });
-report('adsb', { name: 'adsb.lol / adsb.fi', what: 'Flüge im Ausschnitt', every: 'alle 6 s, wenn du nah dran bist', link: 'https://adsb.lol' });
+report('opensky', { name: 'OpenSky Network', what: 'Flights worldwide', every: 'every 15 min', link: 'https://opensky-network.org' });
+report('adsb', { name: 'adsb.lol / adsb.fi', what: 'Flights in view', every: 'every 6 s when zoomed in', link: 'https://adsb.lol' });
 
 export async function world() {
   const e = await cached('flights-world', 15 * 60e3, async () => {
@@ -15,7 +15,7 @@ export async function world() {
       alt: s[8] ? 0 : (s[13] ?? s[7] ?? 0), gs: s[9] ?? 0, trk: s[10] ?? 0, vr: s[11] ?? 0, sq: s[14] || '',
     }));
   }, { disk: true, retry: 5 * 60e3 }).catch((err) => { report('opensky', { ok: false, error: err.message }); throw err; });
-  const error = e.error && (e.error.message === 'HTTP 429' ? 'Tageslimit erreicht, letzter Stand bleibt' : e.error.message);
+  const error = e.error && (e.error.message === 'HTTP 429' ? 'Daily limit reached, keeping the last data' : e.error.message);
   report('opensky', { ok: !error, last: e.time, count: e.value.length, error });
   return { time: e.time, list: e.value };
 }

@@ -139,7 +139,7 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   assert.equal((await call('/api/programs/fetch?id=erdbeben&url=http://127.0.0.1/geheim')).code, 400); // nicht unter hosts
 
   fs.writeFileSync(path.join(programs.DIR, 'Erdbeben', 'programm.json'), '{ kaputt');
-  assert.match((await list()).find((p) => p.id === 'erdbeben').error, /kaputt/);
+  assert.match((await list()).find((p) => p.id === 'erdbeben').error, /broken/);
 });
 
 test('Live-Stream-Playlist zeigt danach auf den eigenen Server', async () => {

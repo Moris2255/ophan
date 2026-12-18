@@ -8,15 +8,15 @@ const C = window.Cesium;
 const scratch = new C.Cartesian3();
 const KT = 0.514444;
 
-const NAV = ['Fährt mit Motor', 'Vor Anker', 'Manövrierunfähig', 'Eingeschränkt manövrierfähig', 'Tiefgang-behindert', 'Festgemacht', 'Auf Grund', 'Fischt', 'Segelt'];
-const TYPES = [[30, 'Fischerei'], [31, 'Schlepper'], [35, 'Militär'], [36, 'Segelboot'], [37, 'Sportboot'], [50, 'Lotse'], [51, 'Seenotrettung'], [52, 'Schlepper'], [55, 'Polizei / Behörde']];
+const NAV = ['Under way using engine', 'At anchor', 'Not under command', 'Restricted manoeuvrability', 'Constrained by draught', 'Moored', 'Aground', 'Fishing', 'Sailing'];
+const TYPES = [[30, 'Fishing'], [31, 'Tug'], [35, 'Military'], [36, 'Sailing boat'], [37, 'Pleasure craft'], [50, 'Pilot'], [51, 'Search and rescue'], [52, 'Tug'], [55, 'Law enforcement']];
 
 function kind(t) {
-  if (t >= 60 && t < 70) return ['passenger', 'Passagierschiff'];
-  if (t >= 70 && t < 80) return ['cargo', 'Frachter'];
+  if (t >= 60 && t < 70) return ['passenger', 'Passenger ship'];
+  if (t >= 70 && t < 80) return ['cargo', 'Cargo ship'];
   if (t >= 80 && t < 90) return ['tanker', 'Tanker'];
-  if (t >= 40 && t < 50) return ['passenger', 'Schnellfähre'];
-  return ['other', TYPES.find(([n]) => n === t)?.[1] ?? 'Schiff'];
+  if (t >= 40 && t < 50) return ['passenger', 'High-speed ferry'];
+  return ['other', TYPES.find(([n]) => n === t)?.[1] ?? 'Vessel'];
 }
 
 class Ships extends Layer {
@@ -48,14 +48,14 @@ class Ships extends Layer {
   details(it) {
     return {
       title: this.label(it), subtitle: kind(it.type)[1],
-      head: [['Letzte Meldung', ago(it.t)], ['Ziel', it.dest], ['Status', NAV[it.nav]]],
+      head: [['Last update', ago(it.t)], ['Destination', it.dest], ['Status', NAV[it.nav]]],
       rows: [
-        ['Tempo', `${fmt(it.sog, 1)} kn (${fmt(it.sog * 1.852)} km/h)`],
-        ['Kurs', `${fmt(it.cog)}°`],
-        ['Länge × Breite', it.len ? `${it.len} × ${it.wid} m` : null],
+        ['Speed', `${fmt(it.sog, 1)} kn (${fmt(it.sog * 1.852)} km/h)`],
+        ['Course', `${fmt(it.cog)}°`],
+        ['Length × beam', it.len ? `${it.len} × ${it.wid} m` : null],
         ['MMSI', String(it.id)],
         ['IMO', it.imo ? String(it.imo) : null],
-        ['Rufzeichen', it.call],
+        ['Call sign', it.call],
       ],
     };
   }
@@ -63,11 +63,11 @@ class Ships extends Layer {
 
 const group = (id, name, color) => ({ id, name, color, image: arrow('ship', color) });
 export default new Ships({
-  id: 'ships', name: 'Schiffe', icon: 'ship', sources: ['digitraffic-ais', 'aisstream'], size: CONFIG.size.ships, labelDistance: 120_000, focus: 15_000,
+  id: 'ships', name: 'Ships', icon: 'ship', sources: ['digitraffic-ais', 'aisstream'], size: CONFIG.size.ships, labelDistance: 120_000, focus: 15_000,
   groups: [
-    group('cargo', 'Frachter', CONFIG.colors.ships),
+    group('cargo', 'Cargo', CONFIG.colors.ships),
     group('tanker', 'Tanker', CONFIG.colors.tanker),
-    group('passenger', 'Passagiere und Fähren', CONFIG.colors.passenger),
-    group('other', 'Andere', CONFIG.colors.shipOther),
+    group('passenger', 'Passenger and ferries', CONFIG.colors.passenger),
+    group('other', 'Other', CONFIG.colors.shipOther),
   ],
 });

@@ -1,6 +1,6 @@
 {
-  "name": "Erdbeben",
-  "description": "Beispiel: Beben der letzten 24 Stunden (USGS)",
+  "name": "Earthquakes",
+  "description": "Example: earthquakes of the last 24 hours (USGS)",
   "icon": "activity",
   "script": "main.js",
   "hosts": ["earthquake.usgs.gov"]

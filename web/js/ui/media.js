@@ -15,7 +15,7 @@ export function createMedia(m) {
   ].filter((v) => v && /^https:\/\//.test(v.url));
   const stage = h('div', { class: 'stage' }), note = h('span', { class: 'muted' });
   const tabs = h('div', { class: 'views' });
-  const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: 'Groß anzeigen', 'aria-label': 'Groß anzeigen', onclick: () => enlarge() }, icon('maximize-2'));
+  const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: 'Enlarge', 'aria-label': 'Enlarge', onclick: () => enlarge() }, icon('maximize-2'));
   const vision = m.analyse ? createVision(stage) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, vision?.button, big), views.length > 1 && tabs, note);
   let timer = null, hls = null, current = 0;
@@ -28,7 +28,7 @@ export function createMedia(m) {
     stage.querySelector('video')?.pause();
   }
   function fail(v) {
-    put(h('div', { class: 'empty' }, v.kind === 'image' ? 'Gerade kein Bild verfügbar' : 'Video läuft gerade nicht'));
+    put(h('div', { class: 'empty' }, v.kind === 'image' ? 'No image available right now' : 'Video is not playing right now'));
     const next = views.findIndex((x) => x.kind === 'image');
     if (v.kind !== 'image' && next >= 0) show(next); // Standbild geht meistens noch
   }
@@ -37,12 +37,12 @@ export function createMedia(m) {
     current = i;
     const v = views[i];
     [...tabs.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i));
-    if (!v) { note.textContent = ''; put(h('div', { class: 'empty' }, 'Kein Bild')); return; }
+    if (!v) { note.textContent = ''; put(h('div', { class: 'empty' }, 'No image')); return; }
     if (v.kind === 'image') {
       const img = h('img', { alt: v.label, referrerpolicy: 'no-referrer' });
       const load = () => { img.src = via(m, m.refresh ? fresh(v.url) : v.url); };
-      img.onload = () => { note.textContent = m.refresh ? `Geladen um ${clock(Date.now(), true)}, alle ${m.refresh} s neu` : m.by ?? ''; };
-      img.onerror = () => { note.textContent = ''; if (stage.contains(img)) put(h('div', { class: 'empty' }, 'Gerade kein Bild verfügbar')); };
+      img.onload = () => { note.textContent = m.refresh ? `Loaded at ${clock(Date.now(), true)}, refreshes every ${m.refresh} s` : m.by ?? ''; };
+      img.onerror = () => { note.textContent = ''; if (stage.contains(img)) put(h('div', { class: 'empty' }, 'No image available right now')); };
       put(img);
       load();
       if (m.refresh) timer = setInterval(() => { if (!document.hidden) { if (!stage.contains(img)) put(img); load(); } }, m.refresh * 1000);
@@ -50,19 +50,19 @@ export function createMedia(m) {
     }
     const video = h('video', { muted: true, autoplay: true, playsInline: true, loop: v.kind === 'video', controls: true });
     put(video);
-    note.textContent = v.kind === 'stream' ? 'Live-Übertragung' : 'Kurzer Clip, alle paar Minuten neu';
+    note.textContent = v.kind === 'stream' ? 'Live stream' : 'Short clip, new every few minutes';
     if (v.kind === 'video') { video.src = via(m, v.url); video.onerror = () => fail(v); return; }
     const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
     if (current !== i || !stage.contains(video)) return;
     hls = new Hls({ maxBufferLength: 15 });
-    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live-Video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; fail(v); } });
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; fail(v); } });
     hls.loadSource(via(m, v.url)); // Caltrans erlaubt das Abspielen nicht von fremden Seiten, darum über den eigenen Server
     hls.attachMedia(video);
   }
   function enlarge() { // dasselbe Element in ein Fenster verschieben, Video läuft weiter
     const dlg = h('dialog', { class: 'lightbox', onclick: (e) => { if (e.target === dlg) dlg.close(); } });
     const wrap = stage.parentElement;
-    dlg.append(stage, h('button', { class: 'icon-btn close', type: 'button', title: 'Schließen', 'aria-label': 'Schließen', onclick: () => dlg.close() }, icon('x')));
+    dlg.append(stage, h('button', { class: 'icon-btn close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => dlg.close() }, icon('x')));
     dlg.addEventListener('close', () => { wrap.prepend(stage); dlg.remove(); stage.querySelector('video')?.play().catch(() => {}); });
     document.body.append(dlg);
     dlg.showModal();

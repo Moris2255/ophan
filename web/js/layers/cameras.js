@@ -17,10 +17,10 @@ class Cameras extends Layer {
   details(it) {
     return {
       title: it.name, subtitle: it.place,
-      head: [['Betreiber', it.by], ['Ort', coord(it.lat, it.lon)]],
+      head: [['Operator', it.by], ['Location', coord(it.lat, it.lon)]],
       rows: [],
       media: it.images.length || it.stream || it.video ? { ...it, analyse: true } : null,
-      mediaTitle: it.stream ? 'Live-Video' : 'Kamerabild',
+      mediaTitle: it.stream ? 'Live video' : 'Camera image',
     };
   }
 }
@@ -28,10 +28,10 @@ class Cameras extends Layer {
 const image = tile('cctv', CONFIG.colors.cameras);
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
 export default new Cameras({
-  id: 'cameras', name: 'Öffentliche Kameras', icon: 'cctv', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
+  id: 'cameras', name: 'Public cameras', icon: 'cctv', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
   sources: ['cam-london', 'cam-finland', 'cam-california', 'cam-iceland', 'cam-canada', 'cam-hongkong', 'cam-newzealand', 'cam-singapore'],
   groups: [
-    group('california', 'Kalifornien (Live-Video)'), group('london', 'London (Video)'), group('finland', 'Finnland'), group('iceland', 'Island'),
-    group('canada', 'Kanada'), group('hongkong', 'Hongkong'), group('newzealand', 'Neuseeland'), group('singapore', 'Singapur'),
+    group('california', 'California (live video)'), group('london', 'London (video)'), group('finland', 'Finland'), group('iceland', 'Iceland'),
+    group('canada', 'Canada'), group('hongkong', 'Hong Kong'), group('newzealand', 'New Zealand'), group('singapore', 'Singapore'),
   ],
 });

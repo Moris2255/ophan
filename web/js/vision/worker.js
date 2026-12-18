@@ -15,7 +15,7 @@ let session = null, backend = '';
 
 async function load() {
   const res = await fetch('/api/vision/model');
-  if (!res.ok) throw new Error('Modell fehlt');
+  if (!res.ok) throw new Error('Model missing');
   const model = new Uint8Array(await res.arrayBuffer());
   for (const ep of navigator.gpu ? ['webgpu', 'wasm'] : ['wasm']) {
     try { session = await ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all' }); backend = ep; break; } catch (err) { if (ep === 'wasm') throw err; }

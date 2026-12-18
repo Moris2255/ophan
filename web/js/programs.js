@@ -42,7 +42,7 @@ class ProgramLayer extends Layer {
     return {
       title: it.name, subtitle: this.name, link: it.link, rows: [],
       head: Object.entries(it.info ?? {}).map(([k, v]) => [k, v == null ? '' : String(v)]),
-      media: it.image ? { images: [{ label: 'Bild', url: it.image }] } : null,
+      media: it.image ? { images: [{ label: 'Image', url: it.image }] } : null,
     };
   }
 }
@@ -104,7 +104,7 @@ function stop(id) {
   const r = running.get(id);
   if (!r) return;
   running.delete(id);
-  for (const fn of r.undo.reverse()) try { fn(); } catch (err) { console.error(`Programm ${id}:`, err); }
+  for (const fn of r.undo.reverse()) try { fn(); } catch (err) { console.error(`Program ${id}:`, err); }
 }
 
 async function run(p) {
@@ -112,11 +112,11 @@ async function run(p) {
   running.set(p.id, r);
   try {
     const main = (await import(p.script)).default;
-    if (typeof main !== 'function') throw new Error('main.js braucht „export default function (ophan) { … }“');
+    if (typeof main !== 'function') throw new Error('main.js needs "export default function (ophan) { … }"');
     if (running.get(p.id) === r) await main(toolkit(p, r.undo));
   } catch (err) {
     r.error = err.message;
-    console.error(`Programm ${p.name}:`, err);
+    console.error(`Program ${p.name}:`, err);
   }
 }
 
@@ -154,7 +154,7 @@ export function openWindow(p) {
   const frame = h('iframe', { src: p.view, title: p.name, allow: 'fullscreen; clipboard-write' });
   const close = () => { windows.delete(p.id); box.remove(); };
   const head = h('div', { class: 'window-head' }, h('strong', { class: 'name' }, p.name),
-    iconButton('refresh-cw', 'Neu laden', () => { frame.src = p.view; }), iconButton('x', 'Schließen', close));
+    iconButton('refresh-cw', 'Reload', () => { frame.src = p.view; }), iconButton('x', 'Close', close));
   const box = h('div', { class: 'window', role: 'dialog', 'aria-label': p.name }, head, frame);
   const map = $('map').getBoundingClientRect(), at = 24 + (windows.size % 6) * 28;
   box.style.width = `${Math.min(p.width ?? 460, map.width - 80)}px`;

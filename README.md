@@ -2,7 +2,7 @@
 
 Weltkugel mit Live-Daten: Flüge, Schiffe, Züge, Satelliten und öffentliche Kameras.
 
-**Installieren:** `dist/Ophan-Setup-0.4.0.exe` doppelklicken.
+**Installieren:** `dist/Ophan-Setup-0.5.0.exe` doppelklicken.
 **Eigene Programme einbauen:** siehe [PROGRAMME.md](PROGRAMME.md).
 **Wie alles aufgebaut ist und wie man etwas fest einbaut:** siehe [AUFBAU.md](AUFBAU.md).
 
@@ -38,7 +38,10 @@ Für eigene Punkte auf der Karte reicht ein Karten-Skript (PROGRAMME.md). Fest e
 
 Ziehen dreht, Mausrad zoomt, rechte Maustaste kippt. Strg + K öffnet die Suche, Esc schließt Auswahl und Werkzeuge.
 Bei einer Kamera schaltet das Scan-Symbol oben rechts im Bild die Analyse ein: Rahmen um Autos, LKW, Busse, Räder und Personen, bei Videos mit Nummer und Zähler. Anklicken hebt ein Fahrzeug hervor. Beim ersten Mal lädt die App dafür einmalig ein Erkennungsmodell (115 MB, RF-DETR, Apache 2.0).
-Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Namen“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
+Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Names“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
+Die Leisten links und rechts lassen sich am Rand breiter und schmaler ziehen, Doppelklick auf den Rand setzt sie zurück.
+Oben rechts steht das Wetter in der Kartenmitte (ab etwa Landesgröße, Klick zeigt alles). Rechts in der Auswahl steht das Wetter dort, wo das Objekt gerade ist.
+Die Oberfläche ist auf Englisch.
 
 ## Woher die Daten kommen
 
@@ -48,12 +51,13 @@ Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es f
 | Flüge nah dran | adsb.lol, adsb.fi | alle 6 s |
 | Route und Foto | adsbdb | fehlt bei manchen Flügen |
 | Schiffe Ostsee | Digitraffic (Finnland) | ohne Schlüssel |
-| Schiffe weltweit | aisstream.io | kostenloser Schlüssel, in der App unter „Datenquellen“ einfügen |
+| Schiffe weltweit | aisstream.io | kostenloser Schlüssel, in der App unter „Sources“ einfügen |
 | Satelliten | CelesTrak | Position wird live aus der Bahn berechnet. Wer zu oft lädt, wird eine Weile gesperrt, dann gilt der letzte Stand |
 | Züge Finnland, USA, Kanada | Digitraffic, Amtraker | echtes GPS |
 | Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe |
 | Kameras | London, Finnland, Kalifornien, Island, Kanada, Hongkong, Neuseeland, Singapur | nur von Behörden veröffentlichte |
 | Fahrzeug-Erkennung | RF-DETR small (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
+| Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |
 | Kartenbilder | Esri | |
 | Ortssuche | Photon (OpenStreetMap) | |
 
