@@ -345,20 +345,3 @@ test('Nachrichten: YouTube-Feed lesen und Berichte nach Thema finden', async () 
   assert.deepEqual(match(v, 'Tornado in Texas').map((x) => x.video), ['abc']); // die Hälfte der Wörter reicht
   assert.deepEqual(match(v, 'Wahl'), []);
 });
-
-test('Kamera-Bewegung: bewegter Fleck wird gefunden und verfolgt', async () => {
-  const { blobsOf, follow } = await import('../web/js/vision/vision.js');
-  const W = 64, H = 48;
-  const frame = (bx, by) => { const gray = new Uint8Array(W * H).fill(40); for (let y = by; y < by + 8; y++) for (let x = bx; x < bx + 8; x++) gray[y * W + x] = 220; return { gray, W, H }; };
-  const a = frame(10, 20), b = frame(14, 20);
-  const blobs = blobsOf(a, b);
-  assert.equal(blobs.length >= 1, true);
-  assert.ok(blobs[0].x * W >= 8 && blobs[0].x * W <= 16);
-  const tpl = new Float32Array(10 * 10);
-  for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) tpl[j * 10 + i] = a.gray[(19 + j) * W + 9 + i];
-  const t = { x: 9, y: 19, w: 10, h: 10, vx: 0, vy: 0, tpl, miss: 0, lost: false };
-  follow(t, b, 0);
-  assert.equal(t.x, 13);
-  assert.equal(t.y, 19);
-  assert.equal(t.lost, false);
-});

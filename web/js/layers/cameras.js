@@ -77,6 +77,18 @@ export function nearestCamera(lat, lon, maxKm = 3) {
   return best && { cam: best, m: Math.round(bestD) };
 }
 
+// Die n nächsten anderen Kameras (für die Seiten der Großansicht), nur Ort, niemand wird verfolgt.
+export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
+  const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180))), out = [];
+  for (const c of cameras.items.values()) {
+    if (c === not || Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
+    if (!cameras.groups.get(c.g).on || !(c.images.length || c.stream || c.video || c.lookup)) continue;
+    const m = distance(lat, lon, c.lat, c.lon);
+    if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
+  }
+  return out.sort((a, b) => a.m - b.m).slice(0, n);
+}
+
 const cameras = new Cameras({
   id: 'cameras', name: t('Public cameras'), icon: 'cctv', facets: CAMERA_FACETS, quick: 'video', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
   sources: GROUPS.map(([id]) => `cam-${id}`),

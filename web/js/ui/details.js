@@ -1,13 +1,13 @@
 // Rechte Leiste: alles über das ausgewählte Objekt.
 import { icon } from '../icons.js';
-import { clear, focus, follow, following, onSelection, selection } from '../selection.js';
+import { clear, focus, follow, following, onSelection, select, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
 import { createMedia } from './media.js';
-import cameras, { nearestCamera } from '../layers/cameras.js';
+import cameras, { nearCameras, nearestCamera } from '../layers/cameras.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
-let media = null, mediaKey = null;
+let media = null, mediaKey = null, reopen = false;
 
 // Zeilen nur anfassen, wenn sich der Text ändert (sonst flackert das Markieren).
 function fill(box, rows) {
@@ -44,8 +44,10 @@ function paint() {
   if (key !== mediaKey) {
     media?.stop();
     mediaKey = key;
-    media = d.media ? createMedia(d.media) : null;
+    media = d.media ? createMedia(withSides(d.media, layer.id === 'cameras' ? it : near.hit?.cam)) : null;
     $('media-slot').replaceChildren(...(media ? [media.el] : []));
+    if (media && reopen) media.enlarge();
+    reopen = false;
   }
 }
 
@@ -65,6 +67,15 @@ function nearby(layer, it, d) {
   if (!h || !(h.cam.images.length || h.cam.stream || h.cam.video)) return;
   d.media = { ...h.cam, analyse: true };
   d.mediaTitle = t('Nearest camera: {name} ({m} m)', { name: h.cam.name, m: h.m });
+}
+// Großansicht mit den zwei nächsten Kameras an den Seiten; Klick wählt die Kamera aus und bleibt groß.
+function withSides(m, cam) {
+  if (!cam || cam.lat == null) return m;
+  return { ...m, side: async () => {
+    const list = nearCameras(cam.lat, cam.lon, 2, cam);
+    await Promise.all(list.map(({ cam: c }) => (c.lookup && !c.images.length ? cameras.load(c).catch(() => {}) : null)));
+    return list.filter(({ cam: c }) => c.images.length || c.stream || c.video);
+  }, pick: (c) => { reopen = true; select(cameras, c); } };
 }
 export const nearestShown = () => near.hit; // für Tests und die KI
 

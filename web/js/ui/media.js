@@ -5,7 +5,7 @@ import { createVision } from '../vision/vision.js';
 import { t } from '../i18n.js';
 
 // Kamerabilder laufen über den eigenen Server, sonst darf die Analyse die Pixel nicht lesen.
-const via = (m, url) => (m.analyse ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
+const via = (m, url) => (m.analyse || m.proxy ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
 const fresh = (url) => `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
 
 export function createMedia(m) {
@@ -65,17 +65,37 @@ export function createMedia(m) {
     hls.loadSource(via(m, v.url)); // Caltrans erlaubt das Abspielen nicht von fremden Seiten, darum über den eigenen Server
     hls.attachMedia(video);
   }
-  function enlarge() { // dasselbe Element in ein Fenster verschieben, Video läuft weiter
-    const dlg = h('dialog', { class: 'lightbox', onclick: (e) => { if (e.target === dlg) dlg.close(); } });
-    const wrap = stage.parentElement;
-    dlg.append(stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: () => dlg.close() }, icon('x')));
-    dlg.addEventListener('close', () => { wrap.prepend(stage); dlg.remove(); stage.querySelector('video')?.play().catch(() => {}); });
+  // Großansicht: dasselbe Element in ein Fenster verschieben (Video läuft weiter).
+  // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin.
+  let dlg = null, minis = [];
+  function enlarge() {
+    if (dlg) return;
+    dlg = h('dialog', { class: `lightbox${m.side ? ' trio' : ''}`, onclick: (e) => { if (e.target === dlg) dlg.close(); } });
+    const wrap = stage.parentElement, main = h('div', { class: 'lb-main' }, stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: () => dlg.close() }, icon('x')));
+    const slots = m.side ? [h('div', { class: 'lb-side' }), h('div', { class: 'lb-side' })] : [];
+    dlg.append(...(slots.length ? [slots[0], main, slots[1]] : [main]));
+    dlg.addEventListener('close', () => { minis.forEach((x) => x.stop()); minis = []; wrap.prepend(stage); dlg.remove(); dlg = null; stage.querySelector('video')?.play().catch(() => {}); });
+    dlg.addEventListener('keydown', (e) => { const k = { ArrowLeft: 0, ArrowRight: 1 }[e.key]; if (k != null) slots[k]?.querySelector('.lb-pick')?.click(); });
     document.body.append(dlg);
     dlg.showModal();
     stage.querySelector('video')?.play().catch(() => {});
+    if (m.side) side(slots);
+  }
+  async function side(slots) {
+    const list = await m.side().catch(() => []);
+    if (!dlg) return;
+    slots.forEach((slot, i) => {
+      const n = list[i];
+      if (!n) { slot.append(h('div', { class: 'lb-none muted' }, i ? '' : t('No other camera nearby'))); return; }
+      const mini = createMedia({ ...n.cam, analyse: false, proxy: true, mini: true });
+      minis.push(mini);
+      const km = n.m < 1000 ? `${n.m} m` : `${(n.m / 1000).toFixed(n.m < 10_000 ? 1 : 0)} km`;
+      slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam) },
+        mini.el, h('span', { class: 'lb-name' }, icon(i ? 'chevron-right' : 'chevron-left', 14), h('span', {}, n.cam.name), h('span', { class: 'muted' }, km))));
+    });
   }
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
-  show(0);
-  return { el, stop() { halt(); vision?.destroy(); } };
+  if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
+  return { el, enlarge, stop() { dlg?.close(); halt(); vision?.destroy(); } };
 }

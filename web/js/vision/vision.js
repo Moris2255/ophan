@@ -92,105 +92,12 @@ export class Tracker {
   visible(now) { return this.tracks.filter((t) => t.hits >= 2 && t.miss <= 2).map((t) => ({ ...t, ...this.where(t, now) })); }
 }
 
-// ---------- Bewegung (nur bei Video, nur innerhalb dieser einen Kamera) ----------
-// Bewegte Flecken: Unterschied zum vorigen Bild, in 4-px-Zellen zusammengefasst. Damit sieht man auch,
-// was die Erkennung nicht als Fahrzeug kennt. Anklicken verfolgt den Fleck per Bildvergleich (Ausschnitt suchen).
-export class Motion {
-  constructor() {
-    this.c = document.createElement('canvas');
-    this.g = this.c.getContext('2d', { willReadFrequently: true });
-    this.prev = null; this.blobs = []; this.track = null; this.at = 0;
-  }
-  frame(src) {
-    const W = 320, H = Math.max(2, Math.round((W * src.videoHeight) / src.videoWidth) || 180);
-    if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; this.prev = null; }
-    this.g.drawImage(src, 0, 0, W, H);
-    const d = this.g.getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
-    for (let i = 0; i < gray.length; i++) gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-    return { gray, W, H };
-  }
-  step(src, now) {
-    if (now - this.at < 80) return false;
-    this.at = now;
-    let f;
-    try { f = this.frame(src); } catch { return false; } // fremdes Bild ohne Leserecht
-    if (this.prev) this.blobs = blobsOf(this.prev, f);
-    if (this.track) follow(this.track, f, now);
-    this.prev = f;
-    return true;
-  }
-  start(nx, ny, nw = 0.06, nh = 0.06) { // Mitte und Größe in 0…1 des Bildes
-    const f = this.prev;
-    if (!f) return false;
-    const w = Math.max(10, Math.min(48, Math.round(nw * f.W))), h = Math.max(10, Math.min(48, Math.round(nh * f.H)));
-    const x = Math.round(nx * f.W - w / 2), y = Math.round(ny * f.H - h / 2);
-    this.track = { x, y, w, h, vx: 0, vy: 0, tpl: patch(f, x, y, w, h), miss: 0, first: performance.now(), lost: false };
-    return true;
-  }
-  box() { const t = this.track, f = this.prev; return t && f && { x: t.x / f.W, y: t.y / f.H, w: t.w / f.W, h: t.h / f.H, lost: t.lost, first: t.first }; }
-}
-function patch(f, x, y, w, h) {
-  const out = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) out[j * w + i] = f.gray[Math.min(f.H - 1, Math.max(0, y + j)) * f.W + Math.min(f.W - 1, Math.max(0, x + i))];
-  return out;
-}
-export function blobsOf(a, b, cell = 4, thr = 28) {
-  const gw = Math.floor(b.W / cell), gh = Math.floor(b.H / cell), grid = new Uint8Array(gw * gh);
-  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
-    let n = 0;
-    for (let j = 0; j < cell; j++) for (let i = 0; i < cell; i++) {
-      const k = (gy * cell + j) * b.W + gx * cell + i;
-      if (Math.abs(a.gray[k] - b.gray[k]) > thr) n++;
-    }
-    if (n >= 4) grid[gy * gw + gx] = 1;
-  }
-  const out = [], seen = new Uint8Array(gw * gh);
-  for (let s = 0; s < grid.length; s++) {
-    if (!grid[s] || seen[s]) continue;
-    let x0 = gw, y0 = gh, x1 = 0, y1 = 0, n = 0;
-    const stack = [s];
-    seen[s] = 1;
-    while (stack.length) {
-      const k = stack.pop(), x = k % gw, y = (k - x) / gw;
-      n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-        const nx = x + dx, ny = y + dy, q = ny * gw + nx;
-        if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && grid[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
-      }
-    }
-    if (n >= 3 && n < gw * gh * 0.25) out.push({ x: x0 / gw, y: y0 / gh, w: (x1 - x0 + 1) / gw, h: (y1 - y0 + 1) / gh, n });
-  }
-  return out.sort((p, q) => q.n - p.n).slice(0, 25);
-}
-// Ausschnitt im neuen Bild suchen: um die erwartete Stelle herum, kleinste mittlere Abweichung gewinnt
-export function follow(t, f, now) {
-  if (t.lost) return;
-  const R = 14, cx = Math.round(t.x + t.vx), cy = Math.round(t.y + t.vy);
-  let best = Infinity, bx = cx, by = cy;
-  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-    const x = cx + dx, y = cy + dy;
-    if (x < 0 || y < 0 || x + t.w > f.W || y + t.h > f.H) continue;
-    let sum = 0;
-    for (let j = 0; j < t.h && sum < best; j++) for (let i = 0; i < t.w; i++) sum += Math.abs(f.gray[(y + j) * f.W + x + i] - t.tpl[j * t.w + i]);
-    if (sum < best) { best = sum; bx = x; by = y; }
-  }
-  const mean = best / t.h / t.w;
-  if (!Number.isFinite(mean) || mean > 38) { if (++t.miss > 12) t.lost = true; return; }
-  t.miss = 0;
-  t.vx = t.vx * 0.6 + (bx - t.x) * 0.4; t.vy = t.vy * 0.6 + (by - t.y) * 0.4;
-  t.x = bx; t.y = by;
-  const fresh = patch(f, bx, by, t.w, t.h);
-  for (let i = 0; i < fresh.length; i++) t.tpl[i] = t.tpl[i] * 0.8 + fresh[i] * 0.2; // langsam anpassen (Licht, Drehung)
-  t.at = now;
-}
-
 // ---------- Anzeige über einem Kamerabild (immer an, kein Schalter) ----------
 export function createVision(stage) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '';
-  let motion = new Motion();
 
   const isVideo = () => el?.tagName === 'VIDEO';
   // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
@@ -240,11 +147,7 @@ export function createVision(stage) {
     if (isVideo()) analyse();
     const a = el && area(), list = a ? (isVideo() ? tracker.visible(now) : shown) : [];
     if (picked != null && !list.some((d) => d.id === picked) && !(isVideo() && tracker.tracks.some((t) => t.id === picked))) picked = null;
-    if (isVideo() && el.readyState >= 2 && el.videoWidth) motion.step(el, now);
-    if (a && isVideo()) moving(a, list);
     if (a) for (const d of list) box(a, d, d.id === picked);
-    const m = a && motion.box();
-    if (m) follower(a, m);
     hud(a, list);
     if (on) raf = requestAnimationFrame(draw);
   }
@@ -277,30 +180,6 @@ export function createVision(stage) {
     ctx.fillStyle = '#f6f7f9'; ctx.fillText(label, x + 5, ty + 10.5);
   }
 
-  // Bewegte Flecken, die keine erkannte Box haben: dünn gestrichelt
-  function moving(a, list) {
-    ctx.setLineDash([2, 3]); ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.35;
-    for (const b of motion.blobs) {
-      if (list.some((d) => iou(d, b) > 0.1)) continue;
-      ctx.strokeRect(a.x + b.x * a.w, a.y + b.y * a.h, b.w * a.w, b.h * a.h);
-    }
-    ctx.setLineDash([]); ctx.globalAlpha = 1;
-  }
-  function follower(a, m) {
-    const x = a.x + m.x * a.w, y = a.y + m.y * a.h, w = m.w * a.w, hh = m.h * a.h, c = m.lost ? '#f59e2b' : '#ffffff';
-    ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, hh);
-    ctx.globalAlpha = 0.35; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath();
-    ctx.moveTo(a.x, y + hh / 2); ctx.lineTo(x, y + hh / 2); ctx.moveTo(x + w, y + hh / 2); ctx.lineTo(a.x + a.w, y + hh / 2);
-    ctx.moveTo(x + w / 2, a.y); ctx.lineTo(x + w / 2, y); ctx.moveTo(x + w / 2, y + hh); ctx.lineTo(x + w / 2, a.y + a.h);
-    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const label = m.lost ? t('LOST') : t('FOLLOWING MOVEMENT');
-    ctx.font = '500 10px "Noto Sans Variable", sans-serif';
-    const tw = ctx.measureText(label).width + 8, ty = y - 15 < a.y ? y + hh + 1 : y - 15;
-    ctx.fillStyle = 'rgb(8 10 14 / .78)'; ctx.fillRect(x, ty, tw, 14);
-    ctx.fillStyle = c; ctx.fillRect(x, ty, 2, 14);
-    ctx.fillStyle = '#f6f7f9'; ctx.fillText(label, x + 5, ty + 10.5);
-  }
-
   function hud(a, list) {
     const lines = [];
     if (engine.state === 'laden') lines.push(t('LOADING DETECTION · {p} % OF 115 MB (ONE TIME)', { p: Math.round(engine.progress * 100) }));
@@ -319,9 +198,6 @@ export function createVision(stage) {
       } else lines.push(`${t('STILL {time}', { time: new Date(frameAt).toLocaleTimeString(locale) })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
       const p = picked != null && (isVideo() ? tracker.tracks.find((t) => t.id === picked) : shown.find((d) => d.id === picked));
       if (p) lines.push(t('SELECTED: {name}', { name: `${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}` }) + (isVideo() ? t(' · IN VIEW FOR {s} S', { s: Math.round((performance.now() - p.first) / 1000) }) : ''));
-      const m = motion.box();
-      if (m && !m.lost) lines.push(t('FOLLOWING MOVEMENT FOR {s} S · CLICK AGAIN TO STOP', { s: Math.round((performance.now() - m.first) / 1000) }));
-      else if (isVideo() && motion.blobs.length && !p) lines.push(t('CLICK ANYTHING MOVING TO FOLLOW IT'));
     }
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const x0 = (a?.x ?? 0) + 6;
@@ -341,12 +217,7 @@ export function createVision(stage) {
     const r = stage.getBoundingClientRect(), mx = (e.clientX - r.left - a.x) / a.w, my = (e.clientY - r.top - a.y) / a.h;
     const list = isVideo() ? tracker.visible(performance.now()) : shown;
     const hit = list.filter((d) => mx >= d.x && mx <= d.x + d.w && my >= d.y && my <= d.y + d.h).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-    if (motion.track && !motion.track.lost) { motion.track = null; if (!hit) return; } // nochmal klicken: Verfolgen aus
     picked = hit && hit.id !== picked ? hit.id : null;
-    if (hit || !isVideo()) { motion.track = null; return; }
-    // Nichts erkannt an der Stelle: bewegten Fleck dort (oder die Stelle selbst) per Bildvergleich verfolgen
-    const blob = motion.blobs.find((b) => mx >= b.x - 0.02 && mx <= b.x + b.w + 0.02 && my >= b.y - 0.02 && my <= b.y + b.h + 0.02);
-    if (blob) motion.start(blob.x + blob.w / 2, blob.y + blob.h / 2, blob.w, blob.h); else motion.start(mx, my);
   });
 
   const onLoad = () => analyse();
@@ -366,7 +237,7 @@ export function createVision(stage) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
-    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; motion = new Motion();
+    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0;
     if (!el) return;
     if (isVideo()) el.controls = !on;
     else el.addEventListener('load', onLoad);
@@ -375,8 +246,6 @@ export function createVision(stage) {
 
   engine.look = () => ({ box: (() => { const a = el && area(), d = a && (isVideo() ? tracker.visible(performance.now()) : shown).sort((p, q) => q.w * q.h - p.w * p.h)[0]; return d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null; })(), on, el: el?.tagName, shown: shown.length, tracks: tracker?.visible(performance.now()).length, total: tracker?.total, picked, ms: Math.round(ms), failed, backend }); // für Tests
   engine.pick = (id) => { picked = id; };
-  engine.motion = () => ({ blobs: motion.blobs.length, track: motion.box() }); // für Tests
-  engine.follow = (nx, ny) => motion.start(nx, ny);
   queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist
   return {
     watch,
