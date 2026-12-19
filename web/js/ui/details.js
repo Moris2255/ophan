@@ -71,7 +71,7 @@ function nearby(layer, it, d) {
 // Großansicht mit den zwei nächsten Kameras an den Seiten; Klick wählt die Kamera aus und bleibt groß.
 function withSides(m, cam) {
   if (!cam || cam.lat == null) return m;
-  return { ...m, side: async () => {
+  return { ...m, where: { lat: cam.lat, lon: cam.lon, name: cam.name }, side: async () => {
     const list = nearCameras(cam.lat, cam.lon, 2, cam);
     await Promise.all(list.map(({ cam: c }) => (c.lookup && !c.images.length ? cameras.load(c).catch(() => {}) : null)));
     return list.filter(({ cam: c }) => c.images.length || c.stream || c.video);

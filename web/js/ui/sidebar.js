@@ -220,6 +220,7 @@ function buildSettings() {
     row(t('Language'), ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
     row(t('Borders'), ...segmented([['all', t('All'), t('Countries, states and regions')], ['countries', t('Countries only'), t('Only borders between countries, disputed ones dashed')], ['none', t('None')]], () => borders, setBorders)),
     row(t('Sidebar'), ...segmented([['left', t('Left')], ['right', t('Right')]], side, (v) => { store.set('side', v); applySide(); dispatchEvent(new Event('resize')); })),
+    row(t('Speed on cameras'), ...segmented([['off', t('Off'), t('No speed estimates on live cameras')], ['kmh', 'km/h'], ['mph', 'mph']], () => store.get('speedUnit', 'kmh'), (v) => { store.set('speedUnit', v); dispatchEvent(new Event('ophan:speed-unit')); })),
     h('div', { class: 'set-label' }, t('Base map')));
   buildBasemaps();
   $('lock-slot').append(lockRow());

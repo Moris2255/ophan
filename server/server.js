@@ -111,6 +111,7 @@ const API = {
   '/api/places': places,
   '/api/programs': (u, req) => ({ list: programs.list(req.socket.localPort), app: !!hooks.open }),
   '/api/vision/state': (u) => vision.modelState(u.searchParams.get('start') === '1'),
+  '/api/vision/limit': (u) => vision.speedLimit(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon')), String(u.searchParams.get('name') ?? '').slice(0, 120)),
   '/api/programs/fetch': (u) => programs.fetchFor(word(u, 'id'), u.searchParams.get('url')),
 };
 

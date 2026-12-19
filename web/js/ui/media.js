@@ -17,7 +17,7 @@ export function createMedia(m) {
   const stage = h('div', { class: 'stage' }), note = h('span', { class: 'muted' });
   const tabs = h('div', { class: 'views' });
   const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: t('Enlarge'), 'aria-label': t('Enlarge'), onclick: () => enlarge() }, icon('maximize-2'));
-  const vision = m.analyse ? createVision(stage) : null;
+  const vision = m.analyse ? createVision(stage, m.where) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
   let timer = null, hls = null, current = 0, watch = null, again = null, tries = 0;
   const put = (node) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null); };

@@ -1,9 +1,9 @@
 // KAMERA-ANALYSE: Rahmen um Autos, LKW, Busse, Räder und Personen, direkt über dem Kamerabild.
 // Bei Live-Video bekommt jedes Fahrzeug eine Nummer, die mitwandert. Anklicken hebt es hervor.
 // Bewusst nicht dabei: Gesichter erkennen, Kennzeichen lesen, Leute über Kameras hinweg verfolgen.
-import { h } from '../util.js';
+import { h, store } from '../util.js';
 import { locale, t } from '../i18n.js';
-import { Speedometer } from './speed.js';
+import { Speedometer, regionOf } from './speed.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
@@ -98,12 +98,20 @@ export class Tracker {
 }
 
 // ---------- Anzeige über einem Kamerabild (immer an, kein Schalter) ----------
-export function createVision(stage) {
+// where = { lat, lon, name } der Kamera: für Fahrzeugmaße je Land und das Tempolimit der Straße
+export function createVision(stage, where = null) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', round = 0;
-  const meter = new Speedometer();
+  const meter = new Speedometer(regionOf(where?.lat, where?.lon));
+  // Einstellung „Tempo an Kameras“: aus, km/h oder mph (Einstellungen → Allgemein)
+  let unit = store.get('speedUnit', 'kmh');
+  const onUnit = () => { unit = store.get('speedUnit', 'kmh'); };
+  addEventListener('ophan:speed-unit', onUnit);
+  // Tempolimit der Straße (OpenStreetMap), nur zum Vergleichen: fließt / zäh / Stau
+  let limit = null;
+  if (where?.lat != null) fetch(`/api/vision/limit?lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name ?? '')}`).then((r) => r.json()).then((d) => { if (d.found) limit = d; }).catch(() => {});
   // Hat jemand die Kamera geschwenkt oder gezoomt? Dann stimmt das Einmessen nicht mehr.
   // Alle 2 s ein winziges Graubild (32 × 18) mit dem ruhigen Hintergrund vergleichen: Autos ändern nur wenig, ein Schwenk fast alles.
   const thumb = new OffscreenCanvas(32, 18), tctx = thumb.getContext('2d', { willReadFrequently: true });
@@ -125,7 +133,9 @@ export function createVision(stage) {
       for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1; // langsam mitgehen (Licht, Wolken)
     }
   }
-  const km = (v) => `~${Math.round(v / 5) * 5} KM/H`;
+  const km = (v) => (unit === 'mph' ? `~${Math.round(v / 1.609344 / 5) * 5} MPH` : `~${Math.round(v / 5) * 5} KM/H`);
+  // Verkehrslage im Verhältnis zum Limit, nur auf schnellen Straßen (in der Stadt stehen Autos an jeder Ampel)
+  const flow = (v) => (!limit?.kmh || limit.kmh < 70 ? '' : v >= limit.kmh * 0.75 ? t('FLOWING') : v >= limit.kmh * 0.4 ? t('SLOW') : t('CONGESTED'));
 
   const isVideo = () => el?.tagName === 'VIDEO';
   // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
@@ -218,7 +228,7 @@ export function createVision(stage) {
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     if (w < 14 && !sel) return; // winzige Rahmen ohne Schild
-    const speed = d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
+    const speed = unit !== 'off' && d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
     const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${speed}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const tw = ctx.measureText(label).width + 8, ty = y - 15 < a.y ? y + hh + 1 : y - 15;
@@ -244,12 +254,14 @@ export function createVision(stage) {
         lines.push(`${t('{n} VEHICLES COUNTED', { n: all })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
         const now2 = performance.now(), avg = meter.ready ? meter.average(now2) : [];
         const DIR = { towards: t('TOWARDS CAMERA'), away: t('AWAY FROM CAMERA'), left: t('TO THE LEFT'), right: t('TO THE RIGHT') };
-        if (now2 - movedAt < 6000) lines.push(t('CAMERA MOVED · MEASURING AGAIN'));
-        else if (avg.length) lines.push(`${t('SPEED (ESTIMATE, LAST MINUTE)')} · ${avg.map((g) => `${km(g.v)} ${DIR[g.dir]}`).join(' · ')}`);
+        if (unit === 'off') { /* Tempo in den Einstellungen ausgeschaltet */ }
+        else if (now2 - movedAt < 6000) lines.push(t('CAMERA MOVED · MEASURING AGAIN'));
+        else if (avg.length) lines.push(`${t('SPEED (ESTIMATE, LAST MINUTE)')} · ${avg.map((g) => `${km(g.v)} ${DIR[g.dir]}${flow(g.v) ? ` (${flow(g.v)})` : ''}`).join(' · ')}`);
         else if (!meter.ready && tracker.tracks.some((x) => x.type === 'car')) lines.push(t('MEASURING SPEED FROM THE CARS … {p} %', { p: Math.round(meter.progress * 100) }));
+        if (unit !== 'off' && limit) lines.push(limit.kmh ? t('SPEED LIMIT {v}{road}', { v: limit.text.toUpperCase(), road: limit.road ? ` · ${limit.road}` : '' }) : t('NO SPEED LIMIT{road}', { road: limit.road ? ` · ${limit.road}` : '' }));
       } else lines.push(`${t('STILL {time}', { time: new Date(frameAt).toLocaleTimeString(locale) })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
       const p = picked != null && (isVideo() ? tracker.tracks.find((t) => t.id === picked) : shown.find((d) => d.id === picked));
-      if (p) lines.push(t('SELECTED: {name}', { name: `${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}` }) + (isVideo() ? t(' · IN VIEW FOR {s} S', { s: Math.round((performance.now() - p.first) / 1000) }) : '') + (p.kmh >= 8 ? ` · ${km(p.kmh)}` : ''));
+      if (p) lines.push(t('SELECTED: {name}', { name: `${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}` }) + (isVideo() ? t(' · IN VIEW FOR {s} S', { s: Math.round((performance.now() - p.first) / 1000) }) : '') + (unit !== 'off' && p.kmh >= 8 ? ` · ${km(p.kmh)}` : ''));
     }
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const x0 = (a?.x ?? 0) + 6;
@@ -297,13 +309,13 @@ export function createVision(stage) {
     if (on) analyse();
   }
 
-  engine.speed = () => ({ ready: meter.ready, progress: meter.progress, avg: meter.average(performance.now()), moves, kmh: tracker?.tracks.filter((x) => x.kmh != null).map((x) => [x.type, Math.round(x.kmh)]) }); // für Tests
+  engine.speed = () => ({ unit, limit, region: regionOf(where?.lat, where?.lon), ready: meter.ready, progress: meter.progress, avg: meter.average(performance.now()), moves, kmh: tracker?.tracks.filter((x) => x.kmh != null).map((x) => [x.type, Math.round(x.kmh)]) }); // für Tests
   engine.lag = () => tracker?.lag ?? 0; // für Tests: wie weit der Rahmen im Schnitt neben dem Fahrzeug lag (in Rahmenbreiten)
   engine.look = () => ({ box: (() => { const a = el && area(), d = a && (isVideo() ? tracker.visible(performance.now()) : shown).sort((p, q) => q.w * q.h - p.w * p.h)[0]; return d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null; })(), on, el: el?.tagName, shown: shown.length, tracks: tracker?.visible(performance.now()).length, total: tracker?.total, picked, ms: Math.round(ms), failed, backend }); // für Tests
   engine.pick = (id) => { picked = id; };
   queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist
   return {
     watch,
-    destroy() { on = false; cancelAnimationFrame(raf); watchers.delete(redraw); el?.removeEventListener('load', onLoad); },
+    destroy() { on = false; cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };
 }

@@ -3,22 +3,30 @@
 // vieler Autos im Bild lernt jede Kamera von selbst, wie viele Pixel ein Meter an welcher Stelle sind
 // und wie schräg sie auf die Straße schaut. Danach wird aus der Bewegung im Bild ein Tempo in km/h.
 // Kein Einrichten nötig. Alles bleibt anonym: nur innerhalb dieser einen Kamera, nichts wird gespeichert.
-const CAR = { L: 4.7, W: 1.85, H: 1.6 };
+// Typische Maße (Länge, Breite, Höhe in m). In Nordamerika sind Autos größer (viele SUVs und Pickups).
+// Busse sind fast überall genormt und darum ein guter zweiter Zollstock. LKW nicht: das Modell nennt auch Pickups „truck“.
+export const DIMS = {
+  world: { car: { L: 4.7, W: 1.85, H: 1.6 }, bus: { L: 12, W: 2.55, H: 3.1 } },
+  na: { car: { L: 4.9, W: 1.9, H: 1.7 }, bus: { L: 12.2, W: 2.6, H: 3.2 } }, // USA, Kanada
+  eu: { car: { L: 4.4, W: 1.8, H: 1.5 }, bus: { L: 12, W: 2.55, H: 3.1 } },
+};
+export const regionOf = (lat, lon) => (lat == null ? 'world' : lon < -50 && lat > 14 ? 'na' : lon > -25 && lon < 45 && lat > 34 ? 'eu' : 'world');
+const CAR = DIMS.world.car;
 const RAD = Math.PI / 180;
 export const NEED = 12; // so viele gute Messungen (von mindestens 5 Autos), bevor Tempo angezeigt wird
 
 // Für einen Blickwinkel phi (Grad, 0 = flach, 90 = senkrecht von oben): wie steht das Auto, wie groß ist ein Meter?
-function shape(phi, w, dx, dy) {
+function shape(phi, w, dx, dy, D) {
   const sp = Math.sin(phi * RAD), a = Math.atan2(Math.abs(dy) / sp, Math.abs(dx)); // Winkel des Autos zur Bildachse am Boden
-  const s = w / (CAR.L * Math.cos(a) + CAR.W * Math.sin(a)); // Pixel pro Meter (quer)
+  const s = w / (D.L * Math.cos(a) + D.W * Math.sin(a)); // Pixel pro Meter (quer)
   return { a, s, sp };
 }
 // Ein einzelnes Auto ausmessen: Welcher Blickwinkel erklärt seine Rahmen-Höhe am besten?
-export function measureCar(w, h, dx, dy) {
+export function measureCar(w, h, dx, dy, D = CAR) {
   let best = null;
   for (let phi = 3; phi <= 87; phi += 1) {
-    const { a, s, sp } = shape(phi, w, dx, dy);
-    const guess = s * (sp * (CAR.L * Math.sin(a) + CAR.W * Math.cos(a)) + Math.cos(phi * RAD) * CAR.H);
+    const { a, s, sp } = shape(phi, w, dx, dy, D);
+    const guess = s * (sp * (D.L * Math.sin(a) + D.W * Math.cos(a)) + Math.cos(phi * RAD) * D.H);
     const err = Math.abs(guess - h) / h;
     if (!best || err < best.err) best = { phi, s, err };
   }
@@ -44,20 +52,21 @@ function fit(points, key) {
 }
 
 export class Speedometer {
-  constructor() { this.reset(); }
+  constructor(region = 'world') { this.dims = DIMS[region] ?? DIMS.world; this.reset(); }
   reset() { this.samples = []; this.seen = new Map(); this.model = null; this.recent = new Map(); }
   get progress() { return Math.min(1, this.samples.length / NEED); }
   get ready() { return !!this.model; }
 
   // Ein Fahrzeug aus dem Tracker anschauen (Rahmen und Bewegung als Anteil vom Bild, Bildgröße in Pixeln).
   learn(t, W, H, now) {
-    if (t.type !== 'car' || t.hits < 4) return;
+    const D = this.dims[t.type];
+    if (!D || t.hits < 4) return; // nur Autos und Busse als Zollstock
     if (t.x < 0.01 || t.y < 0.01 || t.x + t.w > 0.99 || t.y + t.h > 0.99) return; // am Rand abgeschnitten
     const w = t.w * W, h = t.h * H, dx = t.vx * W * 1000, dy = t.vy * H * 1000; // Pixel, Pixel pro Sekunde
     if (w < 12 || Math.hypot(dx, dy) < w * 0.25) return; // zu klein oder steht fast
     const last = this.seen.get(t.id);
     if (last && (now - last.at < 1000 || last.n >= 3)) return; // jedes Auto höchstens 3-mal, damit keins alles bestimmt
-    const m = measureCar(w, h, dx, dy);
+    const m = measureCar(w, h, dx, dy, D);
     if (!m) return;
     this.seen.set(t.id, { at: now, n: (last?.n ?? 0) + 1 });
     this.samples.push({ y: t.y + t.h, s: m.s / W, phi: m.phi });

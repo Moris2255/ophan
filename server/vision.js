@@ -41,6 +41,59 @@ export function modelState(start) {
   return { ready: ready(), loading: !!state.pending, have: state.have, total: MODEL.size, error: state.error };
 }
 
+// ---------- Tempolimit an einer Kamera (OpenStreetMap, über Overpass) ----------
+// Nur zum Vergleichen: „fließt“, „zäh“ oder „Stau“ im Verhältnis zum Limit. Die Schätzung selbst nutzt es nicht,
+// sonst käme immer ungefähr das Limit heraus. Ergebnis pro Kamera dauerhaft gemerkt (öffentliche Server sind oft voll).
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const RANK = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link'];
+const LIMITS = path.join(DATA_DIR, 'tempolimits.json');
+let limits = null;
+const failedAt = new Map();
+// "65 mph" → 104.6 km/h, "50" → 50, "DE:urban" → 50, "none" (deutsche Autobahn) → kein Limit
+export function parseLimit(v) {
+  if (!v) return null;
+  const zones = { urban: 50, rural: 100, motorway: 130, living_street: 7, walk: 7 };
+  if (v === 'none') return { kmh: null, text: 'none' };
+  const zone = /^[A-Z]{2}:(\w+)$/.exec(v);
+  if (zone) return zones[zone[1]] ? { kmh: zones[zone[1]], text: `${zones[zone[1]]} km/h` } : null;
+  const m = /^(\d+(?:\.\d+)?)\s*(mph|km\/h|kmh)?$/.exec(v.split(';')[0].trim());
+  if (!m) return null;
+  const n = +m[1];
+  return m[2] === 'mph' ? { kmh: n * 1.609344, text: `${n} mph` } : { kmh: n, text: `${n} km/h` };
+}
+// Welche Straße zeigt die Kamera? Zuerst die mit der Nummer aus dem Kameranamen (I-405 → "I 405"), sonst die wichtigste.
+export function pickRoad(ways, name = '') {
+  const nums = [...name.matchAll(/\b(?:I|US|SR|CA|A|M|E|B|Hwy|Route)[- ]?(\d{1,4})\b/gi)].map((m) => m[1]);
+  const list = ways.filter((w) => parseLimit(w.tags.maxspeed) && RANK.includes(w.tags.highway));
+  const byRef = list.filter((w) => nums.some((n) => (w.tags.ref ?? '').split(';').some((r) => r.replace(/\D/g, '') === n)));
+  const pool = byRef.length ? byRef : list;
+  return pool.sort((a, b) => RANK.indexOf(a.tags.highway) - RANK.indexOf(b.tags.highway))[0] ?? null;
+}
+export async function speedLimit(lat, lon, name) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { found: false };
+  const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  limits ??= (() => { try { return JSON.parse(fs.readFileSync(LIMITS, 'utf8')); } catch { return {}; } })();
+  if (limits[key]) return limits[key];
+  if (Date.now() - (failedAt.get(key) ?? 0) < 10 * 60e3) return { found: false, later: true };
+  const q = `[out:json][timeout:15];way(around:120,${lat},${lon})[highway][maxspeed];out tags;`;
+  for (const url of OVERPASS) {
+    try {
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Ophan/0.9' } });
+      if (!res.ok) continue;
+      const d = await res.json().catch(() => null);
+      if (!d?.elements) continue;
+      const road = pickRoad(d.elements, name), lim = road && parseLimit(road.tags.maxspeed);
+      const out = lim ? { found: true, ...lim, road: road.tags.ref || road.tags.name || '', kind: road.tags.highway } : { found: false };
+      limits[key] = out;
+      fs.mkdirSync(path.dirname(LIMITS), { recursive: true });
+      fs.writeFileSync(LIMITS, JSON.stringify(limits));
+      return out;
+    } catch { /* nächster Server */ }
+  }
+  failedAt.set(key, Date.now());
+  return { found: false, later: true };
+}
+
 // ---------- Kamerabilder und Live-Streams durchreichen ----------
 // Fremde Bilder darf die Oberfläche nur anzeigen, nicht auslesen. Darum holt der Server sie ab.
 // Erlaubt sind nur Server, die in den Kameralisten vorkommen – kein offener Durchreicher.
