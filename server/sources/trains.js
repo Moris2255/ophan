@@ -48,6 +48,41 @@ const MODE = {
   METRO: 'city', SUBURBAN: 'city', SUBWAY: 'city', TRAM: 'city',
 };
 
+// Manche Fahrpläne haben kaputte Streckenlinien (z. B. 22 km Linie zwischen zwei Nachbarhaltestellen der Tram).
+// Darauf würde der Zug mit 600 km/h durch die Stadt rasen. Dann lieber gerade von Halt zu Halt.
+const FASTEST = { long: 360, regio: 230, city: 130 }; // km/h, mehr fährt so ein Zug nicht
+const RAD = Math.PI / 180;
+const meters = (a1, o1, a2, o2) => {
+  const x = Math.sin(((a2 - a1) * RAD) / 2) ** 2 + Math.cos(a1 * RAD) * Math.cos(a2 * RAD) * Math.sin(((o2 - o1) * RAD) / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(x)));
+};
+function decode(str, precision = 5) { // Google-Polyline -> [[lat, lon], ...]
+  const out = [], f = 10 ** -precision;
+  let i = 0, lat = 0, lon = 0;
+  const next = () => { let b, shift = 0, v = 0; do { b = str.charCodeAt(i++) - 63; v += (b & 31) * 2 ** shift; shift += 5; } while (b >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; };
+  while (i < str.length) { lat += next(); lon += next(); out.push([lat * f, lon * f]); }
+  return out;
+}
+function lineLength(str) {
+  const p = decode(str);
+  let len = 0;
+  for (let i = 1; i < p.length; i++) len += meters(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]);
+  return len;
+}
+function encode(points) {
+  let out = '', plat = 0, plon = 0;
+  const put = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+  for (const [lat, lon] of points) { const a = Math.round(lat * 1e5), o = Math.round(lon * 1e5); put(a - plat); put(o - plon); plat = a; plon = o; }
+  return out;
+}
+export function saneLine(s, g) {
+  if (!Number.isFinite(s.from?.lat) || !Number.isFinite(s.to?.lat)) return s.polyline;
+  const len = lineLength(s.polyline), straight = meters(s.from.lat, s.from.lon, s.to.lat, s.to.lon);
+  const secs = (Date.parse(s.arrival) - Date.parse(s.departure)) / 1000;
+  const tooLong = len > straight * 3 + 2000, tooFast = secs > 0 && (len / secs) * 3.6 > FASTEST[g];
+  return tooLong || tooFast ? encode([[s.from.lat, s.from.lon], [s.to.lat, s.to.lon]]) : s.polyline;
+}
+
 // Aus Teilstücken (Halt -> Halt) wird je Fahrt ein Zug mit sortierten Abschnitten.
 export function mergeTrips(segments) {
   const trips = new Map();
@@ -60,7 +95,7 @@ export function mergeTrips(segments) {
     t.live ||= !!s.realTime;
     t.segs.push({
       from: s.from.name, to: s.to.name, dep: Date.parse(s.departure), arr: Date.parse(s.arrival),
-      sArr: Date.parse(s.scheduledArrival), line: s.polyline,
+      sArr: Date.parse(s.scheduledArrival), line: saneLine(s, g),
     });
   }
   for (const t of trips.values()) t.segs.sort((a, b) => a.dep - b.dep);
@@ -91,4 +126,77 @@ export async function view({ w, s, e, n, level }) {
   });
   if (!list) throw new Error('Transitous unreachable');
   return { time: Date.now(), list };
+}
+
+// Verbindung von A nach B (Transitous-Routenplaner): welche Züge fahren dort, und wo sind sie gerade?
+// Jede Zugfahrt kommt gleich als Zug mit Abschnitten (Halt -> Halt), so kann Ophan sie sofort auf die Karte setzen.
+export function tripFromLeg(leg) {
+  const g = MODE[leg.mode];
+  if (!g || !leg.tripId) return null;
+  const stops = [leg.from, ...(leg.intermediateStops ?? []), leg.to].filter((x) => Number.isFinite(x?.lat));
+  const path = leg.legGeometry?.points ? decode(leg.legGeometry.points, leg.legGeometry.precision ?? 6) : [];
+  // Die Linie an den Halten zerschneiden: je Halt der nächste Punkt, immer weiter vorwärts.
+  let from = 0;
+  const cuts = stops.map((st, k) => {
+    if (!path.length) return 0;
+    if (k === stops.length - 1) return path.length - 1;
+    let best = from, bestD = Infinity;
+    for (let i = from; i < path.length; i++) { const d = meters(st.lat, st.lon, path[i][0], path[i][1]); if (d < bestD) { bestD = d; best = i; } }
+    return (from = best);
+  });
+  const segs = [];
+  for (let k = 0; k + 1 < stops.length; k++) {
+    const a = stops[k], b = stops[k + 1];
+    const piece = path.length ? path.slice(cuts[k], cuts[k + 1] + 1) : [];
+    const pts = piece.length > 1 ? piece : [[a.lat, a.lon], [b.lat, b.lon]];
+    const seg = { from: a.name, to: b.name, departure: a.departure ?? leg.startTime, arrival: b.arrival ?? leg.endTime, polyline: encode(pts) };
+    segs.push({
+      from: a.name, to: b.name, dep: Date.parse(seg.departure), arr: Date.parse(seg.arrival),
+      sArr: Date.parse(b.scheduledArrival ?? leg.scheduledEndTime), line: saneLine({ ...seg, from: a, to: b }, g),
+    });
+  }
+  return { id: leg.tripId, name: (leg.routeShortName || leg.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: leg.mode, live: !!leg.realTime, segs };
+}
+
+// Der Planer macht bei Startzeit in der Vergangenheit manchmal Schleifen (erst weg, dann zurück zum Start).
+// Deshalb: nur Züge (U-Bahn, Tram, Bus als Zubringer vorne und hinten weg), ab dem letzten Zug, der in Startnähe losfährt.
+const FEEDER = new Set(['SUBWAY', 'METRO', 'TRAM']);
+function trim(it, from) {
+  let legs = it.legs.filter((l) => MODE[l.mode] && l.tripId);
+  while (legs.length > 1 && FEEDER.has(legs[0].mode)) legs = legs.slice(1);
+  while (legs.length > 1 && FEEDER.has(legs.at(-1).mode)) legs = legs.slice(0, -1);
+  const start = legs.findLastIndex((l) => meters(l.from.lat, l.from.lon, from[0], from[1]) < 6000);
+  return start > 0 ? legs.slice(start) : legs;
+}
+
+export async function route({ from, to }) {
+  const key = `trains-route-${from.map((v) => v.toFixed(3))}-${to.map((v) => v.toFixed(3))}`;
+  const e = await cached(key, 2 * 60e3, async () => {
+    const ask = (ms) => {
+      const time = new Date(Date.now() + ms).toISOString().slice(0, 19) + 'Z';
+      const q = `fromPlace=${from.join(',')}&toPlace=${to.join(',')}&time=${time}&numItineraries=6&maxTransfers=3&maxPreTransitTime=1800&maxPostTransitTime=1800`;
+      // Nur, was im gefragten Zeitraum losfährt (der Planer springt sonst auch mal auf übermorgen).
+      const ok = (it) => Math.abs(Date.parse(it.startTime) - (Date.now() + ms)) < 3 * 3600e3;
+      return get(`https://api.transitous.org/api/v5/plan?${q}`, { timeout: 30000 }).then((p) => (p.itineraries ?? []).filter(ok));
+    };
+    // vor 2,5 h: was schon unterwegs ist; ab jetzt: die nächsten Abfahrten
+    const [before, ahead] = await Promise.all([ask(-150 * 60e3), ask(0)]);
+    const seen = new Set(), out = [];
+    for (const it of [...before, ...ahead]) {
+      const legs = trim(it, from);
+      const sig = legs.map((l) => l.tripId).join('|');
+      if (!legs.length || seen.has(sig) || Date.parse(legs.at(-1).endTime) <= Date.now()) continue;
+      seen.add(sig);
+      out.push({
+        transfers: legs.length - 1,
+        legs: legs.map((leg) => ({
+          line: (leg.routeShortName || leg.displayName || 'Train').replace(/ \(\d+\)$/, ''), toward: leg.headsign, from: leg.from.name, to: leg.to.name,
+          dep: Date.parse(leg.startTime), arr: Date.parse(leg.endTime), delay_min: leg.realTime ? Math.round((Date.parse(leg.endTime) - Date.parse(leg.scheduledEndTime)) / 60e3) : null, trip: tripFromLeg(leg),
+        })),
+      });
+    }
+    return out.sort((a, b) => a.legs[0].dep - b.legs[0].dep).slice(0, 5);
+  });
+  if (e.error && !e.value) throw new Error('Transitous unreachable');
+  return { time: Date.now(), list: e.value ?? [] };
 }

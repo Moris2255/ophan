@@ -12,7 +12,8 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Wohin die Kamera schaut: Punkt (lat, lon, alt), Abstand davon, Himmelsrichtung, Neigung (-90° = senkrecht)
-let s = { lat: start.lat, lon: start.lon, alt: 0, range: start.height, heading: 0, pitch: DOWN };
+// base = die Himmelsrichtung, die man selbst eingestellt hat (rechte Maustaste, Flug, Norden-Knopf)
+let s = { lat: start.lat, lon: start.lon, alt: 0, range: start.height, heading: 0, pitch: DOWN, base: 0 };
 let target = null; // () => {lat, lon, alt} des verfolgten Objekts
 let flight = null, wheel = 0, drift = null, cursor = null, drag = null, running = false, last = 0;
 
@@ -73,7 +74,8 @@ function zoomBy(amount) { // amount > 0 = weiter weg
 
 // Ziehen bewegt den Blickpunkt auf dem kürzesten Weg über die Kugel, auch über die Pole hinweg.
 // In Polnähe dreht sich die Blickrichtung mit (wie bei einem Ball), sonst bliebe man am Pol hängen
-// oder die Karte würde dort wild herumwirbeln. Weiter im Süden bleibt Norden oben.
+// oder die Karte würde dort wild herumwirbeln. Weiter weg vom Pol dreht sie sich beim Ziehen sanft
+// zurück auf die eigene Richtung (meist Norden oben), sonst stünde nach schnellem Schwung die Welt kopf.
 function pan(dx, dy) { // Pixel -> Meter am Boden, in der Bildmitte genau 1:1
   const m = (2 * s.range * Math.tan(camera.frustum.fovy / 2)) / scene.canvas.clientHeight;
   const right = -dx * m, ahead = (dy * m) / Math.max(0.35, Math.sin(-s.pitch));
@@ -84,6 +86,8 @@ function pan(dx, dy) { // Pixel -> Meter am Boden, in der Bildmitte genau 1:1
   const arrive = bearing(lat, lon, s.lat, s.lon) + 180; // Richtung am Ziel
   const polar = smooth(65, 82, Math.max(Math.abs(s.lat), Math.abs(lat)));
   s.heading += C.Math.negativePiToPi((arrive - go) * RAD) * polar;
+  const back = 1 - smooth(60, 80, Math.max(Math.abs(s.lat), Math.abs(lat))); // 1 = weit weg vom Pol
+  if (back > 0) s.heading = s.base + C.Math.negativePiToPi(s.heading - s.base) * Math.exp((-way * back) / 1.2e6);
   s.lat = lat; s.lon = lon;
   limit(s);
   apply();
@@ -91,6 +95,7 @@ function pan(dx, dy) { // Pixel -> Meter am Boden, in der Bildmitte genau 1:1
 
 function turn(dx, dy) {
   s.heading += dx * 0.005;
+  s.base = s.heading;
   s.pitch -= dy * 0.004;
   limit(s);
   apply();
@@ -112,7 +117,7 @@ function step(now) {
     s.alt = a.alt * (1 - e) + b.alt * e;
     s.pitch = a.pitch * (1 - e) + b.pitch * e;
     s.heading = a.heading + C.Math.negativePiToPi(b.heading - a.heading) * e;
-    if (t === 1) { flight = null; limit(s); }
+    if (t === 1) { flight = null; s.base = s.heading; limit(s); }
     apply();
   } else if (wheel) {
     const part = wheel * (1 - Math.exp(-dt / set.zoomGlide));
@@ -177,6 +182,7 @@ function drop() {
   const d = C.Matrix4.multiplyByPointAsVector(frame, camera.directionWC, offset), u = C.Matrix4.multiplyByPointAsVector(frame, camera.upWC, world);
   s.pitch = Math.asin(clamp(d.z, -1, 1));
   s.heading = s.pitch < -1 ? Math.atan2(u.x, u.y) : Math.atan2(d.x, d.y);
+  s.base = s.heading;
 }
 // Zurück zur Erde: zu `back`, sonst bleibt man dort, wo man gerade ist.
 export function release(back) {

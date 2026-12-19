@@ -9,7 +9,7 @@ import { getView } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select, selection } from '../selection.js';
-import { api, fmt, h, post, store } from '../util.js';
+import { api, clock, fmt, h, post, store } from '../util.js';
 import { errorOf, loadPrograms, programs } from '../programs.js';
 import { paint as paintPrograms } from './programs.js';
 import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
@@ -44,6 +44,7 @@ const TOOLS = [
   ['view_summary', 'What is on screen right now: map center, visible radius, and per layer how many objects are visible with a few examples.', {}],
   ['find_place', 'Look up a place (city, airport, region, country) and get its coordinates.', { query: { type: 'string' } }, ['query']],
   ['fly_to', 'Move the map camera. Give either a place name or lat/lon. height_km is the camera height (city ~30, country ~1500).', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, height_km: { type: 'number' } }],
+  ['find_trains', 'Trains between two places from the live timetable (also regional trains): which lines, when, delay, and where the train running right now is. Puts these trains on the map; the one running now is selected right away.', { from: { type: 'string', description: 'place or station, e.g. Nürnberg' }, to: { type: 'string', description: 'e.g. Sonneberg' } }, ['from', 'to']],
   ['search_objects', 'Search loaded objects (flights by callsign/registration, ships by name, trains, satellites, cameras).', { query: { type: 'string' } }, ['query']],
   ['select_object', 'Open the info panel of one object and move the camera to it.', { layer: { type: 'string', enum: layers.map((l) => l.id) }, id: { type: 'string' } }, ['layer', 'id']],
   ['get_selection', 'Details of the object the user has selected right now.', {}],
@@ -110,6 +111,7 @@ const RUN = {
     flyTo(lat, lon, Math.min(20_000, Math.max(0.5, height_km ?? 40)) * 1000);
     return { ok: true, lat, lon };
   },
+  find_trains: findTrains,
   search_objects: ({ query }) => findObjects(String(query), 10).map(([l, it]) => brief(l, it)),
   async select_object({ layer, id }) {
     const l = layerById(layer), it = l?.items.get(id) ?? l?.items.get(Number(id));
@@ -144,6 +146,37 @@ const RUN = {
   remove_drawing: ({ title }) => { removeDrawing(title); return { ok: true }; },
   read_mod: ({ name }) => post('/api/mods/read', { name }),
 };
+
+// Züge von A nach B: der Server fragt den Routenplaner, jede Fahrt kommt als fertiger Zug zurück.
+// Was gerade fährt oder bald losfährt, setzt Ophan auf die Karte; den fahrenden Zug wählt es gleich aus.
+async function findTrains({ from, to }) {
+  const [[a], [b]] = await Promise.all([findPlace(String(from)), findPlace(String(to))]);
+  if (!a || !b) return { error: `place not found: ${!a ? from : to}` };
+  const { list } = await api(`/api/trains/route?flat=${a.lat}&flon=${a.lon}&tlat=${b.lat}&tlon=${b.lon}`);
+  if (!list.length) return { connections: [], hint: 'No train connection found in the timetable for the next hours.' };
+  const layer = layerById('trains'), now = Date.now();
+  let shown = null;
+  const connections = list.map((c) => ({
+    changes: c.transfers,
+    legs: c.legs.map((l) => {
+      const running = l.dep <= now && now < l.arr;
+      if (running || (l.dep > now && l.dep - now < 30 * 60e3)) {
+        if (!layer.items.has(l.trip.id)) layer.put(l.trip.id, { ...l.trip, lat: a.lat, lon: a.lon });
+        if (running) shown ??= layer.items.get(l.trip.id);
+      }
+      return {
+        line: l.line, toward: l.toward, from: l.from, departs: clock(l.dep), to: l.to, arrives: clock(l.arr),
+        delay_min: l.delay_min ?? 'no live data', status: running ? 'running now' : l.dep > now ? `departs in ${Math.round((l.dep - now) / 60e3)} min` : 'arrived',
+        ...(layer.items.has(l.trip.id) && { on_map: { layer: 'trains', id: l.trip.id } }),
+      };
+    }),
+  }));
+  if (shown) { if (!layer.on) { layer.setOn(true); paintLayers(); } await select(layer, shown); focus(); }
+  return {
+    connections, selected_on_map: shown ? { layer: 'trains', id: shown.id, name: shown.name } : null,
+    next: shown ? 'The running train is selected and shown. Now answer briefly.' : 'No train is running right now on this route; tell the user the next departures. select_object can show one that is on_map.',
+  };
+}
 
 // Orte per Name nachschlagen, dann zeichnen. Was nicht gefunden wird, meldet die KI zurück.
 // Kleine Modelle schicken Listen manchmal als Text ("[...]" oder "A, B"): beides annehmen.
@@ -225,6 +258,7 @@ const system = () => `You are the analyst inside Ophan, a live 3D globe that sho
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
+For a train or connection between two places ("the train from A to B") use find_trains, not web search.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
 Public reporting about wars and conflicts is fine to summarize and draw. Do not invent places or dates that the sources do not give.
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
@@ -237,6 +271,9 @@ const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(
 // <tool_call><function=name><parameter=x>wert</parameter></function></tool_call> oder <tool_call>{"name":…,"arguments":{…}}</tool_call>.
 // Die werden hier selbst gelesen, statt den Rohtext als Antwort zu zeigen.
 const value = (v) => { v = v.replace(/^\n|\n$/g, ''); try { const j = JSON.parse(v); return typeof j === 'object' || typeof j === 'number' || typeof j === 'boolean' ? j : v; } catch { return v; } };
+// Rohtext-Aufrufe raus, die sollen nie im Chat stehen.
+export const noCalls = (s) => clean((s || '').replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, ''));
+const NO_TOOLS = 'You cannot use tools any more. Answer my question now in plain text with what you already found. If you did not find it, say so briefly.';
 export function rawCalls(content) {
   const calls = [];
   for (const [, body] of (content || '').matchAll(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g)) {
@@ -270,13 +307,17 @@ async function ask(text) {
     for (let i = 0; i < max; i++) {
       // Dreht sich das Modell im Kreis (gleicher Aufruf immer wieder), muss es jetzt ohne Werkzeuge antworten.
       const last = repeats >= 3 || i === max - 1;
-      const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], ...(last ? {} : { tools }) }, ctl.signal);
-      if (!message.tool_calls?.length && !last && /<tool_call>/.test(message.content || '')) {
-        const calls = rawCalls(message.content);
-        if (calls.length) { message.tool_calls = calls; message.content = clean(message.content.replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '')); }
+      let { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], ...(last ? {} : { tools }) }, ctl.signal);
+      if (!message.tool_calls?.length && /<tool_call>/.test(message.content || '')) {
+        const calls = last ? [] : rawCalls(message.content), rest = noCalls(message.content);
+        if (calls.length) message = { ...message, tool_calls: calls, content: rest };
+        else if (!rest) { // will noch Werkzeuge, darf aber nicht mehr: einmal deutlich bitten, jetzt zu antworten
+          const again = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history, { role: 'user', content: NO_TOOLS }] }, ctl.signal);
+          message = { role: 'assistant', content: noCalls(again.message?.content) || t('I could not finish this. Please ask again in other words.') };
+        } else message = { ...message, content: rest };
       }
       history.push(message);
-      if (!message.tool_calls?.length) { status.remove(); addBubble('ai', clean(message.content) || t('(no answer)')); break; }
+      if (!message.tool_calls?.length) { status.remove(); addBubble('ai', noCalls(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
         const name = call.function?.name;
         let args = {}, result;
@@ -302,7 +343,7 @@ async function ask(text) {
 }
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
-  view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
+  find_trains: 'Looking up trains…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
   get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 

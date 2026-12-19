@@ -21,7 +21,7 @@ globalThis.document = {};
 const util = await import('../server/util.js');
 const { normalize } = await import('../server/sources/flights.js');
 const { parse } = await import('../server/sources/satellites.js');
-const { mergeTrips } = await import('../server/sources/trains.js');
+const { mergeTrips, saneLine, tripFromLeg } = await import('../server/sources/trains.js');
 const { parseNz } = await import('../server/sources/cameras.js');
 const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
@@ -52,6 +52,29 @@ test('Züge: Abschnitte einer Fahrt werden sortiert, Busse und GPS-Doppelte flie
   assert.equal(list.length, 1);
   assert.equal(list[0].name, 'RB45');
   assert.ok(list[0].segs[0].dep < list[0].segs[1].dep);
+});
+
+test('Züge: kaputte Streckenlinie (viel zu lang) wird zur geraden Linie Halt -> Halt', () => {
+  const seg = (polyline, secs) => ({ polyline, from: { lat: 49.45, lon: 11.08 }, to: { lat: 49.454, lon: 11.08 }, departure: '2026-01-01T10:00:00Z', arrival: new Date(Date.parse('2026-01-01T10:00:00Z') + secs * 1000).toISOString() });
+  const ok = '_ofmH_gkcAo@?'; // 49.45/11.08 -> 49.4502/11.08, kurz und brav
+  assert.equal(saneLine(seg(ok, 120), 'city'), ok);
+  const loop = '_ofmH_gkcA_|D?~{D?_|D?'; // hin und her, ~33 km für 450 m Luftlinie
+  const fixed = saneLine(seg(loop, 120), 'city');
+  assert.notEqual(fixed, loop);
+  assert.equal(saneLine(seg(fixed, 120), 'city'), fixed); // gerade Linie bleibt so
+});
+
+test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () => {
+  const st = (name, lat, arr, dep) => ({ name, lat, lon: 11, arrival: arr, departure: dep, scheduledArrival: arr });
+  const trip = tripFromLeg({
+    mode: 'REGIONAL_RAIL', tripId: 't1', routeShortName: 'RE19', realTime: true, startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T10:20:00Z', scheduledEndTime: '2026-01-01T10:20:00Z',
+    from: st('A', 49.4, null, '2026-01-01T10:00:00Z'), to: st('C', 49.6, '2026-01-01T10:20:00Z', null), intermediateStops: [st('B', 49.5, '2026-01-01T10:09:00Z', '2026-01-01T10:10:00Z')],
+    legGeometry: { points: '_c|q}A_ihbT_ia@?_ia@?_ia@?_ia@?', precision: 6 }, // 49.4 -> 49.6 in 0,05°-Schritten
+  });
+  assert.equal(trip.name, 'RE19');
+  assert.deepEqual(trip.segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'C']]);
+  assert.equal(trip.segs[1].dep, Date.parse('2026-01-01T10:10:00Z'));
+  assert.equal(tripFromLeg({ mode: 'BUS', tripId: 'x' }), null);
 });
 
 test('Kameras Neuseeland: Position der Kamera, nicht die der Strecke', () => {

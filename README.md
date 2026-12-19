@@ -41,7 +41,7 @@ Bei einer Kamera läuft die Analyse automatisch: Rahmen um Autos, LKW, Busse, R�
 Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Names“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
 Rechts steht die Seitenleiste: oben die Ebenen (Klick auf „Layers“ klappt sie zu), darunter der KI-Chat. Die Auswahl (angeklicktes Objekt) erscheint auf der anderen Seite. Welche Seite links und welche rechts ist, stellt man in den Einstellungen um. Beide Leisten lassen sich am Rand breiter und schmaler ziehen, Doppelklick auf den Rand setzt sie zurück.
 Das **Zahnrad oben** öffnet die Einstellungen: Allgemein (Namen auf der Karte, Sprache, Seite der Leiste, Kartenbild), KI, Programme, Quellen (Datenquellen und die Quellenangaben der Karte) und Sperre. Unten rechts auf der Karte steht nur noch ein kurzer Quellen-Hinweis, Klick darauf zeigt alle.
-Die Polkappen (über 85° Breite) haben in den Kartenbildern keine Fotos, dort liegt eine glatte Fläche in der Randfarbe. Über den Pol kann man ganz normal hinwegziehen.
+Die Polkappen (über 85° Breite) haben in den Kartenbildern keine Fotos, dort liegt eine glatte Fläche in der Randfarbe. Über den Pol kann man ganz normal hinwegziehen; zieht man danach weiter, dreht sich die Karte von selbst wieder mit Norden nach oben (eine selbst eingestellte Drehung bleibt).
 Oben rechts steht das Wetter in der Kartenmitte (ab etwa Landesgröße, Klick zeigt alles). Rechts in der Auswahl steht das Wetter dort, wo das Objekt gerade ist.
 Die Glocke oben rechts sammelt, was gerade passiert: Flugzeuge mit Notfall-Code (7500 Entführung, 7600 Funkausfall, 7700 Notfall), Erdbeben ab Stärke 5 und Wirbelstürme, Fluten, Vulkane und Waldbrände mit Warnstufe Orange oder Rot. Neue Meldungen erscheinen kurz unten rechts (in der Liste mit „Pop-ups“ abschaltbar). Klick auf eine Meldung fliegt hin, beim Flugzeug wird es gleich ausgewählt. *Alle löschen* räumt die Liste leer.
 Die Oberfläche gibt es auf Englisch und Deutsch, umstellen in den Einstellungen → Allgemein.
@@ -75,7 +75,7 @@ Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen
 | Schiffe weltweit | aisstream.io | kostenloser Schlüssel, in der App unter Einstellungen → Quellen einfügen |
 | Satelliten | CelesTrak | Position wird live aus der Bahn berechnet. Wer zu oft lädt, wird eine Weile gesperrt, dann gilt der letzte Stand |
 | Züge Finnland, USA, Kanada | Digitraffic, Amtraker | echtes GPS |
-| Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe |
+| Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe. Kaputte Streckenlinien (viel länger als die Luftlinie, unmöglich schnell) werden zur geraden Linie Halt → Halt. Die KI findet Züge von A nach B über den Routenplaner von Transitous (`find_trains`) |
 | Kameras | London, Finnland, Kalifornien, Island, Kanada, Hongkong, Neuseeland, Singapur | nur von Behörden veröffentlichte |
 | Fahrzeug-Erkennung | RF-DETR small (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
 | Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |

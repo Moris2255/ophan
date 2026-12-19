@@ -90,6 +90,7 @@ const API = {
   '/api/ships': () => ships.ships(),
   '/api/satellites': () => satellites(),
   '/api/trains/gps': () => trains.gps(),
+  '/api/trains/route': (u) => trains.route({ from: [num(u, 'flat'), num(u, 'flon')], to: [num(u, 'tlat'), num(u, 'tlon')] }),
   '/api/trains/view': (u) => trains.view({ w: num(u, 'w'), s: num(u, 's'), e: num(u, 'e'), n: num(u, 'n'), level: u.searchParams.get('level') }),
   '/api/cameras': () => cameras.cameras(),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
