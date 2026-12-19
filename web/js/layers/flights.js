@@ -111,7 +111,7 @@ class Flights extends Layer {
         [t('Source'), it.src],
       ],
       rows: [
-        [t('Kind'), it.kind && t(it.kind)],
+        [t('Kind'), it.kind && [kinds(it)].flat().map((k) => t(k)).join(' · ')],
         [t('Altitude'), it.ground ? t('on the ground') : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
         [t('Speed'), `${fmt(it.gs * KMH)} km/h`],
         [t('Climb / descent'), `${fmt(it.vr, 1)} m/s`],
@@ -132,9 +132,10 @@ class Flights extends Layer {
   }
 }
 
+const kinds = (it) => (it.mil && it.kind !== 'Military' ? ['Military', it.kind] : it.kind); // Militär-Hubschrauber zählen zu beidem
 const band = (it) => (it.ground ? t('On the ground') : it.alt < 3000 ? t('below 3,000 m') : it.alt < 9000 ? '3,000–9,000 m' : t('above 9,000 m'));
 export const FLIGHT_FACETS = [
-  { id: 'kind', name: t('Kind'), get: (it) => it.kind, show: t },
+  { id: 'kind', name: t('Kind'), get: kinds, show: t },
   { id: 'airline', name: t('Airline'), get: (it) => it.airline },
   { id: 'maker', name: t('Manufacturer'), get: (it) => it.maker },
   { id: 'model', name: t('Model'), get: (it) => it.model || it.desc },

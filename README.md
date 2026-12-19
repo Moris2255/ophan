@@ -89,8 +89,8 @@ Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen
 | Recherche der KI | Bing-RSS (Nachrichten, Web), Wikipedia | nur wenn die KI sucht, Bing-Feeds nur für privaten Gebrauch |
 | Flüge weltweit | OpenSky | alle 15 min, dazwischen weitergerechnet |
 | Flüge nah dran | adsb.lol, adsb.fi | alle 6 s |
-| Flugzeugtyp, Hersteller | tar1090-db (wiedehopf, aus öffentlichen Registern) | einmal im Monat, ~9 MB. Halter stehen auch drin, werden bewusst nicht benutzt |
-| Flugzeugmaße für die Zeichnung | FAA Aircraft Characteristics Database (gemeinfrei), Hubschrauber und ein paar kleine Muster von Hand | liegt bei (`web/data/flugzeugmasse.json`), die Zeichnung ist vereinfacht, die Maße stimmen |
+| Flugzeugtyp, Hersteller, Militär | tar1090-db (wiedehopf, aus öffentlichen Registern) | einmal im Monat, ~9 MB. Halter stehen auch drin, werden bewusst nicht benutzt |
+| Flugzeugmaße für die Zeichnung | FAA Aircraft Characteristics Database (gemeinfrei), Hubschrauber, Militär und ein paar kleine Muster von Hand | liegt bei (`web/data/flugzeugmasse.json`), die Zeichnung ist vereinfacht, die Maße stimmen |
 | Buslinien ohne Strecke im Fahrplan | Valhalla der FOSSGIS (OpenStreetMap) | höchstens eine Anfrage pro Sekunde, Ergebnis bleibt in `daten/buswege.json` |
 | Fluggesellschaften | OpenFlights airlines.dat (ODbL) | einmal im Monat, aus dem Rufzeichen (DLH… → Lufthansa) |
 | Route und Foto | adsbdb | fehlt bei manchen Flügen |

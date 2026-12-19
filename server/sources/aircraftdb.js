@@ -28,9 +28,10 @@ export function splitDesc(desc) {
 
 // Ganze Datei in kompakte Felder: sortierte Transponder-Nummern + Index auf Typ. Etwa 3 MB statt 100 MB als Objekte.
 export function parseDb(text) {
-  const rows = [], types = [], typeIdx = new Map(), descOf = new Map();
+  const rows = [], types = [], typeIdx = new Map(), descOf = new Map(), mil = new Set();
   for (const line of text.split('\n')) {
-    const [hex, , type, , desc] = line.split(';');
+    const [hex, , type, flags, desc] = line.split(';');
+    if (flags?.[0] === '1' && hex.length === 6) mil.add(parseInt(hex, 16)); // Militär laut Liste, auch ohne bekannten Typ
     if (!type || !hex || hex.length !== 6) continue;
     if (desc && !descOf.has(type)) descOf.set(type, desc);
     let i = typeIdx.get(type);
@@ -43,7 +44,7 @@ export function parseDb(text) {
   const special = new Map();
   rows.forEach(([h, i, d], n) => { hexes[n] = h; kind[n] = i; if (d && d !== descOf.get(types[i])) special.set(h, d); });
   const info = types.map((code) => ({ code, ...splitDesc(descOf.get(code) ?? '') }));
-  return { hexes, kind, info, special };
+  return { hexes, kind, info, special, mil };
 }
 
 export function lookup(d, hex) {
@@ -142,7 +143,7 @@ export function airlineOf(cs) {
   return m ? NEWER[m[1]] ?? airlines[m[1]]?.[0] ?? '' : '';
 }
 
-// Flugliste ergänzen: type (Code), maker, model, airline, kind (Art), size (Gewichtsklasse).
+// Flugliste ergänzen: type (Code), maker, model, airline, kind (Art), mil (Militär), size (Gewichtsklasse).
 export function enrich(list) {
   const d = ready();
   for (const f of list) {
@@ -152,6 +153,7 @@ export function enrich(list) {
     if (al) f.airline = al;
     const c = classes[f.type];
     f.kind = kindOf(f, c?.[0], c?.[1]);
+    if (d?.mil.has(parseInt(f.id, 16))) { f.mil = true; if (f.kind !== 'Helicopter') f.kind = 'Military'; } // Militär-Hubschrauber bleiben beides
     if (c && WEIGHT[c[1]]) f.size = WEIGHT[c[1]];
   }
   return list;

@@ -73,7 +73,7 @@ Wenn es sich bewährt hat, kann man es später fest einbauen (Punkt 2).
 
 ### Filter an einer Ebene
 
-Im Konstruktor `facets: [{ id, name: t('…'), get: (it) => Wert oder Liste, order?, show? }]` angeben, optional `filter: { id: ['Wert'] }` als Standard. Den Rest (Filterkasten, Chips, Speichern, KI-Werkzeug `filter_layer`) macht `Layer` (`passes()`, `setFilter()`, `facetValues()`) und `filterBox()` in `ui/sidebar.js`. Neue Eigenschaften kommen am besten schon vom Server (z. B. `enrich()` in `server/sources/aircraftdb.js` und `satinfo.js`). Die Art eines Flugzeugs (Passagier, Frachter, Hubschrauber …) bestimmt `kindOf()` in `aircraftdb.js`, Militär wird dort bewusst nicht markiert. Eigenes Symbol je Objekt: `imageOf(it)` in der Ebene.
+Im Konstruktor `facets: [{ id, name: t('…'), get: (it) => Wert oder Liste, order?, show? }]` angeben, optional `filter: { id: ['Wert'] }` als Standard. Den Rest (Filterkasten, Chips, Speichern, KI-Werkzeug `filter_layer`) macht `Layer` (`passes()`, `setFilter()`, `facetValues()`) und `filterBox()` in `ui/sidebar.js`. Neue Eigenschaften kommen am besten schon vom Server (z. B. `enrich()` in `server/sources/aircraftdb.js` und `satinfo.js`). Die Art eines Flugzeugs (Passagier, Frachter, Hubschrauber …) bestimmt `kindOf()` in `aircraftdb.js`, Militär (`mil`) kommt aus der Markierung in der tar1090-db, Militär-Hubschrauber zählen zu beiden Arten. Eigenes Symbol je Objekt: `imageOf(it)` in der Ebene.
 
 ### 3. Neue Kamera-Quelle
 
@@ -133,7 +133,7 @@ Alle Ebenen stehen in `LAYERS` in `server/sources/earth.js`. Neue Ebene: Eintrag
 
 1. **Texte in der App auf Englisch geschrieben und in `t('…')` gepackt**, kurz und einfach. Die deutsche Fassung kommt in die Liste `DE` in `web/js/i18n.js` (Platzhalter wie `{name}` in beiden gleich, `npm test` prüft das). Feste Texte in `index.html` bekommen `data-t`. Doku und Kommentare bleiben deutsch.
 2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter Einstellungen → Quellen eingetragen. Dort liegen sie mit Windows verschlüsselt (`dpapi:…`, `useVault` in `server/util.js`); neue Schlüsselfelder in `SECRETS` eintragen.
-3. **Nur offene, öffentliche Daten.** Keine Live-Verfolgung von Militär (öffentliche Nachrichten und Berichte über Konflikte darf die KI zusammenfassen und einzeichnen), keine Daten über einzelne Privatpersonen.
+3. **Nur offene, öffentliche Daten.** Militärflugzeuge, die ihre Position offen senden, dürfen als eigene Art gezeigt und gefiltert werden, aber keine eigenen Militär-Meldungen oder Bewegungsprofile (öffentliche Nachrichten und Berichte über Konflikte darf die KI zusammenfassen und einzeichnen), keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.
 5. **Die Oberfläche fragt nie direkt fremde Server**, sondern immer den eigenen Server (`/api/...`). Ausnahme: Kartenbilder.
 6. **Kommentare erklären das Warum**, kurz und auf Deutsch.

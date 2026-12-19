@@ -285,6 +285,8 @@ test('Flugzeug-Datenbank: Hersteller und Modell aus der Beschreibung, Suche nach
   assert.equal(lookup(d, '3C0001').model, 'Boeing 737-8K5'); // Untervariante bleibt
   assert.equal(lookup(d, '4B1805').code, 'PC12');
   assert.equal(lookup(d, 'ABCDEF'), null);
+  const m = parseDb(['3E8001;;EUFI;10;EUROFIGHTER 2000', '3E8002;;;10;', '3C60D6;D-ABCD;B738;00;BOEING 737-800', '3C60D7;D-ABCE;B738;0010;'].join('\n')).mil;
+  assert.deepEqual([...m], [0x3E8001, 0x3E8002]); // nur das Militär-Zeichen, auch ohne Typ
   const al = parseAirlines('3,"Lufthansa",\\N,"LH","DLH","LUFTHANSA","Germany","Y"\n4,"Alt",\\N,"","DLH","","Germany","N"\n5,"Ohne Code",\\N,"","\\N","","X","Y"');
   assert.deepEqual(al.DLH, ['Lufthansa', 'Germany']);
   assert.equal(Object.keys(al).length, 1);

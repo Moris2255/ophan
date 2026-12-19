@@ -1,5 +1,5 @@
 // ZEICHNUNG: jedes Flugzeugmodell von oben und von der Seite, maßstäblich aus echten Maßen (web/data/flugzeugmasse.json).
-// Maße: FAA „Aircraft Characteristics Database“ (gemeinfrei), Hubschrauber und ein paar kleine Muster von Hand ergänzt.
+// Maße: FAA „Aircraft Characteristics Database“ (gemeinfrei), Hubschrauber, Militär und ein paar kleine Muster von Hand ergänzt.
 // Zeile: Typ: [Länge m (Hubschrauber mit drehenden Rotoren), Spannweite oder Rotor m, Höhe m, Antrieb J/T/P/H, Triebwerke, Startgewicht kg]
 // Die Form ist aus wenigen Angaben gebaut (Flügel oben/unten, Triebwerke, Leitwerk), Einzelheiten sind vereinfacht.
 import { lang, t } from '../i18n.js';
@@ -10,18 +10,19 @@ export async function size(type) { await load(); return data[type] ?? null; }
 
 // Rumpfbreite in m, wo sie deutlich von der Faustregel abweicht
 const WIDTH = [[/^A38/, 7.1], [/^(B74|BLCF)/, 6.5], [/^(A33|A34|A30|A31[0]|A306)/, 5.6], [/^A35/, 6], [/^B77/, 6.2], [/^B78/, 5.8], [/^B76/, 5], [/^(MD11|DC10)/, 6], [/^(A31[89]|A32|A[12]\dN)/, 4], [/^(B7[0235]|B3[789]M|DC87)/, 3.8],
-  [/^BCS/, 3.5], [/^E(1[79]|75|29)/, 3], [/^E(135|145|45X)/, 2.3], [/^CRJ/, 2.7], [/^(MD[89]|DC9|B712)/, 3.4], [/^AT[47]/, 2.9], [/^DH8/, 2.7], [/^(A124|C17$)/, 7], [/^(IL76|C130|C30J)/, 4.6], [/^B46|^RJ/, 3.6]];
+  [/^BCS/, 3.5], [/^E(1[79]|75|29)/, 3], [/^E(135|145|45X)/, 2.3], [/^CRJ/, 2.7], [/^(MD[89]|DC9|B712)/, 3.4], [/^AT[47]/, 2.9], [/^DH8/, 2.7], [/^(A124|C17$|C5M)/, 7], [/^(IL76|C130|C30J)/, 4.6], [/^B46|^RJ/, 3.6]];
 const TAIL_JET = /^(CRJ|E135|E145|E45X|E35L|MD[89]|DC9|B712|BA11|F70|F100|IL62)/; // Triebwerke hinten am Rumpf
 const TRI = /^(MD11|DC10|L101|B72|R72|F900|FA50|FA7X|FA8X)/;
-const HIGH = /^(AT[47]|DH|AN|C130|C30J|A400|C160|CN35|C295|C208|C212|SH3|SC7|D328|D228|DHC|IL76|A124|C17|B46|RJ|J328|AN72|P750|PC6|P68|AC[569]|C1[2578]|C15|C16|C18|C2[0]|C72R|C77R|C82|C162|P212|PA1|PA2[05]|PA20|PA22|HUSK|CH7|BL[18]|M5|KODI|NAVI|S108|LNP|L410|MU2|DHC[267]|A5|COUR|GC1)/;
+const HIGH = /^(B52$|C5M|C27J|D228|AT[47]|DH|AN|C130|C30J|A400|C160|CN35|C295|C208|C212|SH3|SC7|D328|D228|DHC|IL76|A124|C17|B46|RJ|J328|AN72|P750|PC6|P68|AC[569]|C1[2578]|C15|C16|C18|C2[0]|C72R|C77R|C82|C162|P212|PA1|PA2[05]|PA20|PA22|HUSK|CH7|BL[18]|M5|KODI|NAVI|S108|LNP|L410|MU2|DHC[267]|A5|COUR|GC1)/;
 const LOW_AGAIN = /^(PA2[3478]|P28|C21[0]$|P2(?!10|12))/; // sieht nach Hochdecker aus, ist aber keiner
-const T_TAIL = /^(CRJ|E135|E145|E45X|E35L|MD[89]|DC9|B712|BA11|B72|R72|AT[47]|DH8|A400|IL76|C17$|B46|RJ|J328|D328|B350|BE20|BE30|B190|BE1|LJ|C25|C52|C6[58]|C68|C7|C5[05][0-9B]$|CL|GL|GA|G1|G2|F2TH|E5|PC24|PC12|P180|PRM|H25|HA4|BE40|HDJT|PA38|DA4|DA62|DV20)/;
+const T_TAIL = /^(C5M|CRJ|E135|E145|E45X|E35L|MD[89]|DC9|B712|BA11|B72|R72|AT[47]|DH8|A400|IL76|C17$|B46|RJ|J328|D328|B350|BE20|BE30|B190|BE1|LJ|C25|C52|C6[58]|C68|C7|C5[05][0-9B]$|CL|GL|GA|G1|G2|F2TH|E5|PC24|PC12|P180|PRM|H25|HA4|BE40|HDJT|PA38|DA4|DA62|DV20)/;
 
 const n1 = (v) => v.toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: 1 });
 const p = (...a) => a.map((v) => +v.toFixed(2)).join(' ');
 
 export function shape(type, [L, S, H, power, engines]) {
   if (power === 'H') return heli(L, S, H);
+  if (FIGHTER[type]) return fighter(L, S, H, engines, FIGHTER[type]);
   const jet = power === 'J', biz = jet && L < 35 && !/^(B|A|E1|E2|E7|CRJ|RJ|SU|DC|MD|F70|F100)/.test(type);
   const W = WIDTH.find(([r]) => r.test(type))?.[1] ?? Math.max(1.05, Math.min(6, L * (power === 'P' ? 0.14 : biz ? 0.115 : 0.1)));
   const high = HIGH.test(type) && !LOW_AGAIN.test(type), tri = TRI.test(type), rear = jet && (TAIL_JET.test(type) || biz || tri && L < 40), tTail = T_TAIL.test(type);
@@ -69,6 +70,27 @@ export function shape(type, [L, S, H, power, engines]) {
   return { top: hullFirst + top, side, L, S, H };
 }
 const wheels = (list, H, low) => list.map(([x, q]) => `<path class="thin" d="M${p(x, low - 0.02)}V${p(H - q)}"/><circle class="part" cx="${p(x)}" cy="${p(H - q)}" r="${p(q)}"/>`).join('');
+
+// Kampf- und Schulungsjets: [Flügel delta oder trap, Seitenleitwerke, Vorflügel (Canards)]
+const FIGHTER = { F16: ['trap', 1], F15: ['trap', 2], F18H: ['trap', 2], F18S: ['trap', 2], F35: ['trap', 2], F22: ['trap', 2], TOR: ['trap', 1], T38: ['trap', 1], F5: ['trap', 1], HAWK: ['trap', 1], M346: ['trap', 1], L39: ['trap', 1],
+  EUFI: ['delta', 1, true], RFAL: ['delta', 1, true], SB39: ['delta', 1, true], MIR2: ['delta', 1] };
+function fighter(L, S, H, engines, [wing, fins, canard]) {
+  const r = L * (engines > 1 ? 0.062 : 0.046), half = S / 2, delta = wing === 'delta', end = L * 0.96;
+  const x0 = L * (delta ? 0.4 : 0.42), root = L * (delta ? 0.46 : 0.31), tip = root * (delta ? 0.08 : 0.28), back = delta ? 0 : -root * 0.06;
+  const part = (d) => `<path class="part" d="${d}"/>`, thin = (d) => `<path class="thin" d="${d}"/>`;
+  const wings = [-1, 1].map((s) => `M${p(x0, s * r * 0.7)}L${p(x0 + root - tip + back, s * half)}L${p(x0 + root + back, s * half)}L${p(x0 + root, s * r * 0.7)}Z`).join('');
+  const small = (x, l, w) => [-1, 1].map((s) => `M${p(x, s * r * 0.6)}L${p(x + l * 0.7, s * w)}L${p(x + l, s * w)}L${p(x + l * 0.95, s * r * 0.6)}Z`).join('');
+  const hull = `M0 0C${p(L * 0.06, -r * 0.35)} ${p(L * 0.14, -r * 0.6)} ${p(L * 0.24, -r * 0.65)}L${p(L * 0.36, -r)}H${p(L * 0.84)}L${p(end, -r * 0.7)}V${p(r * 0.7)}L${p(L * 0.84, r)}H${p(L * 0.36)}L${p(L * 0.24, r * 0.65)}C${p(L * 0.14, r * 0.6)} ${p(L * 0.06, r * 0.35)} 0 0Z`;
+  const top = part(wings) + (delta ? '' : part(small(L * 0.8, L * 0.2, half * 0.56))) + (canard ? part(small(L * 0.2, L * 0.1, half * 0.38)) : '') + part(hull)
+    + part(`M${p(L * 0.15, 0)}C${p(L * 0.18, -r * 0.45)} ${p(L * 0.28, -r * 0.45)} ${p(L * 0.33, 0)}C${p(L * 0.28, r * 0.45)} ${p(L * 0.18, r * 0.45)} ${p(L * 0.15, 0)}Z`)
+    + (fins > 1 ? [-1, 1].map((s) => thin(`M${p(L * 0.72, s * r * 0.85)}L${p(L * 0.9, s * r * 1.15)}`)).join('') : thin(`M${p(L * 0.7, 0)}H${p(L * 0.97)}`)) + (engines > 1 ? thin(`M${p(L * 0.86, 0)}H${p(end)}`) : '');
+  const h = H * 0.3, up = H * 0.45, low = up + h, mid = up + h * 0.5;
+  const side = part(`M${p(L * 0.7, up + h * 0.1)}L${p(L * 0.86, 0)}H${p(L * 0.96)}L${p(L * 0.94, up + h * 0.1)}Z`)
+    + part(`M0 ${p(mid + h * 0.05)}C${p(L * 0.08, mid - h * 0.28)} ${p(L * 0.12, up + h * 0.12)} ${p(L * 0.16, up + h * 0.08)}H${p(L * 0.4)}L${p(L * 0.8, up)}L${p(end, up + h * 0.2)}V${p(up + h * 0.72)}L${p(L * 0.84, low)}H${p(L * 0.34)}L${p(L * 0.2, low - h * 0.18)}C${p(L * 0.1, low - h * 0.22)} ${p(L * 0.04, mid + h * 0.2)} 0 ${p(mid + h * 0.05)}Z`)
+    + part(`M${p(L * 0.15, up + h * 0.1)}C${p(L * 0.19, up - h * 0.42)} ${p(L * 0.27, up - h * 0.42)} ${p(L * 0.36, up + h * 0.06)}Z`)
+    + part(`M${p(x0, mid + h * 0.16)}L${p(x0 + root, mid + h * 0.08)}V${p(mid + h * 0.22)}Z`) + (delta ? '' : part(`M${p(L * 0.82, mid)}L${p(L, mid - h * 0.06)}V${p(mid + h * 0.1)}Z`));
+  return { top, side: side + wheels([[L * 0.24, H * 0.055], [L * 0.6, H * 0.075]], H, low), L, S, H };
+}
 
 // Hubschrauber: L = mit drehenden Rotoren, S = Durchmesser des Hauptrotors
 function heli(L, S, H) {

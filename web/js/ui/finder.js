@@ -9,7 +9,7 @@ import { distance, fmt, h, store } from '../util.js';
 import { paintLayers } from './sidebar.js';
 import { t } from '../i18n.js';
 
-const KINDS = ['Passenger', 'Cargo', 'Business jet', 'Light aircraft', 'Helicopter', 'Glider, balloon, drone', 'Ground vehicle', 'Other'];
+const KINDS = ['Passenger', 'Cargo', 'Business jet', 'Light aircraft', 'Helicopter', 'Military', 'Glider, balloon, drone', 'Ground vehicle', 'Other'];
 const LISTS = ['airline', 'maker', 'model', 'category', 'altitude', 'country'];
 const SORT = {
   near: ['Closest to the middle of the map', (it, v) => distance(v.lat, v.lon, it.lat2 ?? it.lat, it.lon2 ?? it.lon), (x) => `${fmt(x / 1000)} km`],
