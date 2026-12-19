@@ -1,7 +1,3 @@
-// EBENE: UNWETTER UND WARNUNGEN (server/sources/severe.js). Symbol in der Mitte, Umriss der Fläche in der Farbe der Art
-// (Schnee hellblau, Flut blau, Sturm türkis, Tornado lila, Luftraumsperre pink gestrichelt). Umrisse zart, die angeklickte Warnung kräftig.
-// Standard: nur schwere und extreme Warnungen. Kleinere lassen sich über den Filter „Severity“ dazunehmen.
-// Gruppe „Rain radar“: Regenradar von RainViewer als Bild über der Karte (kein Objekt).
 import { CONFIG } from '../config.js';
 import { render, scene, viewer } from '../globe.js';
 import { tile } from '../symbols.js';
@@ -28,7 +24,6 @@ class Severe extends Layer {
   positionAt(it) { return C.Cartesian3.fromDegrees(it.lon, it.lat, 0); }
   toggled() { this.drawAreas(); this.radar(); }
 
-  // Umrisse aller sichtbaren Warnungen neu zeichnen (nur bei neuen Daten oder geändertem Filter)
   drawAreas() {
     if (!this.areas) return;
     this.areas.removeAll();
@@ -49,7 +44,6 @@ class Severe extends Layer {
     render();
   }
 
-  // Regenradar: neuestes Bild von RainViewer, höchstens Zoom 7
   async radar() {
     const want = this.on && this.groups.get('radar').on;
     if (!want) { if (this.radarLayer) { viewer.imageryLayers.remove(this.radarLayer); this.radarLayer = null; render(); } return; }

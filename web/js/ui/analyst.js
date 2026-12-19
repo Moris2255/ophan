@@ -1,9 +1,3 @@
-// KI-ANALYST: unterer Teil der Seitenleiste, Einstellungen im Einstellungsfenster (Abschnitt KI). Man fragt die Karte in normaler Sprache („Was fliegt gerade über Berlin?“),
-// die KI benutzt dafür Werkzeuge (Karte bewegen, Objekte suchen, Ebenen schalten, Wachen anlegen …).
-// Das Modell läuft über den Server (server/ai.js) in der eingebauten Engine: Qwen 4 oder Qwen 4 uncensored.
-// Wachen (server/watch.js) werden jede Minute geprüft, Treffer kommen in die Glocke.
-// Ideenbauer: Ideen werden zu Mods (Karten-Skripte im Programme-Ordner). Die KI baut, testet und bessert nach,
-// bis der Mod läuft (Dranbleiben). Modus oben im Eingabefeld: nur Analyst, beides, nur Ideen.
 import { flyTo } from '../control.js';
 import { borders, getView, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
@@ -24,10 +18,9 @@ import { openNews, play as playNews, searchNews } from './news.js';
 const $ = (id) => document.getElementById(id);
 const MAX_STEPS = 20, MAX_BUILD_STEPS = 20, MAX_SEARCH = 4 * 60e3;
 let state = null, history = [], busy = null, poll = null;
-let mode = store.get('ai.mode', 'both'); // analyst | both | ideas
-export const lastRun = () => history; // für App-Tests: was die KI mit den Werkzeugen gemacht hat
+let mode = store.get('ai.mode', 'both');
+export const lastRun = () => history;
 
-// ---------- Werkzeuge für das Modell ----------
 const pos = (it) => [it.lat2 ?? it.lat, it.lon2 ?? it.lon];
 const layerById = (id) => layers.find((l) => l.id === id);
 const brief = (layer, it) => {
@@ -48,7 +41,6 @@ const brief = (layer, it) => {
 const FACET_TEXT = () => layers.filter((l) => l.facets.length).map((l) => `${l.id}: ${l.facets.map((f) => f.id).join(', ')}`).join('; ');
 const RANK = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
 const facetOf = (l, id) => l?.facets.find((f) => f.id === id || f.name.toLowerCase() === String(id).toLowerCase());
-// Werte unscharf zuordnen: genau, sonst ohne Groß/klein, sonst „enthält“
 function fuzzy(l, f, v) {
   const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase();
   return all.find((x) => x === v) ?? all.find((x) => x.toLowerCase() === low) ?? all.filter((x) => x.toLowerCase().includes(low));
@@ -175,7 +167,6 @@ const RUN = {
     const list = [...l.items.values()].filter((it) => (!kind || it.g === kind) && (RANK[it.sev] ?? 4) <= max
       && (!q || `${it.title} ${it.area} ${it.country} ${it.head ?? ''}`.toLowerCase().includes(q)))
       .sort((a, b) => (RANK[a.sev] ?? 4) - (RANK[b.sev] ?? 4) || (b.from ?? 0) - (a.from ?? 0));
-    // Was gefunden wird, soll auch auf der Karte zu sehen sein
     if (kind) { l.groups.get(kind).on = true; }
     const want = l.filter.severity;
     if (want && list.some((it) => !want.has(it.sev))) l.setFilter('severity', Object.keys(RANK).filter((k) => RANK[k] <= max));
@@ -248,12 +239,8 @@ const RUN = {
   read_mod: ({ name }) => post('/api/mods/read', { name }),
 };
 
-// Züge von A nach B: der Server fragt den Routenplaner, jede Fahrt kommt als fertiger Zug zurück.
-// Was gerade fährt oder bald losfährt, setzt Ophan auf die Karte; den fahrenden Zug wählt es gleich aus.
-// Schiffe nur übers Wasser: Seewege-Netz auf dem Server, Strecke als Zeichnung auf der Karte.
-const seaTrips = new Map(); // Start|Ziel -> Titel der Zeichnung
+const seaTrips = new Map();
 async function seaRoute({ from, to, via = [], draft_m, beam_m, speed_kn, title, date }) {
-  // Kanal als Zwischenhalt, durch den das Schiff nicht passt? Weglassen und sagen warum (Grenzen wie in server/sources/sea.js).
   const LIMITS = [[/panama/i, 'Panama Canal', 15.2, 51.25], [/suez/i, 'Suez Canal', 20.1, 0], [/wolga|volga|don/i, 'Volga-Don Canal', 3.5, 16.6]];
   const skipped = [];
   via = list(via).filter((v) => {
@@ -278,7 +265,6 @@ async function seaRoute({ from, to, via = [], draft_m, beam_m, speed_kn, title, 
     if (r.depth?.shallowest_m != null && (shallowest == null || r.depth.shallowest_m < shallowest.depth_m)) shallowest = { depth_m: r.depth.shallowest_m, ...r.depth.at };
     if (r.depth?.too_shallow_for_draft) shallow.push(...r.depth.too_shallow_for_draft);
   }
-  // Zwischenhalte, die nur geraten sind, machen oft riesige Umwege: dann warnen
   let detour;
   if (stops.length > 2) {
     const a = stops[0].p, b = stops.at(-1).p;
@@ -286,7 +272,6 @@ async function seaRoute({ from, to, via = [], draft_m, beam_m, speed_kn, title, 
     if (d?.ok && km > d.km * 1.3) detour = `The via stops make the trip ${Math.round(km - d.km)} km longer than the usual sea way (${d.km} km${d.passages.length ? ` through ${d.passages.join(', ')}` : ''}). Keep them only if a source names them; otherwise call sea_route once more without via.`;
   }
   const name = String(title || `${stops[0].n} → ${stops.at(-1).n}`).slice(0, 80);
-  // Dieselbe Fahrt nochmal berechnet? Alte Linie weg, sonst liegen zwei Routen übereinander.
   const trip = `${stops[0].n}|${stops.at(-1).n}`;
   if (seaTrips.has(trip) && seaTrips.get(trip) !== name) removeDrawing(seaTrips.get(trip));
   seaTrips.set(trip, name);
@@ -342,8 +327,6 @@ async function findTrains({ from, to }) {
   };
 }
 
-// Orte per Name nachschlagen, dann zeichnen. Was nicht gefunden wird, meldet die KI zurück.
-// Kleine Modelle schicken Listen manchmal als Text ("[...]" oder "A, B"): beides annehmen.
 const list = (v) => { if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = v.split(/\s*[,;]\s*/); } } return Array.isArray(v) ? v : v ? [v] : []; };
 async function drawOnMap({ title, items = [], sources = [] }) {
   const out = [], missing = [];
@@ -351,7 +334,6 @@ async function drawOnMap({ title, items = [], sources = [] }) {
   for (let it of list(items).slice(0, 40)) {
     if (typeof it !== 'object' || !it) continue;
     it = { ...it, places: list(it.places ?? it.place), coords: list(it.coords) };
-    // Nur ein Name ("Homeport: San Diego, CA")? Dann den Namen als Ort nehmen.
     if (!it.places.length && !it.coords.length && it.name) it.places = [String(it.name).replace(/^[^:]{0,30}:\s*/, '').split(/\s*[/(–]\s*/)[0].trim()];
     let coords = (it.coords ?? []).filter((c) => Array.isArray(c) && Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180).map(([a, b]) => [+a, +b]);
     if (it.places?.length) {
@@ -368,7 +350,6 @@ async function drawOnMap({ title, items = [], sources = [] }) {
   return { ok: true, drawn: out.length, places_not_found: missing.length ? missing : undefined, next: missing.length ? 'Places not found are left out. Do not draw again unless something important is missing (then use coords).' : 'Done drawing, now answer.' };
 }
 
-// Mod speichern, starten und prüfen: Fehler beim Start, Fehler beim Laden der Ebenen, wie viele Punkte.
 async function buildMod(args) {
   const { id } = await post('/api/mods', args);
   const errors = [], catchErr = (e) => errors.push(String(e.reason?.message ?? e.message ?? e.reason ?? e).slice(0, 300));
@@ -380,7 +361,7 @@ async function buildMod(args) {
     if (!p) return { ok: false, error: 'mod not found after saving' };
     const own = () => layers.filter((l) => l.id.startsWith(`p-${id}-`));
     for (let i = 0; i < 30 && own().some((l) => !l.loaded && !l.error) && !errorOf(p); i++) await new Promise((ok) => setTimeout(ok, 300));
-    await new Promise((ok) => setTimeout(ok, 800)); // späte Fehler abwarten
+    await new Promise((ok) => setTimeout(ok, 800));
     const error = errorOf(p), list = own().map((l) => ({ layer: l.name, points: l.count, error: l.error || undefined }));
     const buttons = document.querySelectorAll('#tools-own button').length;
     const ok = !error && !errors.length && list.every((l) => !l.error);
@@ -418,7 +399,6 @@ const BUILD_RULES = `Building a mod: write the code, call build_mod, read the te
 When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
 ${MOD_API}`;
 
-// Hier darf nichts stehen, was sich von Frage zu Frage ändert (Uhrzeit, Zahlen …): Sonst liest die Engine bei jedem Schritt alles neu (75 s statt 3 s).
 const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains and buses, satellites, severe weather warnings, public webcams, live news and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
@@ -432,14 +412,9 @@ Public reporting about wars and conflicts is fine to summarize and draw. Do not 
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
 ${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}The current time stands at the end of each question. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
 
-// ---------- Ablauf einer Frage ----------
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
 
-// Manchmal schickt die Engine Werkzeug-Aufrufe als Rohtext (vor allem mehrere auf einmal):
-// <tool_call><function=name><parameter=x>wert</parameter></function></tool_call> oder <tool_call>{"name":…,"arguments":{…}}</tool_call>.
-// Die werden hier selbst gelesen, statt den Rohtext als Antwort zu zeigen.
 const value = (v) => { v = v.replace(/^\n|\n$/g, ''); try { const j = JSON.parse(v); return typeof j === 'object' || typeof j === 'number' || typeof j === 'boolean' ? j : v; } catch { return v; } };
-// Rohtext-Aufrufe raus, die sollen nie im Chat stehen.
 export const noCalls = (s) => clean((s || '').replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, ''));
 const NO_TOOLS = 'You cannot use tools any more. Answer my question now in plain text with what you already found. If you did not find it, say so briefly.';
 export function rawCalls(content) {
@@ -450,7 +425,7 @@ export function rawCalls(content) {
     if (fn) {
       name = fn[1]; args = {};
       for (const [, k, v] of fn[2].matchAll(/<parameter=([\w-]+)>([\s\S]*?)<\/parameter>/g)) args[k] = value(v);
-      if (!fn[0].endsWith('</function>') && !Object.keys(args).length) continue; // abgeschnitten
+      if (!fn[0].endsWith('</function>') && !Object.keys(args).length) continue;
     } else {
       try { const j = JSON.parse(body.trim()); name = j.name; args = j.arguments ?? j.parameters ?? {}; } catch { continue; }
     }
@@ -469,7 +444,6 @@ async function ask(text) {
   const show = (s) => { if (status.textContent !== s) { status.textContent = s; scroll(); } };
   const step = (s) => { now = s; since = Date.now(); show(s); };
   const secs = (s) => { const n = Math.round((Date.now() - since) / 1000); return n < 5 ? s : `${s} · ${n} s`; };
-  // Einmal pro Sekunde nachsehen, was die Engine gerade macht: laden, lesen, schreiben
   const ticker = setInterval(async () => {
     const d = asking ? await api('/api/ai/live').catch(() => ({})) : {}, pct = d.part == null ? '' : ` ${Math.round(d.part * 100)} %`;
     if (busy !== ctl) return;
@@ -487,8 +461,6 @@ async function ask(text) {
     let builds = 0, repeats = 0;
     const done = new Set();
     for (let i = 0; i < max; i++) {
-      // Dreht sich das Modell im Kreis (gleicher Aufruf immer wieder), muss es jetzt ohne Werkzeuge antworten.
-      // Auch nach 4 Minuten Suchen ist Schluss (außer beim Bauen). Die Werkzeugliste bleibt dabei stehen, sonst müsste die Engine alles neu lesen.
       const last = repeats >= 3 || i === max - 1 || (!builds && Date.now() - begun > MAX_SEARCH);
       history = trim(history);
       let { message } = await talk(last ? [...history, { role: 'user', content: NO_TOOLS }] : history);
@@ -496,7 +468,7 @@ async function ask(text) {
       if (!message.tool_calls?.length && /<tool_call>/.test(message.content || '')) {
         const calls = last ? [] : rawCalls(message.content), rest = noCalls(message.content);
         if (calls.length) message = { ...message, tool_calls: calls, content: rest };
-        else if (!rest) { // will noch Werkzeuge, darf aber nicht mehr: einmal deutlich bitten, jetzt zu antworten
+        else if (!rest) {
           const again = await talk([...history, { role: 'user', content: NO_TOOLS }]);
           message = { role: 'assistant', content: noCalls(again.message?.content) || t('I could not finish this. Please ask again in other words.') };
         } else message = { ...message, content: rest };
@@ -507,19 +479,19 @@ async function ask(text) {
       for (const call of message.tool_calls) {
         const name = call.function?.name;
         let args = {}, result;
-        try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* leer lassen */ }
+        try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
         if (name === 'build_mod') builds++;
         step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
         const sig = `${name} ${JSON.stringify(args)}`;
         if (done.has(sig) && name !== 'build_mod') { repeats++; result = { error: 'You already made exactly this call, the result is above. Do not repeat it: use what you have, try different words, or answer now.' }; } else {
           try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
-          if (!result?.error) done.add(sig); // ein Aufruf, der fehlschlug (z. B. Zeitüberschreitung), darf nochmal
+          if (!result?.error) done.add(sig);
         }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
         ctl.signal.throwIfAborted();
       }
       step(t('Thinking…'));
-      if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); } // nur falls auch ohne Werkzeuge nichts kam
+      if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); }
     }
   } catch (err) {
     status.remove();
@@ -535,10 +507,8 @@ const TOOL_TEXT = {
   get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
-// ---------- Oberfläche ----------
 let log, input, sendBtn, watchBox, setBox, noteBox;
 const scroll = () => { log.scrollTop = log.scrollHeight; };
-// **fett** wird fett, Überschriften-Rauten fallen weg. Kein HTML aus der Antwort, nur Text.
 const rich = (text) => text.replace(/^#{1,6}\s+/gm, '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('strong', {}, part) : part));
 function addBubble(kind, text) {
   const el = h('div', { class: `msg msg-${kind}` }, ...(kind === 'ai' ? rich(text) : [text]));
@@ -562,7 +532,7 @@ function paintInput() {
 
 async function paintWatches() {
   let list = [];
-  try { ({ list } = await api('/api/watches')); } catch { /* Server startet noch */ }
+  try { ({ list } = await api('/api/watches')); } catch {}
   watchBox.hidden = !list.length;
   watchBox.replaceChildren(h('div', { class: 'ai-sub' }, icon('eye', 14), t('Watches')),
     ...list.map((w) => h('div', { class: 'watch' },
@@ -583,7 +553,6 @@ function watchLine(w) {
   return [t(w.minLevel === 'red' ? 'Red disasters' : 'Disasters'), where].join(' · ');
 }
 
-// Einstellungen (Fenster, Abschnitt KI): eingebaute Engine mit genau zwei Modellen.
 function paintSettings() {
   if (!state || !setBox) return;
   const s = state, e = s.engine, rows = [];
@@ -630,7 +599,6 @@ async function refresh() {
   $('ai-setup-hint').hidden = !!ready;
 }
 
-// Chat leeren: kleines Symbol im Eingabefeld, nur sichtbar, wenn etwas im Chat steht
 let clearBtn;
 const paintClear = () => { if (clearBtn) clearBtn.hidden = !log.children.length || !!busy; };
 function clearChat() {
@@ -641,7 +609,6 @@ function clearChat() {
   input.focus();
 }
 
-// Beim ersten getippten Zeichen schon laden, dann ist die Engine beim Abschicken bereit
 let warmed = 0;
 function warm() {
   const e = state?.engine;
@@ -667,7 +634,7 @@ export function initAnalyst() {
   paintInput();
   paintWatches();
   onDrawings(paintNotes); paintNotes(drawings());
-  refresh().then(() => { // Lagebild nur, wenn eingeschaltet (Standard: aus)
+  refresh().then(() => {
     if (state?.briefing) setTimeout(() => ask(t('Give me a short briefing: the most important alerts right now, in three sentences.')), 15_000);
   });
   setInterval(() => { if (!document.hidden) paintWatches(); }, 60_000);

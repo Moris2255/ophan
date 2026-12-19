@@ -1,7 +1,3 @@
-// Upscaler im Hintergrund: bekommt einen Bildausschnitt, gibt ihn viermal so groß und schärfer zurück.
-// Modell: Real-ESRGAN „general x4v3“ (BSD-3), auf halbe Genauigkeit verkleinert. Es rät passende Kanten, echte neue Details kann es nicht wissen.
-// Kleine Autos (wenige Bildpunkte) hält es für Flecken und malt schwarze Punkte. Deshalb kommt an jedem erkannten Fahrzeug das echte Kamerabild
-// wieder darüber, weich auslaufend: je kleiner das Auto, desto mehr davon.
 import * as ort from '/vendor/ort/ort.webgpu.bundle.min.mjs';
 
 ort.env.wasm.wasmPaths = '/vendor/ort/';
@@ -11,7 +7,7 @@ const X = 4, inC = new OffscreenCanvas(16, 16), inG = inC.getContext('2d', { wil
 let session = null, outC = null, outG = null;
 
 const maskC = new OffscreenCanvas(16, 16), maskG = maskC.getContext('2d');
-const real = (px) => Math.max(0.15, Math.min(0.85, 0.85 - ((px - 24) / 66) * 0.7)); // Höhe in Kamera-Bildpunkten → Anteil des echten Bildes
+const real = (px) => Math.max(0.15, Math.min(0.85, 0.85 - ((px - 24) / 66) * 0.7));
 function keepCars(image, cars, W, H) {
   if (!cars.length) return;
   if (maskC.width !== W || maskC.height !== H) { maskC.width = W; maskC.height = H; } else maskG.clearRect(0, 0, W, H);
@@ -38,7 +34,7 @@ async function run(image, cars) {
   for (let i = 0, j = 0; i < n; i++, j += 4) { x[i] = d[j] / 255; x[n + i] = d[j + 1] / 255; x[2 * n + i] = d[j + 2] / 255; }
   const { y } = await session.run({ x: new ort.Tensor('float32', x, [1, 3, h, w]) });
   const p = y.data, W = w * X, H = h * X, N = W * H, pic = new ImageData(W, H), o = pic.data;
-  for (let i = 0, j = 0; i < N; i++, j += 4) { o[j] = p[i] * 255; o[j + 1] = p[N + i] * 255; o[j + 2] = p[2 * N + i] * 255; o[j + 3] = 255; } // begrenzt sich selbst auf 0…255
+  for (let i = 0, j = 0; i < N; i++, j += 4) { o[j] = p[i] * 255; o[j + 1] = p[N + i] * 255; o[j + 2] = p[2 * N + i] * 255; o[j + 3] = 255; }
   if (outC?.width !== W || outC.height !== H) { outC = new OffscreenCanvas(W, H); outG = outC.getContext('2d'); }
   outG.putImageData(pic, 0, 0);
   keepCars(image, cars, W, H);

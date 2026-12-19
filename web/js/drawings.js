@@ -1,7 +1,3 @@
-// KI-NOTIZEN: was die KI aus Recherchen auf die Karte zeichnet (Punkte, Gebiete, Routen).
-// Bewusst nichts „auf den Boden geklebt“ (clampToGround/CLAMP_TO_GROUND): das rechnet Cesium bei jeder
-// Bewegung neu und flackert beim Rauszoomen. Ohne Gelände liegt Höhe 0 ohnehin auf der Erde.
-// Jede Zeichnung hat Titel, Datum und Quellen. Bleibt nach dem Neustart, bis man sie löscht.
 import { render, viewer } from './globe.js';
 import { store } from './util.js';
 

@@ -1,6 +1,3 @@
-// RECHERCHE FÜR DIE KI: im Netz suchen und Seiten lesen.
-// Suche: öffentliche RSS-Feeds von Bing (Nachrichten und Web), nur für privaten, nicht kommerziellen Gebrauch,
-// dazu Wikipedia. Lesen: nur öffentliche https-Seiten, nie Adressen im eigenen Netz.
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { cached, get, report } from './util.js';
@@ -17,7 +14,7 @@ const tag = (xml, name) => unescape(xml.match(new RegExp(`<${name}[^>]*>([\\s\\S
 export function parseRss(xml) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, it]) => {
     let url = tag(it, 'link');
-    try { url = new URL(url).searchParams.get('url') || url; } catch { /* Link so lassen */ }
+    try { url = new URL(url).searchParams.get('url') || url; } catch {}
     const date = Date.parse(tag(it, 'pubDate'));
     return { title: tag(it, 'title'), url, source: tag(it, 'News:Source') || undefined, date: date ? new Date(date).toISOString().slice(0, 10) : undefined, text: tag(it, 'description').slice(0, 300) };
   }).filter((r) => /^https?:\/\//.test(r.url));
@@ -37,11 +34,10 @@ export async function search({ query, kind = 'news', lang = 'en' }) {
   const sort = kind === 'web' ? '' : '&qft=sortbydate%3d%221%22';
   const e = await cached(`bing-${kind}-${l}-${q}`, 10 * 60e3, async () => parseRss(await get(
     `https://www.bing.com/${path}?format=rss&setlang=${l}&cc=${l === 'de' ? 'DE' : 'US'}${sort}&q=${encodeURIComponent(q)}`, { type: 'text', headers: { 'User-Agent': 'Mozilla/5.0 (Ophan)' } })).slice(0, 10));
-  if (!e.value.length && kind === 'web') return search({ query: q, kind: 'news', lang: l }); // Web-Feed ist manchmal leer
+  if (!e.value.length && kind === 'web') return search({ query: q, kind: 'news', lang: l });
   return e.value;
 }
 
-// Keine Adressen im eigenen Netz (Router, andere Programme auf dem PC).
 const privateIp = (ip) => (net.isIPv4(ip)
   ? /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip)
   : /^(::1?$|f[cd]|fe80|::ffff:(10|127|192\.168|169\.254)\.)/i.test(ip));
@@ -60,7 +56,7 @@ export async function read({ url }) {
   try { u = new URL(String(url)); } catch { throw fail('invalid address'); }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw fail('only web pages');
   const wiki = u.hostname.match(/^(\w+)\.wikipedia\.org$/);
-  if (wiki && u.pathname.startsWith('/wiki/')) { // Wikipedia direkt als Text
+  if (wiki && u.pathname.startsWith('/wiki/')) {
     const title = decodeURIComponent(u.pathname.slice(6));
     const d = await get(`https://${wiki[1]}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&redirects=1&titles=${encodeURIComponent(title)}`);
     const p = Object.values(d.query.pages)[0];

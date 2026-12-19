@@ -1,29 +1,22 @@
-// Kleine Helfer für alle Datenquellen: Abruf, Zwischenspeicher, Status.
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
-// Hier liegen zwischengespeicherte Daten (Satellitenbahnen, Kameralisten ...).
 export const DATA_DIR = process.env.OPHAN_DATA || path.join(ROOT, 'daten');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-// ---------- Einstellungen (Schlüssel usw., kommt nie ins Git) ----------
 const SETTINGS_FILE = process.env.OPHAN_SETTINGS || path.join(ROOT, 'einstellungen.json');
 export const settings = {
   aisstreamKey: '', contact: '',
-  // KI-Analyst (server/ai.js)
   aiProvider: 'builtin', aiModel: '', aiLocalUrl: '', nvidiaKey: '', aiEngine: '', aiEngineModel: '', aiBriefing: '',
-  // Kostenlose Schlüssel für weitere Kamera-Quellen, je Quelle (server/sources/cameras.js)
   keys: {},
 };
-try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch { /* noch keine da */ }
+try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch {}
 
-// Schlüssel verschlüsselt speichern: In der EXE gibt electron.js nach dem Start Windows' eigene Verschlüsselung (DPAPI) her.
-// In der Datei steht dann „dpapi:…“, nur dieses Windows-Konto auf diesem PC kann es lesen. Ohne (Tests, node) bleibt alles wie es ist.
 const SECRETS = ['aisstreamKey', 'nvidiaKey'];
 const SEALED = 'dpapi:';
 let vault = null, writing = Promise.resolve();
-const lost = new Map(); // nicht lesbare Schlüssel (anderes Profil): verschlüsselt behalten statt überschreiben, Pfad → Wert
+const lost = new Map();
 const secretPairs = (o) => [...SECRETS.map((k) => [o, k]), ...Object.keys(o.keys ?? {}).map((k) => [o.keys, k])];
 export async function useVault(v) {
   vault = v;
@@ -34,7 +27,7 @@ export async function useVault(v) {
     if (!x.startsWith(SEALED)) { plain = true; continue; }
     try { o[k] = (await vault.decryptStringAsync(Buffer.from(x.slice(SEALED.length), 'base64'))).result; } catch { o[k] = ''; lost.set(o === settings ? k : `keys.${k}`, x); }
   }
-  if (plain) await write(); // alte Klartext-Schlüssel einmalig verschlüsseln
+  if (plain) await write();
 }
 async function write() {
   const out = { ...settings, keys: { ...(settings.keys ?? {}) } };
@@ -42,7 +35,7 @@ async function write() {
   for (const [p, v] of lost) { const [o, k] = p.startsWith('keys.') ? [out.keys, p.slice(5)] : [out, p]; if (!o[k]) o[k] = v; }
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(out, null, 2));
 }
-export const settingsSaved = () => writing; // für Tests
+export const settingsSaved = () => writing;
 export function saveSettings(patch) {
   for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') { settings[k] = patch[k].trim().slice(0, 400); lost.delete(k); }
   if (patch.keys && typeof patch.keys === 'object') {
@@ -56,13 +49,11 @@ export function saveSettings(patch) {
   writing = writing.then(write).catch((err) => console.error('[error] settings', err.message));
 }
 
-// ---------- Status je Datenquelle (Reiter „Datenquellen“) ----------
 export const status = {};
 export function report(id, patch) {
   status[id] = { ...status[id], ...patch };
 }
 
-// ---------- Abruf ----------
 export async function get(url, { type = 'json', timeout = 30000, headers = {} } = {}) {
   const contact = settings.contact ? ` (${settings.contact})` : '';
   const res = await fetch(url, {
@@ -75,9 +66,6 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
   return res.text();
 }
 
-// ---------- Zwischenspeicher ----------
-// Holt Daten höchstens alle `ttl` ms. Fällt die Quelle aus, gibt es den letzten
-// guten Stand weiter und macht erst nach `retry` ms einen neuen Versuch.
 const mem = new Map();
 const MAX_ENTRIES = 300;
 
@@ -86,7 +74,7 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000 } = {
   let e = mem.get(key);
   if (!e) {
     e = { time: 0, value: undefined, pending: null, failed: 0, error: null, disk };
-    if (disk) try { Object.assign(e, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { /* leer */ }
+    if (disk) try { Object.assign(e, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch {}
     mem.set(key, e);
     if (mem.size > MAX_ENTRIES) {
       for (const [k, v] of mem) if (!v.disk && !v.pending && k !== key) { mem.delete(k); break; }

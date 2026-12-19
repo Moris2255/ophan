@@ -1,7 +1,3 @@
-// Sprache der Oberfläche. Geschrieben wird auf Englisch, t('…') holt bei Deutsch die Übersetzung.
-// Neuer Text: im Code t('English text') schreiben und hier unter DE die deutsche Fassung eintragen.
-// Platzhalter: t('Open {name}', { name }) und in der Übersetzung ebenfalls {name}.
-// Neue Sprache: eigene Liste wie DE anlegen, in LANGS eintragen.
 const read = () => { try { return JSON.parse(localStorage.getItem('ophan.lang')); } catch { return null; } };
 
 export const LANGS = [['en', 'English'], ['de', 'Deutsch']];
@@ -452,7 +448,6 @@ const DE = {
   "{t} °C · feels like {f} °C": "{t} °C · gefühlt {f} °C",
   "{v} km/h from {dir} · gusts {g} km/h": "{v} km/h aus {dir} · Böen {g} km/h",
   "{w} at the map centre": "{w} in der Kartenmitte",
-  // Texte vom Server (Reiter „Sources“, Fehlermeldungen)
   "Flights worldwide": "Flüge weltweit",
   "every 15 min": "alle 15 min",
   "Flights in view": "Flüge im Ausschnitt",
@@ -491,7 +486,6 @@ const DE = {
   "Hong Kong (TD)": "Hongkong (TD)",
   "New Zealand (NZTA)": "Neuseeland (NZTA)",
   "Singapore (LTA)": "Singapur (LTA)",
-  // Meldungen
   "Alerts": "Meldungen",
   "{n} alerts": "{n} Meldungen",
   "Squawk {code}: {meaning}": "Squawk {code}: {meaning}",
@@ -522,7 +516,6 @@ const DE = {
   "no response": "keine Antwort",
   "adsb.fi (emergency codes)": "adsb.fi (Notfall-Codes)",
   "USGS Earthquakes": "USGS Erdbeben",
-  // Einstellungen, Leiste
   "On start": "Beim Start",
   "General": "Allgemein",
   "AI": "KI",
@@ -542,7 +535,6 @@ const DE = {
   "Starts with your first question": "Startet mit der ersten Frage",
   "{gb} GB": "{gb} GB",
   "Layers and analyst": "Ebenen und Analyst",
-  // Sperre
   "Map": "Karte",
   "Show all": "Alle zeigen",
   "Hide all": "Alle ausblenden",
@@ -613,7 +605,6 @@ const DE = {
   "Set a password first, as a backup if the key is lost": "Zuerst ein Passwort festlegen, als Ersatz, falls der Schlüssel verloren geht",
   "this key looks copied (counter)": "Dieser Schlüssel sieht kopiert aus (Zähler)",
   "locked": "gesperrt",
-  // KI-Analyst und Wachen
   "Searching the web…": "Sucht im Netz…",
   "Reading a source…": "Liest eine Quelle…",
   "Drawing on the map…": "Zeichnet auf die Karte…",
@@ -709,7 +700,6 @@ const DE = {
   "engine stopped": "Engine wurde beendet",
   "an aircraft watch needs a place (lat/lon)": "eine Flugzeug-Wache braucht einen Ort",
   "at most 20 watches": "höchstens 20 Wachen",
-  // Erd-Daten (ui/earth.js, server/sources/earth.js)
   "Earth data from NASA satellites": "Erd-Daten von NASA-Satelliten",
   "Earth data": "Erd-Daten",
   "Real images and measurements from weather and Earth satellites": "Echte Bilder und Messwerte von Wetter- und Erd-Satelliten",
@@ -781,7 +771,6 @@ export function t(text, vars) {
   return out;
 }
 
-// Feste Texte in index.html: data-t (Inhalt), data-t-title, data-t-placeholder, data-t-label (aria-label)
 export function translatePage(root = document) {
   document.documentElement.lang = lang;
   if (!TABLE) return;

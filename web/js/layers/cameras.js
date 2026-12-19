@@ -1,4 +1,3 @@
-// EBENE: ÖFFENTLICHE KAMERAS (nur offiziell von Behörden veröffentlichte)
 import { CONFIG } from '../config.js';
 import { tile } from '../symbols.js';
 import { api, coord, distance } from '../util.js';
@@ -7,7 +6,6 @@ import { t } from '../i18n.js';
 
 class Cameras extends Layer {
   start() {
-    // reload() = sofort neu holen (z. B. nach neuem Schlüssel). Lädt der Server noch eine große Liste, in 30 s nochmal.
     this.reload = poll(this, 6 * 3600e3, async () => {
       const d = await api('/api/cameras'), ids = new Set();
       for (const c of d.list) { ids.add(c.id); this.put(c.id, c); }
@@ -29,7 +27,6 @@ class Cameras extends Layer {
   }
 }
 
-// Art der Kamera: bei Windy aus den Kategorien, sonst aus Quelle und Namen. Alle Behörden-Quellen sind Verkehrskameras.
 const WINDY_KIND = { traffic: 'Road / traffic', city: 'City', square: 'City', building: 'City', beach: 'Beach', coast: 'Beach', mountain: 'Mountain', forest: 'Landscape', landscape: 'Landscape', meteo: 'Weather', airport: 'Airport', harbor: 'Harbor / port', marina: 'Harbor / port', lake: 'Lake / river', river: 'Lake / river', sportArea: 'Sports', resort: 'Resort', camping: 'Resort', island: 'Beach', golf: 'Sports', village: 'City', park: 'Landscape', water: 'Lake / river', indoor: 'Indoor', underwater: 'Underwater', animals: 'Animals', bridge: 'Bridge', observatory: 'Weather', pool: 'Sports' };
 export function kindsOf(it) {
   if (it.cats?.length) return [...new Set(it.cats.map((c) => WINDY_KIND[c]).filter(Boolean))].map((k) => t(k));
@@ -50,7 +47,6 @@ export const CAMERA_FACETS = [
 ];
 
 const image = tile('cctv', CONFIG.colors.cameras);
-// Eine Gruppe je Quelle (gleiche ids wie in server/sources/cameras.js). Quellen mit Schlüssel bleiben leer, bis einer da ist.
 const GROUPS = [
   ['windy', t('Webcams worldwide (Windy)')],
   ['california', t('California (live video)')], ['london', t('London (video)')], ['finland', t('Finland')], ['iceland', t('Iceland')],
@@ -62,9 +58,7 @@ const GROUPS = [
   ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'],
 ];
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
-export const usable = (c) => !!(c.images.length || c.stream || c.video || c.lookup); // hat (oder holt) ein Bild
-// Nächste Kamera zu einem Ort (für „Kamera in der Nähe“ bei Zügen, Bussen, Schiffen, tief fliegenden Flugzeugen).
-// Es wird nur der Ort verglichen, niemand wird erkannt oder über Kameras hinweg verfolgt.
+export const usable = (c) => !!(c.images.length || c.stream || c.video || c.lookup);
 export function nearestCamera(lat, lon, maxKm = 3) {
   const layer = cameras;
   let best = null, bestD = maxKm * 1000;
@@ -78,7 +72,6 @@ export function nearestCamera(lat, lon, maxKm = 3) {
   return best && { cam: best, m: Math.round(bestD) };
 }
 
-// Die n nächsten anderen Kameras (für die Seiten der Großansicht), nur Ort, niemand wird verfolgt.
 export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180))), out = [];
   for (const c of cameras.items.values()) {
@@ -88,7 +81,6 @@ export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
     if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
   }
   out.sort((a, b) => a.m - b.m);
-  // Ist die Kamera selbst live, zuerst Live-Kameras nehmen (Standbilder nur, wenn es nicht genug gibt)
   const live = out.filter(({ cam: c }) => c.stream || c.video);
   return (not?.stream || not?.video) && live.length ? [...live, ...out.filter((x) => !live.includes(x))].slice(0, n) : out.slice(0, n);
 }

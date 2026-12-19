@@ -1,7 +1,3 @@
-// Erd-Daten von NASA GIBS (Global Imagery Browse Services): fertige Kartenbilder der Satelliten, ein Bild pro Tag seit etwa 2000,
-// frei und ohne Schlüssel. Wolken kommen als Weltkarte aus allen Wettersatelliten von EUMETSAT (alle 3 Stunden).
-// Ophan setzt je Kachel die Tage einer Ebene selbst übereinander (eine Anfrage statt bis zu vier, der Browser schafft nur
-// 6 gleichzeitig), glättet Ränder und liest auf Wunsch den Messwert an einem Punkt (Farbe → Wert über die Farbtabelle).
 import zlib from 'node:zlib';
 import { cached, get, report } from '../util.js';
 
@@ -10,17 +6,12 @@ const EUM = 'https://view.eumetsat.int/geoserver';
 report('eumetsat', { name: 'EUMETSAT', what: 'Earth data: clouds of the whole world', every: 'when shown', link: 'https://view.eumetsat.int' });
 report('gibs', { name: 'NASA GIBS', what: 'Earth data: satellite photos, fires, temperatures, snow, air', every: 'when shown', link: 'https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api' });
 
-// Was es gibt. parts: neueste Quelle zuerst, ältere Tage fallen auf die nächste zurück (from = erster Tag).
-// stack: so viele Tage liegen übereinander (neuester oben), damit Lücken (Nacht, Wolken, noch nicht überflogen) vom Vortag gefüllt werden.
-// live: immer das neueste Bild statt Tage, der Datum-Regler gilt dann nicht.
-// fix: 'black' = Schwarz ist „kein Bild“ (durchsichtig, Ränder weich), 'clouds' = Wärmebild → weiße Wolken, klarer Himmel durchsichtig.
 export const LAYERS = [
   { id: 'photo', name: 'Satellite photo', icon: 'camera', what: 'Real colour photo: clouds, snow, smoke, sand', res: '375 m', every: 'daily', stack: 3, fix: 'black', parts: [
     { id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor', by: 'VIIRS, NOAA-20', wms: true, max: 9 },
     { id: 'MODIS_Terra_CorrectedReflectance_TrueColor', by: 'MODIS, Terra', wms: true, max: 9 }] },
   { id: 'clouds', name: 'Clouds', icon: 'cloud', what: 'All clouds on Earth from five weather satellites. Bright = high and thick', res: '4 km', every: 'every 3 hours', live: true, fix: 'clouds', parts: [
     { id: 'mumi:worldcloudmap_ir108', by: 'Meteosat, GOES, Himawari', eum: true, max: 6 }] },
-  // Black Marble täglich: Mondlicht, Wolken und Lücken schon herausgerechnet, darum ohne Kanten zwischen den Überflügen.
   { id: 'night', name: 'Earth at night', icon: 'moon', what: 'City lights and light pollution. Clouds and moonlight are already removed', res: '500 m', every: 'daily', fix: 'glow', parts: [
     { id: 'VIIRS_NOAA20_GapFilled_BRDF_Corrected_DayNightBand_Radiance', by: 'VIIRS Black Marble, NOAA-20', ext: 'png', max: 8 }] },
   { id: 'fires', name: 'Fires and heat spots', icon: 'flame', what: 'Places the satellite saw burning', res: '375 m', every: 'daily', stack: 2, parts: [
@@ -50,7 +41,6 @@ const PARTS = new Map(LAYERS.flatMap((l) => l.parts.map((p) => [p.id, p])));
 const BY_ID = new Map(LAYERS.map((l) => [l.id, l]));
 const credit = (p) => (p.eum ? 'EUMETSAT' : 'NASA GIBS');
 
-// ---------- Welche Tage gibt es? (aus der Liste von GIBS, alle 3 Stunden) ----------
 const day = (s) => s.slice(0, 10);
 export function parseDates(xml, ids) {
   const out = {};
@@ -75,7 +65,6 @@ async function dates() {
   return e.value;
 }
 
-// Wolken von EUMETSAT: die Zeitangabe der Ebene (Anfang/Ende/Abstand) steht in der Liste des Kartendienstes.
 export function eumTime(xml, id) {
   const i = xml.indexOf(`<Name>${id}</Name>`);
   if (i < 0) return null;
@@ -95,7 +84,6 @@ async function eumDates(id) {
   return e.value?.[id] ?? null;
 }
 
-// Wolken alle 10 Minuten: die Liste ist dafür zu träge, GIBS sagt bei „default“ im Kopf der Antwort, welches Bild es ist.
 async function liveTime(id) {
   const e = await cached(`gibs-live-${id}`, 5 * 60e3, async () => {
     const res = await fetch(`${GIBS}/wmts/epsg3857/best/${id}/default/default/GoogleMapsCompatible_Level6/0/0/0.png`, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Ophan/0.9' } });
@@ -123,7 +111,6 @@ export async function layers() {
   return { list, credit: 'NASA GIBS (ESDIS), EUMETSAT' };
 }
 
-// ---------- Kacheln ----------
 const crc = (() => {
   const t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   return (buf) => { let c = 0xffffffff; for (const b of buf) c = t[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -134,7 +121,6 @@ function chunk(type, data) {
   const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
   return Buffer.concat([len, td, c]);
 }
-// leere Kachel (1×1, durchsichtig) für Tage oder Stellen ohne Bild, damit Cesium nicht immer wieder nachfragt
 const EMPTY = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
   chunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0])), chunk('IDAT', zlib.deflateSync(Buffer.alloc(5))), chunk('IEND', Buffer.alloc(0))]);
 
@@ -152,7 +138,7 @@ function source(p, time, z, x, y) {
     + `&LAYERS=${p.id}&TIME=${day(time)}&BBOX=${w},${n - size},${w + size},${n}`;
 }
 
-const tiles = new Map(); // kleine Ablage für die Messwerte (gleiche Kachel, viele Punkte)
+const tiles = new Map();
 async function fetchTile(p, time, z, x, y) {
   const key = `${p.id}/${time}/${z}/${x}/${y}`;
   if (tiles.has(key)) return tiles.get(key);
@@ -160,7 +146,6 @@ async function fetchTile(p, time, z, x, y) {
     const res = await fetch(source(p, time, z, x, y), { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.9' } });
     const type = res.headers.get('content-type') ?? '';
     const body = Buffer.from(await res.arrayBuffer());
-    // GIBS antwortet bei fehlenden Tagen mit 400/404 oder einer XML-Fehlermeldung
     if (!res.ok || !type.startsWith('image/')) return { type: 'image/png', body: EMPTY, empty: true };
     return { type, body };
   })();
@@ -178,10 +163,8 @@ function check(id, time, z, x, y) {
 }
 
 const back = (d, n) => new Date(Date.parse(d) - n * 86400e3).toISOString().slice(0, 10);
-// Welche Quelle gilt an dem Tag? Neueste zuerst, ältere Tage fallen auf ältere Satelliten zurück.
 function partAt(l, d, known) { return l.parts.find((p) => d >= (known[p.id]?.from ?? '0000')) ?? l.parts.at(-1); }
 
-// Eine fertige Kachel einer Ebene: die Tage des Stapels gleichzeitig holen, neuester oben, Ränder geglättet.
 const done = new Map();
 async function layerTile(l, time, z, x, y) {
   const key = `${l.id}/${time}/${z}/${x}/${y}`;
@@ -202,18 +185,15 @@ async function layerTile(l, time, z, x, y) {
   return job;
 }
 
-// /api/earth/tile/<Ebene>/<Zeit>/<z>/<x>/<y>
 export async function tile(res, pathname) {
   const [id, time, z, x, y] = pathname.split('/').slice(4).map(decodeURIComponent);
   const l = check(id, time, +z, +x, +y);
   const t = await layerTile(l, time, +z, +x, +y);
-  // Vergangene Tage ändern sich nicht mehr, die darf der Browser lange behalten. Heute und gestern füllen sich noch.
   const old = Date.now() - Date.parse(day(time)) > 3 * 86400e3;
   res.writeHead(200, { 'Content-Type': t.type, 'Content-Length': t.body.length, 'Cache-Control': t.empty ? 'max-age=600' : old ? 'max-age=31536000, immutable' : 'max-age=900' });
   res.end(t.body);
 }
 
-// ---------- Farbtabelle: Legende und Messwert ----------
 const num = (s) => (s === '+INF' || s === 'INF' ? Infinity : s === '-INF' ? -Infinity : Number(s));
 export function parseColormap(xml) {
   const maps = [];
@@ -247,7 +227,6 @@ async function colormap(name) {
   return e.value;
 }
 
-// Legende für die Oberfläche: Farbverlauf (bis 48 Farben) mit Anfang, Ende und Einheit. Kelvin wird zu °C.
 export function legendOf(maps) {
   const main = maps.filter((m) => m.entries.some((e) => !e.hidden)).sort((a, b) => b.entries.length - a.entries.length)[0];
   if (!main) return null;
@@ -279,8 +258,6 @@ function round(v) {
 
 export async function legend(name) { return legendOf(await colormap(name)); }
 
-// ---------- Messwert an einem Punkt ----------
-// Kleiner PNG-Leser (8 Bit, RGB/RGBA/Palette), mehr liefert GIBS nicht.
 export function decodePng(buf) {
   let i = 8, w, h, type, depth, pal = null, trns = null;
   const idat = [];
@@ -324,7 +301,6 @@ export function decodePng(buf) {
   };
 }
 
-// ---------- Bilder bearbeiten (RGBA, w × h) ----------
 export function encodePng({ w, h, px }) {
   const raw = Buffer.alloc(h * (w * 4 + 1));
   for (let y = 0; y < h; y++) px.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
@@ -333,7 +309,6 @@ export function encodePng({ w, h, px }) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-// Ränder weich: Abstand jedes Pixels zum nächsten durchsichtigen (Kachelrand zählt nicht, sonst sähe man die Kacheln)
 export function feather(img, r = 10) {
   const { w, h, px } = img, d = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) d[i] = px[i * 4 + 3] ? r : 0;
@@ -344,7 +319,6 @@ export function feather(img, r = 10) {
   return img;
 }
 
-// Wärmebild (hell = kalt = hohe, dicke Wolken) → weiße Wolken, klarer Himmel durchsichtig
 const LO = 95, HI = 190;
 const GLOW = Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * (v / 255) ** 0.6));
 export function fixUp(img, fix) {
@@ -353,7 +327,7 @@ export function fixUp(img, fix) {
     for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] === 0) px[i + 3] = 0;
     return feather(img);
   }
-  if (fix === 'glow') { // Nachtlichter: dunkle Töne etwas anheben, sonst sieht man nur die Großstädte
+  if (fix === 'glow') {
     for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) px[i + k] = GLOW[px[i + k]];
     return img;
   }
@@ -368,7 +342,6 @@ export function fixUp(img, fix) {
   return img;
 }
 
-// Übereinanderlegen, unten zuerst (gleich große Bilder)
 export function compose(list) {
   const out = list[0];
   for (const top of list.slice(1)) {
@@ -385,7 +358,6 @@ export function compose(list) {
   return out;
 }
 
-// Farbe → Eintrag der Farbtabelle (genau, sonst der nächste sehr ähnliche)
 export function lookup(maps, [r, g, b, a]) {
   if (a < 128) return null;
   let best = null, dist = 13;

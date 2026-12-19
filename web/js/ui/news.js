@@ -1,13 +1,10 @@
-// LIVE-NACHRICHTEN: kleines Fenster über der Karte mit dem offiziellen YouTube-Player (server/sources/news.js).
-// Oben der Player, darunter Suche (Thema, Sprache) und die Treffer: laufende Live-Streams (mit YouTube-Schlüssel),
-// passende neue Berichte der Sender und die Senderliste (spielt deren Live-Stream, wenn gerade einer läuft).
 import { icon } from '../icons.js';
 import { ago, api, h, iconButton, store } from '../util.js';
 import { t } from '../i18n.js';
 
 const LANGS = [['', t('All languages')], ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['ja', '日本語']];
 let panel = null, ui = null, now = null;
-export const newsState = () => ({ open: !!panel && !panel.hidden, playing: now }); // für Tests und die KI
+export const newsState = () => ({ open: !!panel && !panel.hidden, playing: now });
 
 export const embedUrl = (item) => (item.video
   ? `https://www.youtube.com/embed/${encodeURIComponent(item.video)}?autoplay=1&mute=1&rel=0`
@@ -32,13 +29,12 @@ function build() {
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
   lang.addEventListener('change', run);
   const close = iconButton('x', t('Close'), () => { panel.hidden = true; frame.replaceChildren(); now = null; });
-  // Manche Sender erlauben das Abspielen nur auf YouTube selbst: dann hilft dieser Knopf
   const ext = h('a', { class: 'icon-btn', target: '_blank', rel: 'noopener', title: t('Open on YouTube'), 'aria-label': t('Open on YouTube'), hidden: true }, icon('external-link', 14));
   panel = h('section', { id: 'news', class: 'news', hidden: true },
     h('div', { class: 'news-head' }, icon('video', 16), title, ext, close),
     frame, h('div', { class: 'f-line news-search' }, q, lang, iconButton('search', t('Search'), run)), list);
   ui = { frame, title, q, lang, list, run, ext };
-  (document.getElementById('tools')?.parentElement ?? document.body).append(panel); // gleicher Rahmen wie die Kartenknöpfe
+  (document.getElementById('tools')?.parentElement ?? document.body).append(panel);
 }
 
 function row(item, sub) {

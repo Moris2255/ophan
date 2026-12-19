@@ -1,6 +1,4 @@
-// LIVE-UPSCALER: eigener Hintergrund-Rechner, startet erst beim ersten Ranzoomen und hört eine Minute nach dem letzten Bild wieder auf.
-// Immer nur ein Bild gleichzeitig. Wie groß der Ausschnitt sein darf, richtet sich nach der gemessenen Geschwindigkeit.
-const LIMIT = 140_000, SLOWEST = 150; // höchstens so viele Bildpunkte, höchstens so viele ms pro Bild (rund 7 Bilder pro Sekunde)
+const LIMIT = 140_000, SLOWEST = 150;
 export const upscaler = { failed: '', busy: false, ms: 0, perPixel: 0, get maxPixels() { return this.perPixel ? Math.max(20_000, Math.min(LIMIT, SLOWEST / this.perPixel)) : LIMIT; } };
 let worker = null, ready = null, wait = null, idle = null, runs = 0;
 
@@ -16,7 +14,6 @@ function boot() {
     await up;
   })();
 }
-// image gehört danach dem Upscaler. cars = Rahmen der Fahrzeuge im Ausschnitt, dort bleibt das echte Bild sichtbar. Liefert ein ImageBitmap (4 × so groß) oder null, wenn gerade noch eins läuft.
 export async function upscale(image, cars = []) {
   if (upscaler.busy || upscaler.failed) { image.close(); return null; }
   upscaler.busy = true;
@@ -27,7 +24,7 @@ export async function upscale(image, cars = []) {
     const done = reply();
     worker.postMessage({ type: 'run', image, cars }, [image]);
     const r = await done;
-    if (++runs > 3) { // die ersten Läufe bauen noch die Shader, die zählen nicht
+    if (++runs > 3) {
       upscaler.ms = upscaler.ms ? upscaler.ms * 0.8 + r.ms * 0.2 : r.ms;
       upscaler.perPixel = upscaler.perPixel ? upscaler.perPixel * 0.9 + (r.ms / n) * 0.1 : r.ms / n;
     }

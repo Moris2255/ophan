@@ -1,4 +1,3 @@
-// npm test: prüft die Umrechnung der Daten, ganz ohne Internet.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,7 +6,6 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { WebSocketServer } from 'ws';
 
-// Alles in einem Wegwerf-Ordner, damit deine echten Daten unberührt bleiben.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ophan-'));
 process.env.OPHAN_DATA = tmp;
 process.env.OPHAN_SETTINGS = path.join(tmp, 'einstellungen.json');
@@ -55,12 +53,12 @@ test('Züge: Abschnitte einer Fahrt werden sortiert, Busse bleiben als Bus, GPS-
 
 test('Züge: kaputte Streckenlinie (viel zu lang) wird zur geraden Linie Halt -> Halt', () => {
   const seg = (polyline, secs) => ({ polyline, from: { lat: 49.45, lon: 11.08 }, to: { lat: 49.454, lon: 11.08 }, departure: '2026-01-01T10:00:00Z', arrival: new Date(Date.parse('2026-01-01T10:00:00Z') + secs * 1000).toISOString() });
-  const ok = '_ofmH_gkcAo@?'; // 49.45/11.08 -> 49.4502/11.08, kurz und brav
+  const ok = '_ofmH_gkcAo@?';
   assert.equal(saneLine(seg(ok, 120), 'city'), ok);
-  const loop = '_ofmH_gkcA_|D?~{D?_|D?'; // hin und her, ~33 km für 450 m Luftlinie
+  const loop = '_ofmH_gkcA_|D?~{D?_|D?';
   const fixed = saneLine(seg(loop, 120), 'city');
   assert.notEqual(fixed, loop);
-  assert.equal(saneLine(seg(fixed, 120), 'city'), fixed); // gerade Linie bleibt so
+  assert.equal(saneLine(seg(fixed, 120), 'city'), fixed);
 });
 
 test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () => {
@@ -68,7 +66,7 @@ test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () =>
   const trip = tripFromLeg({
     mode: 'REGIONAL_RAIL', tripId: 't1', routeShortName: 'RE19', realTime: true, startTime: '2026-01-01T10:00:00Z', endTime: '2026-01-01T10:20:00Z', scheduledEndTime: '2026-01-01T10:20:00Z',
     from: st('A', 49.4, null, '2026-01-01T10:00:00Z'), to: st('C', 49.6, '2026-01-01T10:20:00Z', null), intermediateStops: [st('B', 49.5, '2026-01-01T10:09:00Z', '2026-01-01T10:10:00Z')],
-    legGeometry: { points: '_c|q}A_ihbT_ia@?_ia@?_ia@?_ia@?', precision: 6 }, // 49.4 -> 49.6 in 0,05°-Schritten
+    legGeometry: { points: '_c|q}A_ihbT_ia@?_ia@?_ia@?_ia@?', precision: 6 },
   });
   assert.equal(trip.name, 'RE19');
   assert.deepEqual(trip.segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'C']]);
@@ -80,14 +78,14 @@ test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () =>
 test('Züge: Abschnitte werden nahtlos, Abschnitte ohne Fahrzeit angehängt', () => {
   const t0 = Date.parse('2026-01-01T10:00:00Z');
   const segs = joinSegs([
-    { from: 'A', to: 'B', dep: t0, arr: t0 + 60e3, line: '_ofmH_gkcA_I?' }, // 49.45 -> 49.4517
-    { from: 'B', to: 'C', dep: t0 + 90e3, arr: t0 + 90e3, line: 'w{fmH_gkcA_I?' }, // beginnt 300 m daneben, keine Fahrzeit
+    { from: 'A', to: 'B', dep: t0, arr: t0 + 60e3, line: '_ofmH_gkcA_I?' },
+    { from: 'B', to: 'C', dep: t0 + 90e3, arr: t0 + 90e3, line: 'w{fmH_gkcA_I?' },
     { from: 'C', to: 'D', dep: t0 + 90e3, arr: t0 + 150e3, line: 'ohgmH_gkcA_I?' },
   ]);
   assert.deepEqual(segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'D']]);
   assert.equal(segs[1].dep, t0 + 90e3);
   const dec = (str) => { const o = []; let i = 0, a = 0, b = 0; const n = () => { let c, sh = 0, v = 0; do { c = str.charCodeAt(i++) - 63; v += (c & 31) * 2 ** sh; sh += 5; } while (c >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; }; while (i < str.length) { a += n(); b += n(); o.push([a / 1e5, b / 1e5]); } return o; };
-  assert.deepEqual(dec(segs[1].line)[0], dec(segs[0].line).at(-1)); // nahtlos
+  assert.deepEqual(dec(segs[1].line)[0], dec(segs[0].line).at(-1));
 });
 
 test('Seeweg: Träger nicht durch Panama, über die Datumsgrenze, nie über Land in Europa', async () => {
@@ -140,7 +138,7 @@ test('Zwischenspeicher: letzter guter Stand bleibt, wenn die Quelle ausfällt', 
   assert.equal(e.value, 'gut');
   assert.equal(e.error.message, 'kaputt');
   await util.cached('t', 0, load);
-  assert.equal(n, 2); // während der Wartezeit kein neuer Versuch
+  assert.equal(n, 2);
   await assert.rejects(util.cached('t2', 0, async () => { throw new Error('nie da'); }), /nie da/);
 });
 
@@ -160,7 +158,7 @@ test('Schiffe weltweit: Anmeldung, Position und Stammdaten über aisstream', asy
   let s;
   for (let i = 0; i < 100 && !s?.type; i++) { await new Promise((r) => setTimeout(r, 20)); s = (await ships.ships().catch(() => null))?.list[0]; }
   assert.equal(s.name, 'TESTSCHIFF');
-  assert.equal(s.hdg, 90); // 511 heißt „unbekannt“, dann zählt der Kurs
+  assert.equal(s.hdg, 90);
   assert.equal(s.len, 150);
   assert.equal(s.dest, 'HAMBURG');
 });
@@ -172,7 +170,6 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   const { server, port } = await start(0, { open: async (x) => { opened.push(x); return ''; }, pick: async () => file });
   t.after(() => server.close());
   const base = `http://127.0.0.1:${port}`;
-  // Nicht über fetch, weil der Test oben das Internet abschaltet und fetch den Host nicht setzen lässt.
   const call = (p, { host = `127.0.0.1:${port}`, origin = base, body } = {}) => new Promise((ok, no) => {
     const r = http.request({ port, host: '127.0.0.1', path: p, method: body ? 'POST' : 'GET', headers: { host, ...(body && { origin }) } }, (res) => {
       let s = ''; res.on('data', (d) => { s += d; }); res.on('end', () => ok({ code: res.statusCode, text: s, json: () => JSON.parse(s) }));
@@ -181,7 +178,7 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   });
   const list = async () => (await call('/api/programs')).json().list;
 
-  assert.deepEqual((await list()).map((p) => p.id), ['erdbeben']); // Beispiel vom ersten Start
+  assert.deepEqual((await list()).map((p) => p.id), ['erdbeben']);
   assert.equal((await call('/api/programs/new', { body: { name: 'Über "mich"' } })).code, 200);
   const neu = (await list()).find((p) => p.name === 'Über "mich"');
   assert.equal(neu.id, 'ueber-mich');
@@ -199,12 +196,12 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   const host = `spiel.localhost:${port}`;
   assert.equal((await call('/spiel.html', { host })).text, 'HALLO');
   assert.equal((await call('/%2e%2e%2feinstellungen.json', { host })).code, 403);
-  assert.equal((await call('/api/status', { host })).code, 404); // Programm-Fenster kommt nicht an die App-Daten
+  assert.equal((await call('/api/status', { host })).code, 404);
 
   assert.equal((await call('/api/programs/start', { origin: `http://${host}`, body: { id: 'mein-tool' } })).code, 403);
   assert.equal((await call('/api/programs/start', { host: 'boese.de', body: { id: 'mein-tool' } })).code, 403);
   assert.equal(opened.length, 1);
-  assert.equal((await call('/api/programs/fetch?id=erdbeben&url=http://127.0.0.1/geheim')).code, 400); // nicht unter hosts
+  assert.equal((await call('/api/programs/fetch?id=erdbeben&url=http://127.0.0.1/geheim')).code, 400);
 
   fs.writeFileSync(path.join(programs.DIR, 'Erdbeben', 'programm.json'), '{ kaputt');
   assert.match((await list()).find((p) => p.id === 'erdbeben').error, /broken/);
@@ -225,8 +222,8 @@ test('Meldungen: Notfall-Codes, Erdbeben ab 5 und Katastrophen werden einheitlic
   const sq = alerts.squawkAlerts([
     { hex: '~3c6444', flight: 'DLH4AB  ', r: 'D-AIBC', desc: 'AIRBUS A-320', squawk: '7700', alt_baro: 10000, lat: 50, lon: 8 },
     { hex: 'abc123', squawk: '7600', alt_baro: 'ground', lat: 1, lon: 2 },
-    { hex: 'ffffff', squawk: '1000', lat: 1, lon: 2 }, // kein Notfall
-    { hex: 'eeeeee', squawk: '7500' }, // ohne Position
+    { hex: 'ffffff', squawk: '1000', lat: 1, lon: 2 },
+    { hex: 'eeeeee', squawk: '7500' },
   ], 1000);
   assert.equal(sq.length, 2);
   assert.deepEqual([sq[0].title, sq[0].level, sq[0].alt, sq[0].ref], ['DLH4AB', 'red', 3048, { layer: 'flights', id: '3c6444' }]);
@@ -243,8 +240,8 @@ test('Meldungen: Notfall-Codes, Erdbeben ab 5 und Katastrophen werden einheitlic
   const now = Date.parse('2026-12-18T12:00:00Z');
   const gd = alerts.disasterAlerts({ features: [
     { geometry: { coordinates: [120, 15] }, properties: { eventtype: 'TC', eventid: 1, name: 'Tropical Cyclone  NOKAEN-25', alertlevel: 'Red', fromdate: '2026-12-15T00:00:00', todate: '2026-12-18T06:00:00', country: 'Philippines', url: { report: 'r' } } },
-    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'FL', eventid: 2, alertlevel: 'Orange', fromdate: '2026-11-01T00:00:00', todate: '2026-11-10T00:00:00' } }, // längst vorbei
-    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'DR', eventid: 3, alertlevel: 'Red', fromdate: '2026-12-01T00:00:00', todate: '2026-12-18T00:00:00' } }, // Dürre: kein Ereignis von jetzt
+    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'FL', eventid: 2, alertlevel: 'Orange', fromdate: '2026-11-01T00:00:00', todate: '2026-11-10T00:00:00' } },
+    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'DR', eventid: 3, alertlevel: 'Red', fromdate: '2026-12-01T00:00:00', todate: '2026-12-18T00:00:00' } },
   ] }, now);
   assert.equal(gd.length, 1);
   assert.deepEqual([gd[0].kind, gd[0].level, gd[0].name, gd[0].t, gd[0].lat], ['storm', 'red', 'Tropical Cyclone NOKAEN-25', Date.parse('2026-12-15T00:00:00Z'), 15]);
@@ -265,7 +262,6 @@ test('Sprache: jeder Text mit Platzhalter hat sie auch auf Deutsch', () => {
   assert.equal(new Set(pairs.map(([en]) => en)).size, pairs.length, 'kein Text doppelt');
 });
 
-// Ein Tippfehler in einer Oberflächen-Datei lässt die ganze App leer starten: alle einmal auf Syntax prüfen.
 test('Oberfläche: alle Skripte sind gültiges JavaScript', async () => {
   const { execFileSync } = await import('node:child_process');
   const fs = await import('node:fs'), path = await import('node:path');
@@ -274,7 +270,6 @@ test('Oberfläche: alle Skripte sind gültiges JavaScript', async () => {
   for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' });
 });
 
-// ---------- 0.9.5: Filter-Daten, Unwetter, Nachrichten, Bewegung ----------
 test('Flugzeug-Datenbank: Hersteller und Modell aus der Beschreibung, Suche nach Transponder', async () => {
   const { splitDesc, parseDb, lookup, parseAirlines } = await import('../server/sources/aircraftdb.js');
   assert.deepEqual(splitDesc('BOEING 737-800'), { maker: 'Boeing', model: 'Boeing 737-800' });
@@ -282,11 +277,11 @@ test('Flugzeug-Datenbank: Hersteller und Modell aus der Beschreibung, Suche nach
   assert.equal(splitDesc('A320').maker, '');
   const d = parseDb(['3C60D6;D-ABCD;B738;00;BOEING 737-800', '4B1805;HB-FXA;PC12;00;PILATUS PC-12', '3C0001;D-EFGH;B738;00;BOEING 737-8K5', 'kaputt'].join('\n'));
   assert.equal(lookup(d, '3c60d6').model, 'Boeing 737-800');
-  assert.equal(lookup(d, '3C0001').model, 'Boeing 737-8K5'); // Untervariante bleibt
+  assert.equal(lookup(d, '3C0001').model, 'Boeing 737-8K5');
   assert.equal(lookup(d, '4B1805').code, 'PC12');
   assert.equal(lookup(d, 'ABCDEF'), null);
   const m = parseDb(['3E8001;;EUFI;10;EUROFIGHTER 2000', '3E8002;;;10;', '3C60D6;D-ABCD;B738;00;BOEING 737-800', '3C60D7;D-ABCE;B738;0010;'].join('\n')).mil;
-  assert.deepEqual([...m], [0x3E8001, 0x3E8002]); // nur das Militär-Zeichen, auch ohne Typ
+  assert.deepEqual([...m], [0x3E8001, 0x3E8002]);
   const al = parseAirlines('3,"Lufthansa",\\N,"LH","DLH","LUFTHANSA","Germany","Y"\n4,"Alt",\\N,"","DLH","","Germany","N"\n5,"Ohne Code",\\N,"","\\N","","X","Y"');
   assert.deepEqual(al.DLH, ['Lufthansa', 'Germany']);
   assert.equal(Object.keys(al).length, 1);
@@ -313,7 +308,7 @@ test('Unwetter: Arten, Stärken und Umrisse aus NWS, SPC, GDACS, DWD und FAA', a
     { id: 'https://api.weather.gov/alerts/urn2', geometry: null, properties: { id: 'urn2', event: 'Flood Watch', severity: 'Moderate', affectedZones: ['z1'] } },
     { id: 'https://api.weather.gov/alerts/urn3', geometry: null, properties: { id: 'urn3', event: 'Wind Advisory', severity: 'Minor', affectedZones: ['unbekannt'] } },
   ] }, { z1: [[-90, 30, -89, 30, -89, 31, -90, 30]] });
-  assert.deepEqual(nws.map((x) => `${x.g}:${x.sev}`), ['tornado:Extreme', 'flood:Moderate']); // ohne Umriss fällt raus
+  assert.deepEqual(nws.map((x) => `${x.g}:${x.sev}`), ['tornado:Extreme', 'flood:Moderate']);
   assert.ok(nws[0].lat > 35 && nws[0].lat < 36 && nws[0].poly[0].length === 8);
   const spc = s.spcTornadoes('Time,F_Scale,Location,County,State,Lat,Lon,Comments\n2115,EF3,5 N Moore,Cleveland,OK,35.40,-97.49,"Large tornado"\n2200,UNK,Elk City,Beckham,OK,35.41,-99.40,Brief\n', 'today');
   assert.deepEqual(spc.map((x) => x.sev), ['Extreme', 'Severe']);
@@ -325,7 +320,7 @@ test('Unwetter: Arten, Stärken und Umrisse aus NWS, SPC, GDACS, DWD und FAA', a
     { geometry: { coordinates: [30, 0] }, properties: { eventtype: 'DR', eventid: 3, alertlevel: 'Orange', name: 'Kenya', fromdate: '2026-10-01T00:00:00', todate: '2026-12-12T00:00:00' } },
     { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'EQ', eventid: 4, alertlevel: 'Red', name: 'Beben', fromdate: '2026-12-19T00:00:00', todate: '2026-12-19T00:00:00' } },
   ] }, now);
-  assert.deepEqual(gd.map((x) => `${x.g}:${x.sev}:${x.title}`), ['tropical:Extreme:Tropical Cyclone ABC-26', 'drought:Severe:Drought Kenya']); // alte Flut weg, Dürre bleibt länger, Beben nicht hier
+  assert.deepEqual(gd.map((x) => `${x.g}:${x.sev}:${x.title}`), ['tropical:Extreme:Tropical Cyclone ABC-26', 'drought:Severe:Drought Kenya']);
   const dwd = s.dwdWarnings({ features: [{ id: 'w1', geometry: { type: 'MultiPolygon', coordinates: [[[[11, 49], [12, 49], [12, 50], [11, 49]]]] }, properties: { IDENTIFIER: 'x.123.0', EC_GROUP: 'WIND;GUST', SEVERITY: 'Severe', HEADLINE: 'Amtliche UNWETTERWARNUNG vor ORKANBÖEN', ONSET: '2026-12-19T10:00:00Z', EXPIRES: '2026-12-19T20:00:00Z' } }] });
   assert.equal(dwd[0].g, 'wind');
   assert.equal(dwd[0].title, 'ORKANBÖEN');
@@ -344,28 +339,27 @@ test('Nachrichten: YouTube-Feed lesen und Berichte nach Thema finden', async () 
   assert.equal(v.length, 2);
   assert.equal(v[0].title, 'Tornado hits Oklahoma & Kansas');
   assert.deepEqual(match(v, 'tornado oklahoma').map((x) => x.video), ['abc']);
-  assert.deepEqual(match(v, 'Tornado in Texas').map((x) => x.video), ['abc']); // die Hälfte der Wörter reicht
+  assert.deepEqual(match(v, 'Tornado in Texas').map((x) => x.video), ['abc']);
   assert.deepEqual(match(v, 'Wahl'), []);
 });
 
 test('Einstellungen: Schlüssel landen verschlüsselt in der Datei (Windows-Verschlüsselung, hier nachgebaut)', async () => {
   const util = await import('../server/util.js');
-  const fake = { // nachgebautes DPAPI: umdrehen + base64 reicht, um „nicht im Klartext“ zu prüfen
+  const fake = {
     encryptStringAsync: async (x) => Buffer.from([...x].reverse().join('')),
     decryptStringAsync: async (b) => ({ result: [...b.toString()].reverse().join('') }),
   };
   util.saveSettings({ nvidiaKey: 'nv-geheim', keys: { windy: 'windy-geheim' } });
   await util.settingsSaved();
-  await util.useVault(fake); // alte Klartext-Schlüssel werden dabei verschlüsselt
+  await util.useVault(fake);
   await util.settingsSaved();
   const file = fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8');
   assert.ok(!file.includes('nv-geheim') && !file.includes('windy-geheim'));
   assert.match(JSON.parse(file).keys.windy, /^dpapi:/);
-  assert.equal(util.settings.keys.windy, 'windy-geheim'); // im Speicher normal lesbar
+  assert.equal(util.settings.keys.windy, 'windy-geheim');
   util.saveSettings({ keys: { windy: 'neu-geheim' } });
   await util.settingsSaved();
   assert.ok(!fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8').includes('neu-geheim'));
-  // beim nächsten Start: verschlüsselt gelesen, dann entschlüsselt
   util.settings.keys = { ...JSON.parse(fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8')).keys };
   assert.match(util.settings.keys.windy, /^dpapi:/);
   await util.useVault(fake);

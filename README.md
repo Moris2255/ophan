@@ -31,7 +31,13 @@ The app is available in English and German.
 
 ## Getting started
 
-There is no ready-made download yet, so you run Ophan from source. You need Windows and [Node.js](https://nodejs.org) 22.12 or newer.
+Download the installer (`Ophan-Setup-….exe`) from the [latest release](https://github.com/Moris2255/ophan/releases/latest) and run it. You need 64-bit Windows 10 or 11.
+
+The installer is not signed, so Windows may show a "Windows protected your PC" notice. If you downloaded it from this page, choose **More info → Run anyway**. Updates are not automatic: to update, install the newer version over the old one.
+
+### Run from source
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 git clone https://github.com/Moris2255/ophan.git
@@ -53,11 +59,11 @@ Most layers work right away. A few sources, such as worldwide ships and some cam
 
 ## Data sources
 
-Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, the UCS Satellite Database, NASA GIBS, EUMETSAT, NWS, DWD, GDACS, USGS, Open-Meteo, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app and, in German, in [ANLEITUNG.md](ANLEITUNG.md).
+Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, the UCS Satellite Database, NASA GIBS, EUMETSAT, NWS, DWD, GDACS, USGS, Open-Meteo, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
 
 Each source has its own terms. Some of them, such as OpenSky, Transitous and Open-Meteo, only allow non-commercial use. Please keep the built-in request intervals so these free services stay available to everyone.
 
-Built with [CesiumJS](https://cesium.com/platform/cesiumjs/), [Electron](https://www.electronjs.org), [ONNX Runtime Web](https://onnxruntime.ai), [RF-DETR](https://github.com/roboflow/rf-detr), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), [llama.cpp](https://github.com/ggml-org/llama.cpp) and [Lucide](https://lucide.dev) icons.
+Built with [CesiumJS](https://cesium.com/platform/cesiumjs/), [Electron](https://www.electronjs.org), [ONNX Runtime Web](https://onnxruntime.ai), [RF-DETR](https://github.com/roboflow/rf-detr), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), [llama.cpp](https://github.com/ggml-org/llama.cpp) and [Lucide](https://lucide.dev) icons (ISC licence).
 
 ## For developers
 
@@ -66,4 +72,3 @@ npm test        # run the tests
 npm run web     # run without Electron at http://127.0.0.1:4173
 ```
 
-The developer docs are in German: [AUFBAU.md](AUFBAU.md) explains how everything is put together, [PROGRAMME.md](PROGRAMME.md) how to write add-ons.

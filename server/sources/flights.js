@@ -1,6 +1,3 @@
-// FLÜGE
-// Weltweit: OpenSky (ohne Konto ca. 100 Abrufe am Tag, darum nur alle 15 Minuten).
-// Rund um die Kamera: adsb.lol, Ersatz adsb.fi (alle paar Sekunden).
 import { cached, get, report } from '../util.js';
 import { enrich } from './aircraftdb.js';
 
@@ -35,7 +32,6 @@ export function normalize(d) {
 }
 
 export async function near(lat, lon, radiusNm) {
-  // Grob runden, damit kleine Kamerabewegungen keinen neuen Abruf auslösen.
   const la = lat.toFixed(1), lo = lon.toFixed(1), r = Math.min(250, Math.max(10, Math.ceil(radiusNm / 10) * 10));
   const e = await cached(`flights-${la}-${lo}-${r}`, 4500, async () => {
     const urls = [`https://api.adsb.lol/v2/lat/${la}/lon/${lo}/dist/${r}`, `https://opendata.adsb.fi/api/v3/lat/${la}/lon/${lo}/dist/${r}`];
@@ -49,7 +45,6 @@ export async function near(lat, lon, radiusNm) {
   return { time: e.time, lat: +la, lon: +lo, r, list: enrich(e.value) };
 }
 
-// Zusatzinfos zum angeklickten Flugzeug: Strecke, Airline, Foto.
 export async function info(hex, callsign) {
   const ask = async (kind, id) => {
     if (!id) return null;

@@ -1,4 +1,3 @@
-// npm test: KI-Analyst und Wachen, ganz ohne Internet und ohne echtes Modell.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -64,7 +63,7 @@ test('KI: Anfrage geht an LM Studio/Ollama, Modell wird gewählt, Werkzeuge reis
   after(() => fake.close());
   ai.change({ aiProvider: 'local', aiLocalUrl: `http://127.0.0.1:${fake.address().port}/v1/` });
   const s = await ai.state();
-  assert.deepEqual(s.models.map((m) => m.id), ['gemma-4', 'qwen4-35b-a3b']); // Einbettungs-Modelle fliegen raus
+  assert.deepEqual(s.models.map((m) => m.id), ['gemma-4', 'qwen4-35b-a3b']);
   const tools = [{ type: 'function', function: { name: 'view_summary', parameters: { type: 'object', properties: {} } } }];
   const r = await ai.chat({ messages: [{ role: 'user', content: 'Was fliegt über Berlin?' }], tools });
   assert.equal(got.url, '/v1/chat/completions');
@@ -80,14 +79,14 @@ test('KI: NVIDIA-Schlüssel bleibt im Server, eingebaute Engine meldet fehlende 
   await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /NVIDIA key missing/);
   ai.change({ nvidiaKey: 'nvapi-geheim123' });
   assert.equal(util.settings.nvidiaKey, 'nvapi-geheim123');
-  ai.change({ aiProvider: 'builtin' }); // ohne Internet: kein Abruf der NVIDIA-Modellliste
+  ai.change({ aiProvider: 'builtin' });
   const s = await ai.state();
   assert.ok(!JSON.stringify(s).includes('geheim'));
   assert.equal(s.hasNvidiaKey, true);
   assert.throws(() => ai.change({ aiProvider: 'evil' }), /unknown provider/);
   await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /not installed yet/);
   const args = ai.engineArgs({ path: 'C:/m.gguf' }, 1234);
-  assert.ok(args.includes('--jinja') && !args.includes('-ngl')); // --fit verteilt selbst auf Karte und Arbeitsspeicher
+  assert.ok(args.includes('--jinja') && !args.includes('-ngl'));
 });
 
 test('Ideenbauer: Mod schreiben, nachbessern, fremde Programme bleiben heil', () => {
@@ -95,10 +94,10 @@ test('Ideenbauer: Mod schreiben, nachbessern, fremde Programme bleiben heil', ()
   fs.mkdirSync(path.join(dir, 'Bahnhof'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'Bahnhof', 'main.js'), 'export default function () {} // von Hand');
   const a = programs.writeMod({ name: 'Bahnhof', code: 'export default function (o) { o.addLayer({}); }', hosts: ['https://api.example.org/x', 'bad host'] });
-  assert.notEqual(a.folder, path.join(dir, 'Bahnhof')); // eigenes Programm nicht überschrieben
+  assert.notEqual(a.folder, path.join(dir, 'Bahnhof'));
   assert.match(fs.readFileSync(path.join(dir, 'Bahnhof', 'main.js'), 'utf8'), /von Hand/);
   const b = programs.writeMod({ name: 'bahnhof', code: 'export default function (o) { /* v2 */ }' });
-  assert.equal(b.folder, a.folder); // zweiter Versuch ersetzt den eigenen Mod
+  assert.equal(b.folder, a.folder);
   const j = JSON.parse(fs.readFileSync(path.join(a.folder, 'programm.json'), 'utf8'));
   assert.equal(j.madeBy, 'Ophan AI');
   assert.deepEqual(j.hosts, ['api.example.org']);
@@ -159,6 +158,6 @@ test('KI: langer Chat wird gekürzt, die aktuelle Frage bleibt', async () => {
 
 test('KI: in der Anleitung steht nichts, was sich ändert (sonst liest die Engine jedes Mal alles neu)', () => {
   const code = fs.readFileSync(new URL('../web/js/ui/analyst.js', import.meta.url), 'utf8');
-  const text = code.slice(code.indexOf('const system = () =>'), code.indexOf('// ---------- Ablauf einer Frage'));
+  const text = code.slice(code.indexOf('const system = () =>'), code.indexOf('const clean = (s) =>'));
   assert.ok(text.length > 500 && !/Date|toISOString|\.size|\.count/.test(text));
 });

@@ -1,6 +1,3 @@
-// KAMERA-ANALYSE: Rahmen um Autos, LKW, Busse, Räder und Personen, direkt über dem Kamerabild.
-// Bei Live-Video bekommt jedes Fahrzeug eine Nummer, die mitwandert. Anklicken hebt es hervor.
-// Bewusst nicht dabei: Gesichter erkennen, Kennzeichen lesen, Leute über Kameras hinweg verfolgen.
 import { h, store } from '../util.js';
 import { locale, t } from '../i18n.js';
 import { Speedometer, regionOf } from './speed.js';
@@ -15,7 +12,6 @@ const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', ca
 const ORDER = ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- Ein Rechenwerk für alle Kameras ----------
 let worker = null, ready = null, backend = '', seq = 0;
 const waiting = new Map(), watchers = new Set();
 export const engine = { state: 'aus', progress: 0, error: '' };
@@ -60,8 +56,6 @@ function detect(image, tiles) {
   });
 }
 
-// ---------- Die letzten Videobilder ----------
-// Kurzer Vorrat auf der Grafikkarte. Nie mehr als 40 Bilder, bei langem Abstand werden Bilder ausgelassen.
 class Reel {
   constructor(maxWidth) { this.maxWidth = maxWidth; this.list = []; this.free = []; }
   get newest() { return this.list[this.list.length - 1]; }
@@ -76,7 +70,6 @@ class Reel {
     this.list.push(f);
     if (this.list.length > 40) this.free.push(this.list.shift());
   }
-  // neuestes Bild, das nicht jünger als T ist; ältere werden wieder frei
   pick(T) {
     while (this.list.length > 1 && this.list[1].t <= T) this.free.push(this.list.shift());
     return this.list[0] ?? null;
@@ -84,26 +77,19 @@ class Reel {
   clear() { this.list = []; this.free = []; }
 }
 
-// ---------- Anzeige über einem Kamerabild (immer an, kein Schalter) ----------
-// where = { lat, lon, name } der Kamera: für Fahrzeugmaße je Land und das Tempolimit der Straße
-// mini = kleine Nachbarkamera in der Großansicht: gleiche Erkennung, aber seltener und nur mit kurzer Zeile
 export function createVision(stage, where = null, { mini = false } = {}) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', askedAt = 0, lastShot = 0, showing = null, drawn = [];
   const reel = new Reel(mini ? 640 : 1280), delay = new Delay();
-  const sight = new Sight(); // sammelt Autospuren: wohin schaut die Kamera?
+  const sight = new Sight();
   const meter = new Speedometer(regionOf(where?.lat, where?.lon));
-  // Einstellung „Tempo an Kameras“: aus, km/h oder mph (Einstellungen → Allgemein)
   let unit = store.get('speedUnit', 'kmh');
   const onUnit = () => { unit = store.get('speedUnit', 'kmh'); };
   addEventListener('ophan:speed-unit', onUnit);
-  // Tempolimit der Straße (OpenStreetMap), nur zum Vergleichen: fließt / zäh / Stau
   let limit = null;
   if (where?.lat != null && !mini) fetch(`/api/vision/limit?lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name ?? '')}`).then((r) => r.json()).then((d) => { if (d.found) limit = d; }).catch(() => {});
-  // Hat jemand die Kamera geschwenkt oder gezoomt? Dann stimmt das Einmessen nicht mehr.
-  // Alle 2 s ein winziges Graubild (32 × 18) mit dem ruhigen Hintergrund vergleichen: Autos ändern nur wenig, ein Schwenk fast alles.
   const thumb = new OffscreenCanvas(32, 18), tctx = thumb.getContext('2d', { willReadFrequently: true });
   let bg = null, moving = 0, checkedAt = 0, movedAt = -1e9, moves = 0;
   function panCheck(src, now) {
@@ -120,17 +106,15 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       if (++moving >= 2) { meter.reset(); sight.reset(); tracker = new Tracker(); bg = g; moving = 0; movedAt = now; moves++; }
     } else {
       moving = 0;
-      for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1; // langsam mitgehen (Licht, Wolken)
+      for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1;
     }
   }
   const km = (v) => (unit === 'mph' ? `~${Math.round(v / 1.609344 / 5) * 5} MPH` : `~${Math.round(v / 5) * 5} KM/H`);
-  // Verkehrslage im Verhältnis zum Limit, nur auf schnellen Straßen (in der Stadt stehen Autos an jeder Ampel)
   const flow = (v) => (!limit?.kmh || limit.kmh < 70 ? '' : v >= limit.kmh * 0.75 ? t('FLOWING') : v >= limit.kmh * 0.4 ? t('SLOW') : t('CONGESTED'));
 
   const isVideo = () => el?.tagName === 'VIDEO';
-  // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
   function area() { const b = plain(); return b && place(b, room(), view); }
-  function plain() { // ohne Zoom
+  function plain() {
     const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
     const nw = el.naturalWidth || el.videoWidth, nh = el.naturalHeight || el.videoHeight;
     if (!nw || !nh) return null;
@@ -138,25 +122,19 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     return { x: r.left - s.left + (r.width - w) / 2, y: r.top - s.top + (r.height - hh) / 2, w, h: hh };
   }
 
-  // ---------- Zoom im großen Bild ----------
   const START = { z: 1, x: 0.5, y: 0.5 };
   let view = START, sharpOn = store.get('zoom.sharp', true), sharp = null, asking = false, drag = null, dragged = false;
   const room = () => ({ w: stage.clientWidth, h: stage.clientHeight });
-  const large = () => !mini && !!stage.closest('.lb-main'); // nur in der Großansicht, sonst würde das Mausrad die Leiste nicht mehr rollen
+  const large = () => !mini && !!stage.closest('.lb-main');
   const small = (name, label, onclick) => h('button', { type: 'button', class: 'icon-btn', title: label, 'aria-label': label, onclick }, icon(name, 16));
-  // Ist ein Fahrzeug angeklickt, zoomt man darauf und das Bild folgt ihm, nur in dieser Kamera und nur solange es zu sehen ist.
-  // Selbst verschieben beendet das Folgen, nochmal anklicken setzt es fort.
-  // Auto-Zoom (Schalter): zoomt selbst so weit ran, dass das ganze Fahrzeug im Bild bleibt, und wieder ganz raus, sobald es weg ist.
-  const FILL = 0.42, WHOLE = 0.9; // so viel der Bühne füllt das Auto beim Auto-Zoom, und so viel höchstens beim Zoomen von Hand
+  const FILL = 0.42, WHOLE = 0.9;
   let chasing = false, chasedAt = 0, auto = !mini && store.get('zoom.auto', false), fill = FILL, goal = 0, leaving = false;
   const aim = () => {
     const v = chasing && picked != null && isVideo() ? tracker.tracks.find((x) => x.id === picked) : null;
-    const d = chasing && picked != null ? drawn.find((x) => x.id === picked) ?? (v?.hits > 1 ? tracker.where(v, showing?.t ?? v.t) : null) : null; // kurz verdeckt: mit dem Tempo weiterrechnen
+    const d = chasing && picked != null ? drawn.find((x) => x.id === picked) ?? (v?.hits > 1 ? tracker.where(v, showing?.t ?? v.t) : null) : null;
     if (d) return { x: d.x + d.w / 2, y: d.y + d.h / 2, w: d.w, h: d.h, vx: v?.vx, vy: v?.vy };
     return chasing && picked != null && seen ? ahead() : null;
   };
-  // Verliert die Erkennung das Fahrzeug mitten im Bild (Brücke, Laster davor), läuft die Ansicht bis zu 1,2 s mit seinem Tempo weiter.
-  // Taucht genau dort ein neues, ähnlich großes Fahrzeug auf, ist es dasselbe. Nur in diesem Bild, nie über Kameras hinweg.
   let seen = null;
   const ahead = () => { const dt = Math.max(0, Math.min(1200, (showing?.t ?? seen.t) - seen.t)); return { ...seen, x: seen.x + (seen.vx ?? 0) * dt, y: seen.y + (seen.vy ?? 0) * dt }; };
   function keep(T) {
@@ -164,7 +142,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (v) { if (v.hits > 1) { const b = tracker.where(v, T); seen = { id: v.id, type: v.type, t: T, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, vx: v.vx, vy: v.vy }; } return true; }
     if (!chasing || seen?.id !== picked) return false;
     const p = ahead();
-    if (T - seen.t > 1200 || p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99) return false; // zu lange weg oder aus dem Bild gefahren
+    if (T - seen.t > 1200 || p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99) return false;
     const off = (x) => Math.hypot(x.x + x.w / 2 - p.x, x.y + x.h / 2 - p.y) / Math.max(p.w, x.w), size = (x) => (x.w * x.h) / (p.w * p.h);
     const same = tracker.tracks.filter((x) => kind(x.type) === kind(p.type) && x.first > seen.t - 900 && off(x) < 1 && size(x) > 0.4 && size(x) < 2.5).sort((x, y) => off(x) - off(y))[0];
     if (same) { picked = same.id; seen = { ...p, id: same.id, t: T }; }
@@ -182,7 +160,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!to || (!auto && view.z <= 1)) return;
     const most = fitZoom(b, room(), to, WHOLE);
     let z = Math.min(view.z, most);
-    if (auto) { // Ziel erst ändern, wenn das Auto deutlich größer oder kleiner geworden ist, sonst pumpt das Bild
+    if (auto) {
       const want = fitZoom(b, room(), to, fill);
       if (!goal || want / goal > 1.15 || want / goal < 0.87) goal = want;
       z = Math.min(goal, most);
@@ -191,13 +169,13 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   }
   const zoom = (b, mx, my, f) => {
     leaving = false;
-    if (auto && aim()) { fill = Math.max(0.08, Math.min(WHOLE, fill * f)); goal = 0; return; } // von Hand nachstellen: Auto größer oder kleiner zeigen
+    if (auto && aim()) { fill = Math.max(0.08, Math.min(WHOLE, fill * f)); goal = 0; return; }
     const p = aim(), a = p && place(b, room(), view);
     view = zoomAt(b, room(), view, p ? a.x + p.x * a.w : mx, p ? a.y + p.y * a.h : my, f);
   };
   const by = (f) => { const b = el && plain(), r = room(); if (b) zoom(b, r.w / 2, r.h / 2, f); };
   const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => whole() }, t('Whole picture'));
-  const whole = () => { view = START; leaving = false; if (auto) chasing = false; }; // sonst zoomt es gleich wieder ran
+  const whole = () => { view = START; leaving = false; if (auto) chasing = false; };
   const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); } }, t('Upscaler'));
   const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Click a vehicle and the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; } }, t('Auto zoom'));
   const bar = mini ? null : h('div', { class: 'zoom-bar' }, autoBtn, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
@@ -218,15 +196,14 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { drag = null; });
   canvas.addEventListener('dblclick', () => { if (large()) whole(); });
 
-  // Ausschnitt schärfer rechnen. Gezeigt wird immer das letzte fertige Bild, die Rahmen richten sich nach dessen Moment.
   const blur = () => { sharp?.img.close(); sharp = null; };
-  const late = (T) => isVideo() && showing && showing.t - T > 500; // zu alt (z. B. das allererste), sonst springt das Bild zurück
-  let reason = ''; // warum gerade nicht geschärft wird
+  const late = (T) => isVideo() && showing && showing.t - T > 500;
+  let reason = '';
   function better(a, pic, T, now) {
     reason = '';
     if (view.z <= 1 || !sharpOn) { blur(); return null; }
     if (upscaler.failed) { reason = 'failed'; blur(); return null; }
-    const W = pic.videoWidth || pic.naturalWidth || pic.width, H = pic.videoHeight || pic.naturalHeight || pic.height, c = cropOf(a, room(), W, H, chasing && picked != null ? 16 : 6); // beim Folgen mehr Rand, das Bild wandert ja weiter
+    const W = pic.videoWidth || pic.naturalWidth || pic.width, H = pic.videoHeight || pic.naturalHeight || pic.height, c = cropOf(a, room(), W, H, chasing && picked != null ? 16 : 6);
     if (c.w * c.h > upscaler.maxPixels) { reason = 'closer'; blur(); return null; }
     const same = sharp && sharp.T === T && ['x', 'y', 'w', 'h'].every((k) => sharp.c[k] === c[k]);
     if (!same && !asking && !upscaler.busy) {
@@ -241,19 +218,18 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     }
     return sharp && (!isVideo() || (now - sharp.at < 1000 && !late(sharp.T))) ? sharp : null;
   }
-  const shows = []; // wann kam ein neues Bild auf den Schirm? (für FPS)
+  const shows = [];
   let lastShown = null;
   function fps(T, now) {
     if (T !== lastShown) { lastShown = T; shows.push(now); }
     while (shows.length && shows[0] < now - 2000) shows.shift();
     return shows.length < 2 ? 0 : Math.round(((shows.length - 1) * 1000) / (shows[shows.length - 1] - shows[0]));
   }
-  // Grundinformationen unten in der Mitte: Bilder pro Sekunde, Uhrzeit, Zoom
   function info(T, now) {
     const list = [isVideo() && `FPS ${fps(T, now)}`, new Date().toLocaleTimeString(locale), `ZOOM ${view.z.toFixed(1)}×`].filter(Boolean), gap = 18, { w, h: hh } = room();
     ctx.font = '600 13px "Noto Sans Variable", sans-serif';
     const sizes = list.map((s) => ctx.measureText(s).width), tw = sizes.reduce((s, v) => s + v, 0) + gap * (list.length - 1) + 24;
-    const free = w - (bar?.offsetWidth ?? 0) - 16, y = tw + 8 > free ? hh - 42 : hh; // kleines Fenster: nach links, zur Not über die Knöpfe
+    const free = w - (bar?.offsetWidth ?? 0) - 16, y = tw + 8 > free ? hh - 42 : hh;
     let x = Math.max(8, Math.min((w - tw) / 2, y < hh ? w : free - tw));
     ctx.fillStyle = 'rgb(8 10 14 / .72)'; ctx.fillRect(x, y - 34, tw, 24);
     ctx.fillStyle = '#e8eef5'; x += 12;
@@ -271,15 +247,14 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   }
 
   async function analyse() {
-    if (busy) { again = true; return; } // läuft noch fürs alte Bild: danach gleich das neue
+    if (busy) { again = true; return; }
     if (!on || !el || !ready || engine.state !== 'bereit') return;
     if (isVideo() ? el.readyState < 2 || !el.videoWidth : !el.complete || !el.naturalWidth) return;
     const src = el, video = isVideo(), now0 = performance.now(), pic = video ? reel.newest : null;
-    if (video && (!pic || pic.t === lastShot || (mini && now0 - askedAt < 120))) return; // dieses Bild ist schon geprüft
+    if (video && (!pic || pic.t === lastShot || (mini && now0 - askedAt < 120))) return;
     busy = true;
     askedAt = now0;
     try {
-      // Video: nur das ganze Bild (schnell). Standbild: zusätzlich alle Kacheln (Zeit spielt keine Rolle).
       const shot = pic?.t ?? now0;
       lastShot = shot;
       const r = await detect(await createImageBitmap(pic?.c ?? src), video ? 'none' : 'all');
@@ -287,20 +262,17 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
       if (video) {
-        if (src.currentTime < lastTime) tracker = new Tracker(); // Clip fängt von vorn an: neu zählen
+        if (src.currentTime < lastTime) tracker = new Tracker();
         lastTime = src.currentTime;
-        // Die Rahmen gehören zum Moment des geprüften Bildes, nicht zu jetzt.
         tracker.update(r.found, shot);
         delay.result(shot, performance.now());
-        // Tempo: die Kamera misst sich über die Autos selbst ein, dann bekommt jedes Fahrzeug eine Schätzung.
         const W = src.videoWidth, H = src.videoHeight;
         for (const t of tracker.tracks) {
           if (t.miss) continue;
           sight.add(t, H / W, shot);
           meter.learn(t, W, H, shot);
           const v = t.hits >= 4 ? meter.kmh(t, W, H) : null;
-          if (v == null || v > 250) continue; // über 250 km/h: ein Rahmen ist kurz zum falschen Auto gesprungen
-          // Median der letzten Messungen: einzelne Sprünge zählen nicht. Angezeigt erst nach 3 Messungen.
+          if (v == null || v > 250) continue;
           (t.raw ??= []).push(v);
           if (t.raw.length > 9) t.raw.shift();
           if (t.raw.length < 3) continue;
@@ -327,8 +299,6 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    // Video: Gezeigt wird nicht das neueste Bild, sondern eins von kurz davor, für das die Erkennung schon fertig ist.
-    // So sitzt jeder Rahmen genau auf seinem Auto, egal wie schnell es fährt oder wie beschäftigt die Grafikkarte ist.
     const big = large(), now = performance.now();
     if (!big && view.z > 1) { view = START; leaving = false; }
     const b = big && (leaving || chasing) && el && plain();
@@ -340,7 +310,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     let T = isVideo() ? showing?.t ?? now : frameAt;
     if (a && view.z > 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; }
     if (a && pic) {
-      try { ctx.drawImage(pic, a.x, a.y, a.w, a.h); } catch { /* Bild noch nicht da */ }
+      try { ctx.drawImage(pic, a.x, a.y, a.w, a.h); } catch {}
       const s = better(a, pic, T, now);
       if (s) { ctx.drawImage(s.img, a.x + (s.c.x / s.W) * a.w, a.y + (s.c.y / s.H) * a.h, (s.c.w / s.W) * a.w, (s.c.h / s.H) * a.h); T = s.T; }
     }
@@ -361,18 +331,18 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     ctx.globalAlpha = sel ? 0.5 : 0.28;
     ctx.strokeRect(x, y, w, hh);
     ctx.globalAlpha = 1;
-    ctx.beginPath(); // Ecken wie ein Sucher
+    ctx.beginPath();
     for (const [px, py, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + hh, 1, -1], [x + w, y + hh, -1, -1]]) {
       ctx.moveTo(px + dx * k, py); ctx.lineTo(px, py); ctx.lineTo(px, py + dy * k);
     }
     ctx.stroke();
-    if (sel) { // Fadenkreuz-Linien bis zum Rand
+    if (sel) {
       ctx.globalAlpha = 0.35; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath();
       ctx.moveTo(a.x, y + hh / 2); ctx.lineTo(x, y + hh / 2); ctx.moveTo(x + w, y + hh / 2); ctx.lineTo(a.x + a.w, y + hh / 2);
       ctx.moveTo(x + w / 2, a.y); ctx.lineTo(x + w / 2, y); ctx.moveTo(x + w / 2, y + hh); ctx.lineTo(x + w / 2, a.y + a.h);
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    if (w < 14 && !sel) return; // winzige Rahmen ohne Schild
+    if (w < 14 && !sel) return;
     const speed = !mini && unit !== 'off' && d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
     const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${speed}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
@@ -399,7 +369,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
         lines.push(`${t('{n} VEHICLES COUNTED', { n: all })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
         const now2 = performance.now(), avg = meter.ready ? meter.average(now2) : [];
         const DIR = { towards: t('TOWARDS CAMERA'), away: t('AWAY FROM CAMERA'), left: t('TO THE LEFT'), right: t('TO THE RIGHT') };
-        if (unit === 'off') { /* Tempo in den Einstellungen ausgeschaltet */ }
+        if (unit === 'off') { }
         else if (now2 - movedAt < 6000) lines.push(t('CAMERA MOVED · MEASURING AGAIN'));
         else if (avg.length) lines.push(`${t('SPEED (ESTIMATE, LAST MINUTE)')} · ${avg.map((g) => `${km(g.v)} ${DIR[g.dir]}${flow(g.v) ? ` (${flow(g.v)})` : ''}`).join(' · ')}`);
         else if (!meter.ready && tracker.tracks.some((x) => x.type === 'car')) lines.push(t('MEASURING SPEED FROM THE CARS … {p} %', { p: Math.round(meter.progress * 100) }));
@@ -420,9 +390,8 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     }
   }
 
-  // Anklicken: kleinster Rahmen unter der Maus
   canvas.addEventListener('click', (e) => {
-    if (dragged) { dragged = false; return; } // war Verschieben, kein Klick
+    if (dragged) { dragged = false; return; }
     const a = el && area();
     if (!a) return;
     const r = stage.getBoundingClientRect(), mx = (e.clientX - r.left - a.x) / a.w, my = (e.clientY - r.top - a.y) / a.h;
@@ -435,7 +404,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   function toggle(v) {
     on = v;
     canvas.hidden = !v;
-    if (isVideo()) el.controls = !v; // sonst liegen die Rahmen über den Video-Knöpfen
+    if (isVideo()) el.controls = !v;
     if (!v) { cancelAnimationFrame(raf); raf = 0; picked = null; return; }
     boot().then(() => analyse()).catch(() => {});
     watch(el);
@@ -444,7 +413,6 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   const redraw = () => { if (on && !raf) raf = requestAnimationFrame(draw); };
   watchers.add(redraw);
 
-  // Jedes Videobild mit seiner Uhrzeit merken (der Browser meldet jedes einzelne).
   function frames(v) {
     if (!v.requestVideoFrameCallback) return;
     const next = (now, meta) => {
@@ -458,7 +426,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   function watch(next) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
-    if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
+    if (!stage.contains(canvas)) stage.append(canvas);
     if (bar && !stage.contains(bar)) stage.append(bar);
     blur();
     choose(null);
@@ -470,9 +438,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (on) analyse();
   }
 
-  if (!mini) Object.assign(engine, { // für Tests, immer die große Kamera
+  if (!mini) Object.assign(engine, {
     speed: () => ({ unit, limit, region: regionOf(where?.lat, where?.lon), ready: meter.ready, progress: meter.progress, avg: meter.average(performance.now()), moves, kmh: tracker?.tracks.filter((x) => x.kmh != null).map((x) => [x.type, Math.round(x.kmh)]) }),
-    lag: () => tracker?.lag ?? 0, // wie weit daneben die reine Vorhersage läge (in Rahmenbreiten)
+    lag: () => tracker?.lag ?? 0,
     look: () => { const a = el && area(), d = a && [...drawn].sort((p, q) => q.w * q.h - p.w * p.h)[0]; return { box: d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null, on, el: el?.tagName, shown: shown.length, tracks: isVideo() ? drawn.length : 0, total: tracker?.total, picked, ms: Math.round(ms), failed, backend, delay: Math.round(delay.value), frames: reel.size }; },
     pick: choose,
     auto: () => ({ auto, goal, leaving, fill, box: aim() }),
@@ -482,10 +450,10 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   const test = { mini, stage, lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
   (engine.all ??= new Set()).add(test);
   engine.detect = detect;
-  queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist
+  queueMicrotask(() => toggle(true));
   return {
     watch,
-    sight: () => sight.solve(performance.now()), // Fluchtpunkt der Straße, für die kleine Karte
+    sight: () => sight.solve(performance.now()),
     destroy() { on = false; blur(); engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };
 }

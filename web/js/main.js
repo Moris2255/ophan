@@ -1,4 +1,3 @@
-// Start: setzt alles zusammen und hält die Karte in Bewegung.
 import { camera, getView, render, scene } from './globe.js';
 import { layers } from './layers/index.js';
 import { placeLabels } from './layers/layer.js';
@@ -35,7 +34,6 @@ for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();
 initEarth();
 
-// ---------- Maus ----------
 const hits = (pos) => { const id = scene.pick(pos, 9, 9)?.id; return id?.layer ? id : null; };
 const input = new C.ScreenSpaceEventHandler(scene.canvas);
 input.setInputAction(({ position }) => {
@@ -51,7 +49,7 @@ scene.canvas.addEventListener('pointerdown', () => { pressed = true; tip.hidden 
 window.addEventListener('pointerup', () => { pressed = false; });
 scene.canvas.addEventListener('pointerleave', () => { mouse = null; tip.hidden = true; showCoord(null); hoverEarth(null); });
 
-setInterval(() => { // Name unter dem Mauszeiger
+setInterval(() => {
   if (!mouse || pressed || document.hidden) return;
   const pos = mouse;
   mouse = null;
@@ -70,10 +68,9 @@ setInterval(() => { // Name unter dem Mauszeiger
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.target.closest?.('input, dialog')) return;
-  if (tool.active) setTool(tool.active); else if (!closeBig()) clear(); // erst die große Kamera zu, dann die Auswahl
+  if (tool.active) setTool(tool.active); else if (!closeBig()) clear();
 });
 
-// ---------- Bewegung ----------
 let lastLabels = 0;
 setInterval(() => {
   if (document.hidden) return;

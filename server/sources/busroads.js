@@ -1,6 +1,3 @@
-// BUSSE AUF DIE STRASSE: Manche Fahrpläne haben keine Streckenlinie, nur eine Gerade von Halt zu Halt. Dann stünde der Bus im Wald.
-// Für diese wenigen Teilstücke (rund 1 von 100) fragen wir den freien Valhalla-Dienst der FOSSGIS nach dem Straßenweg,
-// höchstens eine Anfrage pro Sekunde im Hintergrund, und merken uns die letzten 800. Beim nächsten Laden fährt der Bus dann richtig.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from '../util.js';
@@ -14,7 +11,6 @@ const failed = new Map();
 const keyOf = (a, b) => [a.lat, a.lon, b.lat, b.lon].map((v) => v.toFixed(4)).join(',');
 function store() { return known ??= (() => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return {}; } })(); }
 
-// Erst nach 20 neuen Wegen oder am Ende schreiben, und in eine zweite Datei: bricht die App mitten im Schreiben ab, bleibt die alte heil
 async function save() {
   if (!fresh) return;
   fresh = 0;
@@ -24,7 +20,6 @@ async function save() {
   await fs.promises.rename(`${FILE}.neu`, FILE);
 }
 
-// Valhalla liefert 6 Nachkommastellen, unsere Linien haben 5. Punkte, die keine 20 m auseinander liegen, fallen weg.
 export function to5(shape) {
   let i = 0, out = '', pa = 0, po = 0, a = 0, o = 0;
   const next = () => { let b, s = 0, v = 0; do { b = shape.charCodeAt(i++) - 63; v += (b & 31) * 2 ** s; s += 5; } while (b >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; };
@@ -56,7 +51,6 @@ async function work() {
   busy = false;
 }
 
-// Linie mit Lücken → Straßenweg, falls schon bekannt. Sonst vormerken und vorerst die alte Linie nehmen.
 export function roadLine(s, line) {
   const a = s.from, b = s.to;
   if (!Number.isFinite(a?.lat) || !Number.isFinite(b?.lat) || !gaps(line)) return line;

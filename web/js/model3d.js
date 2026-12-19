@@ -1,5 +1,3 @@
-// 3D-Modell für das verfolgte Flugzeug oder den Hubschrauber (Modelle aus tools/modelle.mjs, selbst gebaut).
-// Lage aus den Meldungen: Kurs, Steigen/Sinken ergibt die Nase hoch/runter, Kurven die Schräglage.
 import { scene } from './globe.js';
 
 const C = window.Cesium;
@@ -23,7 +21,6 @@ const hpr = new C.HeadingPitchRoll(), m4 = new C.Matrix4();
 export async function showModel(it) {
   hideModel();
   of = it; roll = 0; last = { trk: it.trk, t: it.t };
-  // Die Weltliste kennt den Typ oft nicht: kurz auf die Infos zum Flugzeug warten
   for (let i = 0; i < 20 && !it.type && !it.cat && !it.info; i++) await new Promise((r) => setTimeout(r, 200));
   if (of !== it) return;
   const k = kind(it);
@@ -41,10 +38,8 @@ export function hideModel() {
   if (model) { scene.primitives.remove(model); model = null; }
 }
 
-// Jeden Schritt: ans Flugzeug setzen und drehen. Gibt true zurück, wenn das Modell zu sehen ist (dann kein Symbol).
 export function moveModel(it, now) {
   if (!model || of !== it || !it.pos) return false;
-  // Kurve: Kursänderung zwischen zwei Meldungen → Schräglage (wie echt: tan(roll) = Tempo · Drehrate / g)
   if (it.t !== last.t && Number.isFinite(it.trk) && Number.isFinite(last.trk)) {
     const dt = (it.t - last.t) / 1000, d = ((((it.trk - last.trk) % 360) + 540) % 360) - 180;
     const rate = dt > 0 && dt < 60 ? (d / dt) * RAD : 0;
@@ -55,7 +50,6 @@ export function moveModel(it, now) {
   hpr.heading = ((it.hdg ?? it.trk ?? 0) - 90) * RAD;
   hpr.pitch = air ? Math.max(-12, Math.min(15, Math.atan2(it.vr ?? 0, it.gs || 1) / RAD)) * RAD : 0;
   hpr.roll = roll * RAD;
-  // Nur mit gültiger Position und Lage: ein einziger NaN-Wert hält in Cesium das ganze Zeichnen an.
   if (!(C.Cartesian3.magnitude(it.pos) > 6e6) || ![hpr.heading, hpr.pitch, hpr.roll].every(Number.isFinite)) { model.show = false; return false; }
   C.Transforms.headingPitchRollToFixedFrame(it.pos, hpr, C.Ellipsoid.WGS84, undefined, m4);
   if (!C.Matrix4.toArray(m4).every(Number.isFinite)) { model.show = false; return false; }

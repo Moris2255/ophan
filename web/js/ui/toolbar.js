@@ -1,4 +1,3 @@
-// Knöpfe auf der Karte, Kompass und Statuszeile.
 import { home, north, zoom } from '../control.js';
 import { camera, getView, setDaylight, setLabels } from '../globe.js';
 import { clearDrawings, gridOn, hasDrawings, onTool, setGrid, setTool, tool } from '../tools.js';

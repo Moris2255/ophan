@@ -1,5 +1,3 @@
-// Erd-Daten von NASA (server/sources/earth.js) als Bildschicht auf der Kugel: eine Ebene zur Zeit, mit Datum
-// und Vorher-nachher-Vergleich (links älterer Tag, rechts neuerer, Trennlinie verschiebbar).
 import { addOverlay, render, scene, viewer } from './globe.js';
 import { api, store } from './util.js';
 import { t } from './i18n.js';
@@ -9,7 +7,6 @@ const DAY = 86400e3;
 export const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 const back = (date, days) => iso(Date.parse(date) - days * DAY);
 
-// layer: gewählte Ebene aus dem Katalog, date: Tag (null = neuester), compare: Tag links (null = kein Vergleich)
 export const earth = { list: [], layer: null, date: null, compare: null, opacity: store.get('earth.opacity', 1), split: 0.5 };
 let shown = [];
 const listeners = new Set();
@@ -23,13 +20,11 @@ export async function loadCatalog() {
   return d.list;
 }
 
-// Welche Quelle gilt an diesem Tag? (neueste zuerst; ältere Tage fallen auf ältere Satelliten zurück)
 export const partFor = (layer, date) => layer.parts.find((p) => date >= p.from) ?? layer.parts.at(-1);
 export const newest = (layer) => layer.parts[0].latest.slice(0, 10);
 export const oldest = (layer) => layer.parts.reduce((a, p) => (p.from < a ? p.from : a), layer.parts[0].from);
 export const dayOf = (layer) => earth.date ?? newest(layer);
 
-// Die Tage einer Seite, unten der älteste (der Server legt sie zu einer Kachel zusammen). Jeder Eintrag: { part, time }.
 export function stackFor(layer, date) {
   if (layer.live) return layer.parts.map((p) => ({ part: p, time: p.latest }));
   const out = [];
@@ -87,7 +82,6 @@ export function setOpacity(v) {
 }
 export function setSplit(x) { earth.split = Math.min(0.98, Math.max(0.02, x)); scene.splitPosition = earth.split; render(); }
 
-// Messwert unter der Maus: oberster Tag zuerst, ohne Wert am Punkt der Tag darunter (wie auf dem Bild).
 export async function valueAt(lat, lon, xFrac) {
   const l = earth.layer;
   if (!l) return null;
@@ -101,7 +95,6 @@ export async function valueAt(lat, lon, xFrac) {
   return null;
 }
 
-// Beim Start die zuletzt gewählte Ebene wieder zeigen; neue Bilder (Wolken alle 10 min, neuer Tag) von selbst nachladen.
 export async function initEarth() {
   const id = store.get('earth.layer', null);
   if (id) await loadCatalog().then(() => setEarthLayer(id)).catch(() => {});

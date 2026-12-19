@@ -1,7 +1,3 @@
-// FLUGZEUG-DATENBANK: Typ und Hersteller je Transponder, Airline je Rufzeichen. Damit kann man Flüge filtern.
-// - Typen: tar1090-db von wiedehopf (aus öffentlichen Luftfahrzeug-Registern), einmal im Monat geladen.
-//   Halter stehen auch drin, die lassen wir bewusst weg: oft Privatpersonen.
-// - Airlines: OpenFlights (ODbL), einmal im Monat.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -13,7 +9,6 @@ const FILE = path.join(DATA_DIR, 'aircraft.csv.gz');
 const MONTH = 30 * 24 * 3600e3;
 let db = null, loading = null;
 
-// Hersteller = die Wörter in GROSSBUCHSTABEN am Anfang („AIRBUS A-320“ → Airbus, „NORTH AMERICAN ROCKWELL Commander“).
 const ALIAS = { 'AIRBUS INDUSTRIE': 'Airbus', 'AIRBUS HELICOPTERS': 'Airbus Helicopters', 'BOEING COMPANY': 'Boeing', 'DE HAVILLAND CANADA': 'De Havilland Canada', ATR: 'ATR', BAE: 'BAE', 'BRITISH AEROSPACE': 'BAE' };
 const nice = (w) => w.replace(/[A-Z]+/g, (x) => (x.length <= 3 && !/[AEIOU]/.test(x.slice(1)) ? x : x[0] + x.slice(1).toLowerCase()));
 export function splitDesc(desc) {
@@ -26,12 +21,11 @@ export function splitDesc(desc) {
   return { maker, model: `${maker} ${words.slice(n).join(' ')}`.trim() };
 }
 
-// Ganze Datei in kompakte Felder: sortierte Transponder-Nummern + Index auf Typ. Etwa 3 MB statt 100 MB als Objekte.
 export function parseDb(text) {
   const rows = [], types = [], typeIdx = new Map(), descOf = new Map(), mil = new Set();
   for (const line of text.split('\n')) {
     const [hex, , type, flags, desc] = line.split(';');
-    if (flags?.[0] === '1' && hex.length === 6) mil.add(parseInt(hex, 16)); // Militär laut Liste, auch ohne bekannten Typ
+    if (flags?.[0] === '1' && hex.length === 6) mil.add(parseInt(hex, 16));
     if (!type || !hex || hex.length !== 6) continue;
     if (desc && !descOf.has(type)) descOf.set(type, desc);
     let i = typeIdx.get(type);
@@ -40,7 +34,6 @@ export function parseDb(text) {
   }
   rows.sort((a, b) => a[0] - b[0]);
   const hexes = new Uint32Array(rows.length), kind = new Uint16Array(rows.length);
-  // Beschreibung je Typ einmal; weicht ein Flugzeug ab (Untervariante), merken wir uns das extra.
   const special = new Map();
   rows.forEach(([h, i, d], n) => { hexes[n] = h; kind[n] = i; if (d && d !== descOf.get(types[i])) special.set(h, d); });
   const info = types.map((code) => ({ code, ...splitDesc(descOf.get(code) ?? '') }));
@@ -63,19 +56,18 @@ export function lookup(d, hex) {
 
 async function loadDb() {
   let stat = null;
-  try { stat = fs.statSync(FILE); } catch { /* noch nicht da */ }
+  try { stat = fs.statSync(FILE); } catch {}
   if (!stat || Date.now() - stat.mtimeMs > MONTH) {
     try {
       const buf = await get('https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz', { type: 'buffer', timeout: 120000 });
       if (buf.length > 1e6) fs.writeFileSync(FILE, buf);
-    } catch (err) { if (!stat) throw err; } // alte Datei tut es auch
+    } catch (err) { if (!stat) throw err; }
   }
   const d = parseDb(zlib.gunzipSync(fs.readFileSync(FILE)).toString('utf8'));
   report('aircraft-db', { ok: true, last: fs.statSync(FILE).mtimeMs, count: d.hexes.length, error: null });
   return d;
 }
 
-// Startet das Laden beim ersten Bedarf; bis es fertig ist, gibt es eben noch keine Typen.
 export function ready() {
   if (db || loading) return db;
   loading = loadDb().then((d) => { db = d; }).catch((err) => { report('aircraft-db', { ok: false, error: err.message }); }).finally(() => { loading = null; });
@@ -101,7 +93,6 @@ async function loadAirlines() {
 }
 loadAirlines().catch(() => {});
 
-// Bauart je Typ nach ICAO, z. B. A320 → L2J (Landflugzeug, 2 Triebwerke, Jet), EC35 → H2T (Hubschrauber), dazu die Gewichtsklasse L/M/H/J.
 let classes = {};
 async function loadClasses() {
   const e = await cached('aircraft-classes', MONTH, async () => {
@@ -113,8 +104,6 @@ async function loadClasses() {
 }
 if (!process.env.NODE_TEST_CONTEXT) loadClasses().catch(() => {});
 
-// ---------- Art des Flugs ----------
-// Reine Frachtflieger nach ihrem Airline-Code. Gemischte Airlines (Lufthansa, Emirates …) erkennt man nur am Frachter-Typ.
 const CARGO = new Set(('FDX UPS GTI CLX CLU GEC BCS DHK DHX DAE ABX ATN PAC CKS NCA CKK CAO AZG ABW ICV LCO MPH TAY ABR BOX SQC SWN NPT MTN WGN AJT MNB CVK CSS CYZ YZR HYT GSS SRR ICL SOO KYE NCR VDA ADB LYC NAC AMF AIP CPT SNC USC CFS').split(' '));
 const FREIGHTER = /freighter|cargo|\((bcf|bdsf|sf|p2f|pcf)\)|\d{3}(er|lr)?f\b|-\d00f\b/i;
 const FREIGHT_TYPES = new Set(['MD11', 'A3ST', 'A337', 'BLCF', 'A124', 'A30B', 'AN12', 'B74S']);
@@ -134,16 +123,13 @@ export function kindOf({ cs, type, cat, airline, model, desc }, cls = '', weight
 }
 const WEIGHT = { L: 'Light', M: 'Medium', H: 'Heavy', J: 'Super heavy' };
 
-// OpenFlights kennt neuere Airlines nicht oder unter altem Namen.
 const NEWER = { EJU: 'easyJet Europe', EZS: 'easyJet Switzerland', WMT: 'Wizz Air Malta', WUK: 'Wizz Air UK', NSZ: 'Norwegian Air Sweden', NOZ: 'Norwegian Air Shuttle', EDV: 'Endeavor Air', JSX: 'JSX', LVL: 'LEVEL', TKJ: 'AJet',
   BOX: 'AeroLogic', RUK: 'Ryanair UK', MAY: 'Malta Air', LDA: 'Lauda Europe', OCN: 'Discover Airlines', ITY: 'ITA Airways', MXY: 'Breeze Airways', VXP: 'Avelo Airlines', AKJ: 'Akasa Air', FBU: 'French bee', NBT: 'Norse Atlantic Airways', UBT: 'Norse Atlantic UK', FAD: 'flyadeal', KNE: 'flynas', PBD: 'Pobeda' };
-// Rufzeichen „DLH4AB“ → Lufthansa. Nur das Muster Airline-Code + Ziffer, sonst ist es eine Kennung wie DEABC.
 export function airlineOf(cs) {
   const m = /^([A-Z]{3})\d/.exec(cs || '');
   return m ? NEWER[m[1]] ?? airlines[m[1]]?.[0] ?? '' : '';
 }
 
-// Flugliste ergänzen: type (Code), maker, model, airline, kind (Art), mil (Militär), size (Gewichtsklasse).
 export function enrich(list) {
   const d = ready();
   for (const f of list) {
@@ -153,11 +139,10 @@ export function enrich(list) {
     if (al) f.airline = al;
     const c = classes[f.type];
     f.kind = kindOf(f, c?.[0], c?.[1]);
-    if (d?.mil.has(parseInt(f.id, 16))) { f.mil = true; if (f.kind !== 'Helicopter') f.kind = 'Military'; } // Militär-Hubschrauber bleiben beides
+    if (d?.mil.has(parseInt(f.id, 16))) { f.mil = true; if (f.kind !== 'Helicopter') f.kind = 'Military'; }
     if (c && WEIGHT[c[1]]) f.size = WEIGHT[c[1]];
   }
   return list;
 }
 
-// Gleich nach dem Start laden, damit schon die ersten Flüge Typen haben (nicht in npm test).
 if (!process.env.NODE_TEST_CONTEXT) setTimeout(ready, 1500).unref();

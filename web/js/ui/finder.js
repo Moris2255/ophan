@@ -1,6 +1,3 @@
-// FLÜGE FINDEN: steht in der Auswahl-Leiste, solange nichts angeklickt ist.
-// Oben die Art (Passagier, Fracht, Hubschrauber …), darunter Airline, Modell, Land usw. zum Ankreuzen mit Anzahl,
-// unten die passenden Flugzeuge, sortiert nach Entfernung, Höhe, Tempo … Filtert dieselbe Ebene wie die Filter links.
 import { icon } from '../icons.js';
 import { getView } from '../globe.js';
 import flights from '../layers/flights.js';
@@ -55,7 +52,6 @@ function build() {
   $('finder').replaceChildren(h('div', { class: 'fd-top' }, head, clear), off, kinds, ...lists.map((l) => l.el), h('div', { class: 'fd-sort' }, h('span', { class: 'muted' }, t('Sort by')), sort), hits);
   return { head, clear, kinds, lists, sort, hits, off, kind: facet('kind') };
 }
-// Angekreuzte Werte stehen immer oben, auch wenn gerade keiner davon fliegt
 function values(f, search = '') {
   const want = flights.filter[f.id] ?? new Set(), count = new Map(flights.facetValues(f.id, true)), s = search.trim().toLowerCase();
   const list = [...count].filter(([v]) => !want.has(v) && (!s || String(f.show?.(v) ?? v).toLowerCase().includes(s)));
@@ -77,7 +73,7 @@ export function matches(key = 'near', max = MAX) {
   return out.slice(0, max);
 }
 function paint() {
-  if (selection.it || $('details').offsetWidth === 0) return;
+  if (selection.it || $('finder').hidden || $('details').offsetWidth === 0) return;
   parts ??= build();
   const { head, clear, kinds, kind, lists, sort, hits, off } = parts;
   head.textContent = flights.loaded ? t('{n} flights', { n: fmt(flights.shown()) }) : t('loading …');
@@ -95,9 +91,9 @@ export function initFinder() {
   onSelection(paint);
   paint();
   addEventListener('ophan:layers', paint);
-  let width = 0; // Leiste gerade aufgeklappt: gleich füllen
+  addEventListener('ophan:find', paint);
+  let width = 0;
   new ResizeObserver(([e]) => { const w = e.contentRect.width; if (w && !width) paint(); width = w; }).observe($('details'));
-  // Nicht neu zeichnen, während man tippt oder die Maus gerade auf der Liste liegt, sonst springt sie unter dem Finger weg
   setInterval(() => { if (!document.hidden && !$('finder').matches(':hover') && !$('finder').contains(document.activeElement)) paint(); }, 3000);
   setInterval(() => { if (!document.hidden && parts && !flights.loaded) paint(); }, 500);
 }

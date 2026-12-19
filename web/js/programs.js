@@ -1,4 +1,3 @@
-// EIGENE PROGRAMME: Skripte laden, Fenster öffnen. Anleitung in PROGRAMME.md.
 import { flyTo } from './control.js';
 import { render, viewer } from './globe.js';
 import { layers } from './layers/index.js';
@@ -13,7 +12,6 @@ import { t } from './i18n.js';
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
 
-// Einfache Ebene für Punkte, die ein Skript liefert
 class ProgramLayer extends Layer {
   constructor(id, o) {
     const groups = o.groups?.length ? o.groups : [{ id: 'all', name: o.name, color: o.color }];
@@ -49,7 +47,6 @@ class ProgramLayer extends Layer {
   }
 }
 
-// ---------- Was ein Skript benutzen darf ----------
 function toolkit(p, undo) {
   let n = 0;
   const removeLayer = (layer, row) => {
@@ -93,9 +90,7 @@ function toolkit(p, undo) {
     },
     store: { get: (k, d) => store.get(`p.${p.id}.${k}`, d), set: (k, v) => store.set(`p.${p.id}.${k}`, v) },
     openWindow: () => openWindow(p),
-    // Benachrichtigung in Glocke + Windows. key: gleiche Sache nur einmal in 30 min
     notify: (title, text, o = {}) => pushAlert({ ...o, title, text, by: p.name }),
-    // fn sofort und dann alle n Sekunden (mindestens 15). Fehler landen in der Konsole und beim Programm.
     every(seconds, fn) {
       const tick = async () => { try { await fn(); } catch (err) { console.error(`Program ${p.name}:`, err); setTimeout(() => { throw err; }); } };
       tick();
@@ -103,15 +98,13 @@ function toolkit(p, undo) {
       undo.push(() => clearInterval(id));
       return () => clearInterval(id);
     },
-    // Was Ophan schon geladen hat: Flüge, Schiffe, Züge, Satelliten, Kameras
     items: (layerId) => [...(layers.find((l) => l.id === layerId)?.items.values() ?? [])].map((it) => ({ ...it, lat: it.lat2 ?? it.lat, lon: it.lon2 ?? it.lon })),
     api: (path) => { if (!/^\/api\/[a-z/]+(\?|$)/.test(path)) throw new Error('only /api/… addresses'); return api(path); },
     onStop: (fn) => undo.push(fn),
   };
 }
 
-// ---------- Skripte an und aus ----------
-const running = new Map(); // id -> { script, undo, error }
+const running = new Map();
 export const isOn = (p) => store.get(`program.${p.id}`, true);
 export const errorOf = (p) => p.error ?? running.get(p.id)?.error ?? null;
 
@@ -146,7 +139,7 @@ export let inApp = false;
 export async function loadPrograms() {
   const d = await api('/api/programs');
   programs = d.list; inApp = d.app;
-  for (const [id, r] of [...running]) { // gelöscht oder geändert: alten Stand wegräumen
+  for (const [id, r] of [...running]) {
     const p = programs.find((x) => x.id === id);
     if (!p?.script || p.script !== r.script || r.error) stop(id);
   }
@@ -160,7 +153,6 @@ export async function act(name, body = {}) {
   return d;
 }
 
-// ---------- Fenster über der Karte ----------
 const windows = new Map();
 let top = 1;
 export function openWindow(p) {

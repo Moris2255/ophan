@@ -1,5 +1,3 @@
-// Die zwei Leisten an den Seiten: feste Breite (theme.css: --left, --right), nur ganz weg- und wieder aufklappbar.
-// „Seitenleiste“ = Ebenen und KI, „Auswahl“ = angeklicktes Objekt, sonst was gerade los ist. Beide Pfeile sitzen am Kartenrand.
 import { iconButton, store } from '../util.js';
 import { t } from '../i18n.js';
 

@@ -1,4 +1,3 @@
-// Reiter „Programme“: Liste, Ein- und Ausschalten, Hinzufügen.
 import { icon } from '../icons.js';
 import { act, errorOf, inApp, isOn, loadPrograms, openWindow, programs, setOn } from '../programs.js';
 import { h, iconButton } from '../util.js';

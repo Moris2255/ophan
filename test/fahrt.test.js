@@ -1,4 +1,3 @@
-// Züge und Busse: Zeiten und Tempo. Flugzeuge: Art und Maße. Kamera: Auto-Zoom.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,12 +18,12 @@ test('Busse: live angekommen, aber nach Plan abgefahren → geplante Fahrzeit st
   const s = { departure: iso(0), arrival: iso(1800), scheduledDeparture: iso(0), scheduledArrival: iso(3840) };
   const r = times(s, 'coach', 90_000);
   assert.equal(r.arr - r.dep, 3840e3);
-  assert.equal(times(s, 'coach', 30_000).arr - r.dep, 1800e3); // plausibel: bleibt live
+  assert.equal(times(s, 'coach', 30_000).arr - r.dep, 1800e3);
 });
 test('Züge: ganze Minuten werden ausgeglichen, nichts überlappt, Halte bleiben in der Reihenfolge', () => {
   const T = (a, b) => ({ dep: a * 1000, arr: b * 1000 });
   const segs = cruise([T(0, 180), T(180, 240), T(240, 480)], 'suburban', [1500, 1900, 3000]);
-  assert.ok(segs[1].arr - segs[1].dep > 80e3, `${segs[1].arr - segs[1].dep}`); // 1,9 km in 60 s schafft keine S-Bahn
+  assert.ok(segs[1].arr - segs[1].dep > 80e3, `${segs[1].arr - segs[1].dep}`);
   for (let i = 1; i < segs.length; i++) assert.ok(segs[i].dep >= segs[i - 1].arr && segs[i].arr > segs[i].dep);
   const fine = cruise([T(0, 180), T(200, 400)], 'suburban', [1500, 2500]);
   assert.deepEqual(fine, [T(0, 180), T(200, 400)]);
@@ -38,7 +37,6 @@ test('Busse: eine gute Straßenlinie wird nicht mehr durch eine Gerade quer durc
   assert.equal(gaps(enc([road[0], road.at(-1)])), true);
 });
 test('Busse: Straßenweg vom Routenplaner wird auf unsere Genauigkeit gebracht', () => {
-  // _izlhA~rlgdF_{geC~ywl@_kwzCn`{nI ist das bekannte Beispiel mit 6 Stellen, _p~iF~ps|U_ulLnnqC_mqNvxq`@ dieselbe Linie mit 5
   assert.equal(to5('_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI'), '_p~iF~ps|U_ulLnnqC_mqNvxq`@');
 });
 test('Fahrt: anfahren, rollen, bremsen, pünktlich da', async () => {
@@ -49,7 +47,7 @@ test('Fahrt: anfahren, rollen, bremsen, pünktlich da', async () => {
   let last = 0;
   for (let t = 1; t < 100; t++) { const r = ride(t, 100, 1000, 1); assert.ok(r.d >= last && r.v >= 0 && r.v < 15); last = r.d; }
   assert.ok(Math.abs(ride(50, 100, 1000, 1).d - 500) < 1e-6);
-  assert.ok(Math.abs(ride(5, 10, 1000, 1).d - 500) < 1e-6); // zu knapp: beschleunigt stärker, kommt trotzdem an
+  assert.ok(Math.abs(ride(5, 10, 1000, 1).d - 500) < 1e-6);
 });
 test('Flugzeuge: Passagier, Fracht, Hubschrauber, Geschäftsflieger', () => {
   const k = (it, cls = '', w = '') => kindOf({ cs: '', type: '', cat: '', airline: '', model: '', desc: '', ...it }, cls, w);

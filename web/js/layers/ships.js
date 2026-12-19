@@ -1,4 +1,3 @@
-// EBENE: SCHIFFE
 import { CONFIG } from '../config.js';
 import { arrow } from '../symbols.js';
 import { advance, ago, api, fmt } from '../util.js';
@@ -37,7 +36,6 @@ class Ships extends Layer {
   }
 
   positionAt(it, now) {
-    // Höchstens 10 Minuten weiterrechnen, sonst fahren Schiffe über Land.
     const dt = it.sog > 0.5 ? Math.min(600, Math.max(0, now - it.t) / 1000) : 0;
     [it.lat2, it.lon2] = dt ? advance(it.lat, it.lon, it.cog, it.sog * KT * dt) : [it.lat, it.lon];
     return C.Cartesian3.fromDegrees(it.lon2, it.lat2, 0, undefined, scratch);

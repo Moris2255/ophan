@@ -1,5 +1,3 @@
-// Seitenleiste: oben die Ebenen (klappbar), darunter der Analyst (analyst.js).
-// Einstellungen: eigenes Fenster über das Zahnrad oben (Allgemein, KI, Programme, Quellen, Sperre).
 import { setFold } from './bars.js';
 import { CONFIG } from '../config.js';
 import { basemap, borders, setBasemap, setBorders } from '../globe.js';
@@ -13,7 +11,6 @@ import { earthRow } from './earth.js';
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
 
-// ---------- Ebenen ----------
 const rows = [];
 const eye = (on) => icon(on ? 'eye' : 'eye-off');
 
@@ -32,7 +29,6 @@ function eyeButton(isOn, toggle, name) {
   }];
 }
 
-// Zeile für eine Ebene, gibt eine Funktion zum Entfernen zurück
 export function addLayerRow(l) {
   const open = store.get('open', {});
   const [btn, paintEye] = eyeButton(() => l.on, (v) => l.setOn(v), l.name);
@@ -54,8 +50,6 @@ export function addLayerRow(l) {
   });
   const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
   $('layer-list').append(row, kids);
-  // Dieselbe Ebene als Zähler in der oberen Leiste
-  // Klick auf Symbol + Zahl blendet die Ebene ein/aus, der Pfeil daneben klappt das Menü mit den Arten auf.
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
   const more = h('button', { class: 'tally-more', type: 'button', title: t('Choose what to show'), 'aria-label': t('Choose what to show'), 'aria-haspopup': 'true', onclick: () => tallyMenu(l, wrap) }, icon('chevron-down', 13));
   const wrap = h('div', { class: 'tally-wrap' }, tally, more);
@@ -85,9 +79,6 @@ export function addLayerRow(l) {
   return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); tally.remove(); };
 }
 
-// Filter unter den Gruppen: Eigenschaft wählen, Wert tippen (Vorschläge mit Anzahl), aktive Werte als Chips.
-// ---------- Klappmenü an den Zählern oben ----------
-// Ganze Ebene an/aus, darunter jede Art mit Häkchen und „Nur“ (zeigt nur diese Art), bei Kameras Live-Video/Standbild.
 let menu = null;
 function closeMenu() { menu?.el.remove(); menu?.anchor.classList.remove('open'); document.removeEventListener('pointerdown', menu?.outside, true); document.removeEventListener('keydown', menu?.esc, true); menu = null; }
 function tallyMenu(l, anchor) {
@@ -101,7 +92,7 @@ function tallyMenu(l, anchor) {
     const head = h('div', { class: 'tm-head' }, icon(l.icon, 16), h('b', {}, l.name), h('span', { class: 'count' }, l.loaded ? fmt(l.count) : ''),
       h('button', { class: `tm-switch${l.on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(l.on), 'aria-label': l.name, onclick: () => { l.setOn(!l.on); done(); } }, h('span')));
     const parts = [head];
-    if (l.quick) { // schneller Filter mit wenigen Werten, z. B. Kameras: Live-Video / Standbilder
+    if (l.quick) {
       const f = l.facets.find((x) => x.id === l.quick), cur = [...(l.filter[l.quick] ?? [])];
       const vals = l.facetValues(l.quick);
       const seg = (label, v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(v ? cur.length === 1 && cur[0] === v : !cur.length),
@@ -112,7 +103,6 @@ function tallyMenu(l, anchor) {
       const allOn = groups.every((g) => g.on);
       parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('Kinds')),
         h('button', { type: 'button', class: 'link', onclick: () => { for (const g of groups) g.on = !allOn; l.refresh(); done(); } }, allOn ? t('None') : t('All'))));
-      // Leere Arten (z. B. Kameraquellen ohne Schlüssel) unten zusammenfassen, damit die Liste übersichtlich bleibt
       const full = groups.filter((g) => g.count > 0), empty = groups.filter((g) => !g.count);
       const listed = menu?.layer === l && menu.empty ? groups : full.length ? full : groups;
       parts.push(h('div', { class: 'tm-list' }, ...listed.map((g) => {
@@ -124,6 +114,7 @@ function tallyMenu(l, anchor) {
       }), full.length && empty.length ? h('button', { type: 'button', class: 'link tm-more', onclick: () => { menu.empty = !menu.empty; paint(); } },
         menu?.empty ? t('Hide empty') : t('{n} more without entries', { n: empty.length })) : ''));
     }
+    if (l.id === 'flights') parts.push(h('button', { type: 'button', class: 'link tm-more', onclick: () => { closeMenu(); dispatchEvent(new Event('ophan:find')); } }, t('Find flights')));
     if (l.filtered) parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('{n} shown', { n: fmt(l.shown()) })),
       h('button', { type: 'button', class: 'link', onclick: () => { l.clearFilter(); done(); } }, t('Clear filters'))));
     const scroll = el.querySelector('.tm-list')?.scrollTop ?? 0;
@@ -161,7 +152,7 @@ function filterBox(l, kids) {
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
   input.addEventListener('change', add);
-  input.addEventListener('focus', () => { // Vorschläge erst beim Hineinklicken, die Liste kann lang sein
+  input.addEventListener('focus', () => {
     list.replaceChildren(...l.facetValues(pick.value).slice(0, 300).map(([v, n]) => h('option', { value: v, label: `${fmt(n)}` })));
   });
   pick.addEventListener('change', () => { store.set(`filter.pick.${l.id}`, pick.value); input.value = ''; });
@@ -191,7 +182,6 @@ function buildLayers() {
   setOpen(store.get('layers.open', true));
 }
 
-// ---------- Einstellungen (Fenster) ----------
 const SECTIONS = { general: 'General', ai: 'AI', programs: 'Programs', sources: 'Sources', lock: 'Lock' };
 export function openSettings(sec = store.get('settings.sec', 'general')) {
   if (!SECTIONS[sec]) sec = 'general';
@@ -237,7 +227,6 @@ function buildSettings() {
   $('credits').after(h('button', { id: 'credit-short', type: 'button', title: t('Map credits'), onclick: () => openSettings('sources') }, '© Esri'));
 }
 
-// Quellenangaben der Karte (Esri, Cesium …): ausführlich hier, auf der Karte nur ganz klein
 function paintCredits() {
   const lines = [...document.querySelectorAll('#credits .cesium-credit-textContainer > *, #credits .cesium-credit-expand-link ~ *')]
     .map((el) => el.textContent.trim()).filter(Boolean);
@@ -247,9 +236,8 @@ function paintCredits() {
 }
 export const paintLayers = () => { for (const p of rows) p(); dispatchEvent(new Event('ophan:layers')); };
 
-// Sperre (server/lock.js): einrichten auf der eigenen Sperr-Seite. Sperren: Schloss oben in der Kopfleiste oder Strg+L.
 const lockSetup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };
-const lockNow = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {}); // schon gesperrt: post() leitet selbst um
+const lockNow = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {});
 let lockOn = false;
 function lockRow() {
   const state = h('span', { class: 'muted' });
@@ -265,15 +253,13 @@ function paintLockButton() {
   lockBtn.classList.toggle('off', !lockOn);
 }
 
-// ---------- Datenquellen ----------
-// Ein Feld für den kostenlosen Schlüssel einer Quelle. Der Schlüssel selbst kommt nie zurück, nur ob einer da ist.
 function keyForm(s) {
   const has = s.keyId ? status.settings.keys?.[s.keyId] : status.settings.aisstreamKey;
   const input = h('input', { type: 'password', class: 'field', placeholder: has ? t('Key is saved') : t('Paste key'), autocomplete: 'off', 'aria-label': t('Key for {name}', { name: s.name }) });
   const save = async (value) => {
     const body = s.keyId ? { keys: { [s.keyId]: value } } : { aisstreamKey: value };
     await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (s.keyId) layers.find((l) => l.id === 'cameras')?.reload?.(); // gleich mit dem neuen Schlüssel laden
+    if (s.keyId) layers.find((l) => l.id === 'cameras')?.reload?.();
     input.value = '';
     await refreshStatus();
     paintSources(true);
@@ -305,10 +291,9 @@ function paintSources(rebuild = false) {
 }
 
 async function refreshStatus() {
-  try { status = await api('/api/status'); } catch { /* Server startet noch */ }
+  try { status = await api('/api/status'); } catch {}
 }
 
-// ---------- Kartenbild (Kacheln in den Einstellungen) ----------
 function buildBasemaps() {
   const list = $('basemap-list');
   const paint = () => { for (const b of list.children) b.setAttribute('aria-pressed', String(b.dataset.id === basemap)); };
@@ -326,7 +311,7 @@ export function initSidebar() {
   $('clock').before(lockBtn);
   paintLockButton();
   addEventListener('keydown', (e) => { if (lockOn && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); lockNow(); } });
-  document.addEventListener('keydown', (e) => { // Strg+I wie der Chat in VS Code
+  document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'i') return;
     e.preventDefault(); setFold('sidebar', false); document.querySelector('.ai-input')?.focus();
   });

@@ -1,11 +1,10 @@
-// Beispiel-Programm: holt Daten aus dem Internet und zeigt sie als eigene Ebene.
 const URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson';
 
 export default function (ophan) {
   ophan.addLayer({
     name: 'Earthquakes',
     icon: 'activity',
-    every: 300, // Sekunden bis zum nächsten Laden
+    every: 300,
     groups: [
       { id: 'small', name: 'Below magnitude 5', color: '#c87619' },
       { id: 'big', name: 'Magnitude 5 and up', color: '#cd4246' },

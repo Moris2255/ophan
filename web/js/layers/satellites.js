@@ -1,4 +1,3 @@
-// EBENE: SATELLITEN. Die Bahnen rechnet satellites.worker.js im Hintergrund.
 import { CONFIG } from '../config.js';
 import { scene } from '../globe.js';
 import { api, fmt } from '../util.js';
@@ -13,7 +12,7 @@ class Satellites extends Layer {
   constructor(o) {
     super(o);
     scene.primitives.remove(this.symbols);
-    this.symbols = scene.primitives.add(new C.PointPrimitiveCollection()); // Punkte statt Bilder: 15.000 Stück sind kein Problem
+    this.symbols = scene.primitives.add(new C.PointPrimitiveCollection());
     this.list = [];
     this.selected = -1;
   }
@@ -63,10 +62,9 @@ class Satellites extends Layer {
     scratch.x = o[i] + o[i + 3] * dt; scratch.y = o[i + 1] + o[i + 4] * dt; scratch.z = o[i + 2] + o[i + 5] * dt;
     return scratch;
   }
-  // Satelliten liegen hoch über der Karte, der Ausschnitt am Boden zählt hier nicht.
   tick(now, view) { return super.tick(now, { ...view, has: () => true }); }
   updateLabels(_, free) { super.updateLabels({ dist: 0, has: () => true }, free); }
-  label(it) { return names.mode === 'always' || it.id === '25544' || it.id === '48274' ? it.name : ''; } // sonst nur ISS und Tiangong
+  label(it) { return names.mode === 'always' || it.id === '25544' || it.id === '48274' ? it.name : ''; }
 
   load(it) {
     this.selected = it.index;
@@ -103,7 +101,7 @@ class Satellites extends Layer {
       ],
     };
   }
-  position(it) { // für „Hinfliegen“
+  position(it) {
     const c = C.Cartographic.fromCartesian(it.pos);
     return { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude), height: c.height * 1.5 + 5_000_000 };
   }
@@ -112,7 +110,6 @@ class Satellites extends Layer {
 }
 
 const { colors } = CONFIG;
-// Zweck „Earth Observation/Navigation“ zählt bei beiden
 const split = (v) => (v ? v.split('/').map((x) => x.trim()).filter(Boolean) : []);
 export const SAT_FACETS = [
   { id: 'owner', name: t('Owner (country)'), get: (it) => it.owner },

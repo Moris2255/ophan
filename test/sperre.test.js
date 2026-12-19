@@ -1,4 +1,3 @@
-// Sperre: Passwort, Sicherheitsschlüssel (mit einem nachgebauten Schlüssel), Protokoll, Ausschalten.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,7 +10,6 @@ const lock = await import('../server/lock.js');
 const PORT = 4173, sha = (x) => crypto.createHash('sha256').update(x).digest(), b64u = (b) => Buffer.from(b).toString('base64url');
 const req = (cookie, setup) => ({ headers: { ...(cookie && { cookie: `${lock.COOKIE}=${cookie}` }), ...(setup && { 'x-setup': setup }) } });
 
-// Winziger CBOR-Schreiber, genug für einen Test-Schlüssel
 function cbor(v) {
   const head = (type, n) => (n < 24 ? Buffer.from([(type << 5) | n]) : n < 256 ? Buffer.from([(type << 5) | 24, n]) : Buffer.from([(type << 5) | 25, n >> 8, n & 255]));
   if (Number.isInteger(v)) return v >= 0 ? head(0, v) : head(1, -1 - v);
@@ -20,7 +18,6 @@ function cbor(v) {
   const e = [...(v instanceof Map ? v : Object.entries(v))];
   return Buffer.concat([head(5, e.length), ...e.flatMap(([k, x]) => [cbor(k), cbor(x)])]);
 }
-// Nachgebauter Sicherheitsschlüssel
 function fakeKey() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' }), id = crypto.randomBytes(16);
@@ -47,33 +44,33 @@ test('Sperre: aus bis ein Passwort gesetzt ist, dann Passwort, Schlüssel ohne P
   assert.equal(lock.enabled(), false);
   assert.equal(lock.allowed(req()), true);
   throwsCode(() => lock.setPassword(req(), { password: '123' }), 400);
-  throwsCode(() => lock.registerOptions(req(), { kind: 'key' }), 400); // erst Passwort
+  throwsCode(() => lock.registerOptions(req(), { kind: 'key' }), 400);
   const on = lock.setPassword(req(), { password: 'geheim123' });
   assert.equal(lock.enabled(), true);
   const s = lock.enter(on.code);
   assert.ok(s && lock.allowed(req(s)) && !lock.allowed(req()));
-  throwsCode(() => lock.setPassword(req(), { password: 'fremd1234' }), 401); // gesperrt: niemand ändert was
+  throwsCode(() => lock.setPassword(req(), { password: 'fremd1234' }), 401);
   throwsCode(() => lock.unlock({ method: 'password', password: 'falsch' }, PORT), 403);
   assert.equal(lock.enter(lock.unlock({ method: 'password', password: 'geheim123' }, PORT).code) !== null, true);
 
   const key = fakeKey(), o = lock.registerOptions(req(s), { kind: 'key' });
-  assert.equal(o.verification, 'discouraged'); // nur antippen, kein PIN
+  assert.equal(o.verification, 'discouraged');
   lock.register(req(s), { kind: 'key', name: 'Schlüssel 1', credential: key.create(o.challenge) }, PORT);
   assert.equal(lock.state(req(s)).keys.length, 1);
 
   lock.lockNow();
-  assert.equal(lock.allowed(req(s)), false); // Sperren wirft alle Sitzungen raus
+  assert.equal(lock.allowed(req(s)), false);
   const ok = lock.unlock({ method: 'key', credential: key.get(lock.challenge().challenge) }, PORT);
   assert.ok(lock.enter(ok.code));
   throwsCode(() => lock.unlock({ method: 'key', credential: key.get(lock.challenge().challenge, { touched: false }) }, PORT), 403);
-  throwsCode(() => lock.unlock({ method: 'key', credential: key.get('ausgedacht') }, PORT), 403); // nicht vom Server
-  throwsCode(() => lock.unlock({ method: 'key', credential: key.get(lock.challenge().challenge, { at: 1 }) }, PORT), 403); // Zähler zurück = Kopie
-  assert.equal(lock.enter(ok.code), null); // Code nur einmal
+  throwsCode(() => lock.unlock({ method: 'key', credential: key.get('ausgedacht') }, PORT), 403);
+  throwsCode(() => lock.unlock({ method: 'key', credential: key.get(lock.challenge().challenge, { at: 1 }) }, PORT), 403);
+  assert.equal(lock.enter(ok.code), null);
 
   const setup = lock.setupCode(req(lock.enter(lock.unlock({ method: 'password', password: 'geheim123' }, PORT).code))).code;
   const log = lock.state(req(null, setup)).log.map((e) => e.what);
   for (const w of ['lock on', 'unlocked', 'failed', 'key added', 'locked']) assert.ok(log.includes(w), w);
-  assert.deepEqual(lock.state(req()).log, []); // Protokoll nur entsperrt
+  assert.deepEqual(lock.state(req()).log, []);
   lock.off(req(null, setup));
   assert.equal(lock.enabled(), false);
   assert.ok(JSON.parse(fs.readFileSync(path.join(process.env.OPHAN_DATA, 'sperre.json'), 'utf8')).log.length > 5);
@@ -87,7 +84,7 @@ test('Sperre: Fehlversuche bremsen immer länger, auch nach einem Neustart', asy
   const saved = JSON.parse(fs.readFileSync(path.join(process.env.OPHAN_DATA, 'sperre.json'), 'utf8')).tries;
   assert.equal(saved.level, 1);
   assert.ok(saved.waitUntil > Date.now() + 25_000);
-  const again = await import('../server/lock.js?neustart'); // App neu gestartet: die Pause gilt weiter
+  const again = await import('../server/lock.js?neustart');
   assert.throws(() => again.unlock({ method: 'password', password: 'geheim123' }, PORT), (e) => e.code === 429);
   assert.deepEqual(lock.WAITS, [30, 120, 600, 1800, 3600]);
 });

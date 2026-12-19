@@ -1,5 +1,3 @@
-// WEATHER
-// Open-Meteo: free, no key. Non-commercial use only. Cached per ~10 km and 10 minutes.
 import { cached, get, report } from '../util.js';
 
 report('open-meteo', { name: 'Open-Meteo', what: 'Weather at the map centre and the selection', every: 'every 10 min per place', link: 'https://open-meteo.com' });

@@ -1,9 +1,3 @@
-// SPERRE: Ophan startet gesperrt, wenn ein Passwort oder ein Schlüssel eingerichtet ist.
-// Entsperren mit Sicherheitsschlüssel (nur antippen), Windows Hello (Fingerabdruck, Gesicht, PIN) oder Passwort.
-// Schlüssel und Hello laufen über WebAuthn. Das geht nur unter einem Namen wie „localhost“, nicht unter 127.0.0.1,
-// darum hat der Sperrbildschirm eine eigene Seite unter http://localhost:PORT/sperre.html. Nach dem Entsperren
-// gibt es einen Einmal-Code, mit dem die App unter 127.0.0.1 ihr Sitzungs-Cookie bekommt.
-// Solange gesperrt ist, beantwortet der Server keine /api/-Anfrage der App.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +11,7 @@ const sha = (x) => crypto.createHash('sha256').update(x).digest();
 const random = () => b64u(crypto.randomBytes(32));
 
 let data = { password: null, keys: [], autoMin: 15, onWinLock: true, log: [], tries: { failed: 0, level: 0, waitUntil: 0 } };
-try { data = { ...data, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch { /* noch nicht eingerichtet */ }
+try { data = { ...data, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch {}
 const save = () => { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(data, null, 2)); };
 export const enabled = () => !!(data.password || data.keys.length);
 export function log(what, how = '') {
@@ -25,10 +19,9 @@ export function log(what, how = '') {
   save();
 }
 
-// ---------- Sitzungen und Einmal-Codes ----------
 const sessions = new Set();
-const codes = new Map(); // code -> { use: 'enter' | 'setup', until }
-const challenges = new Map(); // challenge -> until
+const codes = new Map();
+const challenges = new Map();
 const code = (use, ms) => { const c = random(); codes.set(c, { use, until: Date.now() + ms }); return c; };
 const take = (c, use, keep = false) => {
   const e = codes.get(c);
@@ -39,7 +32,7 @@ const take = (c, use, keep = false) => {
 export const COOKIE = 'ophan_s';
 export const cookieOf = (req) => (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 export const allowed = (req) => !enabled() || sessions.has(cookieOf(req));
-export function enter(c) { // Einmal-Code gegen Sitzung tauschen
+export function enter(c) {
   if (!take(c, 'enter')) return null;
   const s = random();
   sessions.add(s);
@@ -54,7 +47,6 @@ export function lockNow(why = 'locked') {
 const setupOk = (req) => !enabled() || allowed(req) || take(req.headers['x-setup'] ?? '', 'setup', true);
 const needSetup = (req) => { if (!setupOk(req)) throw fail('locked', 401); };
 
-// ---------- CBOR (nur was WebAuthn braucht) und COSE-Schlüssel ----------
 export function cbor(buf, pos = 0) {
   const at = () => buf[pos++];
   const len = (info) => {
@@ -86,7 +78,7 @@ function coseToJwk(m) {
 }
 function parseAuthData(a) {
   const flags = a[32], out = { rpIdHash: a.subarray(0, 32), up: !!(flags & 1), uv: !!(flags & 4), count: a.readUInt32BE(33) };
-  if (flags & 64) { // Schlüssel neu angemeldet: Kennung und öffentlicher Schlüssel stehen mit drin
+  if (flags & 64) {
     const idLen = a.readUInt16BE(53);
     out.credId = a.subarray(55, 55 + idLen);
     out.cose = cbor(a, 55 + idLen).value;
@@ -103,9 +95,6 @@ function checkClient(json, type, origin) {
 }
 const origin = (port) => `http://${RP}:${port}`;
 
-// ---------- Fehlversuche bremsen ----------
-// Je 5 Fehlversuche eine Pause, die jedes Mal länger wird (30 s, 2 min, 10 min, 30 min, dann 1 h).
-// Steht in sperre.json, ein Neustart der App setzt sie also nicht zurück. Richtig entsperren setzt alles auf null.
 export const WAITS = [30, 120, 600, 1800, 3600];
 const tries = () => (data.tries = { failed: 0, level: 0, waitUntil: 0, ...data.tries });
 const wait = (s) => (s < 120 ? `${s} s` : `${Math.ceil(s / 60)} min`);
@@ -114,15 +103,13 @@ function wrong(how, why) {
   const t = tries();
   t.failed++;
   if (t.failed >= 5) { t.waitUntil = Date.now() + WAITS[Math.min(t.level, WAITS.length - 1)] * 1000; t.level++; t.failed = 0; }
-  log('failed', how); // speichert auch die Zähler
+  log('failed', how);
   throw fail(why, 403);
 }
 const good = () => { data.tries = { failed: 0, level: 0, waitUntil: 0 }; };
 
-// ---------- Passwort ----------
 const hashPw = (pw, salt) => crypto.scryptSync(pw, Buffer.from(salt, 'base64'), 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('base64');
 
-// ---------- Was die Sperr-Seite aufruft ----------
 export function state(req) {
   const me = setupOk(req);
   return {
@@ -165,7 +152,6 @@ export function unlock(body, port) {
   return { code: code('enter', 60e3) };
 }
 
-// ---------- Einrichten (nur entsperrt oder mit Einrichtungs-Code) ----------
 export function setupCode(req) {
   if (enabled() && !allowed(req)) throw fail('locked', 401);
   return { code: code('setup', 15 * 60e3) };
@@ -187,7 +173,7 @@ export function register(req, body, port) {
   const att = cbor(Buffer.from(cr.attestationObject, 'base64url')).value, a = parseAuthData(att.get('authData'));
   if (!a.rpIdHash.equals(sha(RP)) || !a.up || !a.credId) throw fail('the key did not answer correctly');
   const { alg, jwk } = coseToJwk(a.cose);
-  crypto.createPublicKey({ key: jwk, format: 'jwk' }); // prüft, ob der Schlüssel taugt
+  crypto.createPublicKey({ key: jwk, format: 'jwk' });
   const name = String(body.name || (kind === 'hello' ? 'Windows Hello' : 'Security key')).slice(0, 40);
   data.keys.push({ id: b64u(a.credId), name, kind, alg, jwk, count: a.count, added: Date.now() });
   log('key added', name);
@@ -201,7 +187,7 @@ export function setPassword(req, body) {
   const first = !enabled();
   data.password = { salt, hash: hashPw(pw, salt) };
   log(first ? 'lock on' : 'password changed');
-  return { ...state(req), code: first ? code('enter', 60e3) : undefined }; // die eigene Sitzung bleibt gültig
+  return { ...state(req), code: first ? code('enter', 60e3) : undefined };
 }
 export function removeKey(req, body) {
   needSetup(req);
@@ -226,4 +212,4 @@ export function off(req) {
   return state(req);
 }
 export const settings = () => ({ autoMin: data.autoMin, onWinLock: data.onWinLock });
-export const enterCode = () => code('enter', 60e3); // nach dem Einrichten direkt zurück in die App
+export const enterCode = () => code('enter', 60e3);

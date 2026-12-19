@@ -1,8 +1,7 @@
-// Rechnet Satellitenbahnen im Hintergrund, damit die Karte flüssig bleibt.
 import { twoline2satrec } from '/vendor/satellite/io.js';
 import { gstime, propagate } from '/vendor/satellite/propagation.js';
 
-const OMEGA = 7.292115e-5; // Erddrehung, rad/s
+const OMEGA = 7.292115e-5;
 let sats = [];
 
 function ecef(p, gmst) {
@@ -15,7 +14,7 @@ onmessage = ({ data: m }) => {
     sats = m.list.map((s) => ({ g: s.g, rec: twoline2satrec(s.l1, s.l2) }));
     return;
   }
-  if (m.type === 'tick') { // Ort und Geschwindigkeit aller sichtbaren Satelliten
+  if (m.type === 'tick') {
     const date = new Date(m.t), gmst = gstime(date), out = new Float64Array(sats.length * 6).fill(NaN);
     for (let i = 0; i < sats.length; i++) {
       if (!m.groups.includes(sats[i].g) && i !== m.selected) continue;
@@ -27,7 +26,7 @@ onmessage = ({ data: m }) => {
     postMessage({ type: 'tick', t: m.t, out }, [out.buffer]);
     return;
   }
-  if (m.type === 'orbit') { // eine ganze Runde als geschlossene Linie
+  if (m.type === 'orbit') {
     const { rec } = sats[m.index], gmst = gstime(new Date(m.t)), minutes = (2 * Math.PI) / rec.no, N = 180, out = [];
     for (let i = 0; i <= N; i++) {
       const r = propagate(rec, new Date(m.t + (i / N) * minutes * 60e3));

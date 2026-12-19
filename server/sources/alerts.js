@@ -1,7 +1,3 @@
-// MELDUNGEN: was gerade auf der Welt passiert.
-// - Flugzeuge mit Notfall-Code (Squawk 7500/7600/7700) über adsb.fi, ersatzweise adsb.lol
-// - Erdbeben ab Stärke 5 der letzten 24 h (USGS)
-// - Wirbelstürme, Fluten, Vulkane und Waldbrände mit Warnstufe Orange/Rot (GDACS, EU/UN)
 import { cached, get, report } from '../util.js';
 import * as watch from '../watch.js';
 
@@ -11,7 +7,7 @@ report('gdacs', { name: 'GDACS', what: 'Storms, floods, volcanoes and wildfires'
 
 export const SQUAWKS = { 7500: ['red', 'Unlawful interference'], 7600: ['orange', 'Radio failure'], 7700: ['red', 'General emergency'] };
 const FT = 0.3048, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const firstSeen = new Map(); // damit die Zeit einer Meldung beim nächsten Abruf nicht springt
+const firstSeen = new Map();
 
 export function squawkAlerts(list, now = Date.now()) {
   return list.filter((a) => SQUAWKS[a.squawk] && a.lat != null && a.lon != null).map((a) => {
@@ -33,11 +29,11 @@ async function squawks() {
     for (const code of Object.keys(SQUAWKS)) {
       let d = null;
       for (const url of [`https://opendata.adsb.fi/api/v2/sqk/${code}`, `https://api.adsb.lol/v2/sqk/${code}`]) {
-        try { d = await get(url, { timeout: 10000 }); if (d?.ac) break; } catch { /* nächste Quelle */ }
+        try { d = await get(url, { timeout: 10000 }); if (d?.ac) break; } catch {}
       }
       if (!d?.ac) throw new Error('no response');
       all.push(...d.ac);
-      await sleep(1100); // adsb.fi: höchstens eine Abfrage pro Sekunde
+      await sleep(1100);
     }
     return squawkAlerts(all);
   }, { retry: 60e3 });
@@ -56,14 +52,14 @@ export function quakeAlerts(d, min = 5) {
 async function quakes() {
   const e = await cached('alerts-quakes', 5 * 60e3, async () => quakeAlerts(await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'), 4.5), { retry: 60e3 });
   report('usgs', { ok: !e.error, last: e.time, count: e.value.filter((q) => q.mag >= 5).length, error: e.error?.message ?? null });
-  return e.value ?? []; // ab 4,5: eigene Wachen dürfen tiefer gehen als die Glocke
+  return e.value ?? [];
 }
 
 const KINDS = { TC: 'storm', FL: 'flood', VO: 'volcano', WF: 'wildfire' };
 export function disasterAlerts(d, now = Date.now()) {
   const utc = (s) => Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
   return d.features.map(({ geometry: g, properties: p }) => ({ g, p, kind: KINDS[p.eventtype], to: utc(p.todate) }))
-    .filter(({ kind, to }) => kind && now - to < 3 * 24 * 3600e3) // nur was noch läuft oder gerade vorbei ist
+    .filter(({ kind, to }) => kind && now - to < 3 * 24 * 3600e3)
     .map(({ g, p, kind, to }) => ({
       id: `gd-${p.eventtype}-${p.eventid}`, kind, level: p.alertlevel === 'Red' ? 'red' : 'orange',
       name: (p.name || p.eventname || '').replace(/\s+/g, ' ').trim(), country: (p.country || '').replace(/,\s*$/, ''),

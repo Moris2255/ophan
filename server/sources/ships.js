@@ -1,6 +1,3 @@
-// SCHIFFE
-// Ohne Schlüssel: Digitraffic (Ostsee rund um Finnland).
-// Mit kostenlosem Schlüssel von aisstream.io: Küsten weltweit, live per WebSocket.
 import WebSocket from 'ws';
 import { cached, get, report, settings } from '../util.js';
 
@@ -8,9 +5,9 @@ report('digitraffic-ais', { name: 'Digitraffic AIS', what: 'Ships, Baltic Sea', 
 report('aisstream', { name: 'aisstream.io', what: 'Ships worldwide', every: 'live', link: 'https://aisstream.io', needsKey: true, ok: null });
 
 const URL_WS = process.env.AISSTREAM_URL || 'wss://stream.aisstream.io/v0/stream';
-const MAX_AGE = 3600e3; // Schiffe ohne neue Meldung nach 1 h ausblenden
+const MAX_AGE = 3600e3;
 const FI = { headers: { 'Digitraffic-User': 'Ophan' } };
-const world = new Map(); // MMSI -> Schiff
+const world = new Map();
 let ws = null, retryMs = 5000, retryTimer = null, keyError = null;
 
 const heading = (h, cog) => (h != null && h < 360 ? h : cog != null && cog < 360 ? cog : 0);
@@ -94,7 +91,7 @@ export async function ships() {
   }
   let count = 0;
   for (const [id, s] of world) {
-    if (!s.t) continue; // Stammdaten da, aber noch keine Position
+    if (!s.t) continue;
     if (now - s.t > MAX_AGE) { world.delete(id); continue; }
     count++;
     const old = out.get(id);

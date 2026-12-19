@@ -1,13 +1,10 @@
-// Erkennung im Hintergrund: bekommt ein Bild, gibt Rahmen zurück.
-// Läuft auf der Grafikkarte (WebGPU), sonst langsamer auf dem Prozessor.
 import * as ort from '/vendor/ort/ort.webgpu.bundle.min.mjs';
 
 ort.env.wasm.wasmPaths = '/vendor/ort/';
-ort.env.wasm.numThreads = 1; // mehrere Threads gehen nur mit besonderen Server-Kopfzeilen
-ort.env.logLevel = 'error'; // keine Hinweise wie „nicht alle Knoten auf der GPU“
+ort.env.wasm.numThreads = 1;
+ort.env.logLevel = 'error';
 
-const SIZE = 512; // das Modell (RF-DETR small) rechnet mit 512 × 512
-// Nur Verkehr und Menschen. Nummern = COCO-Klassen des Modells.
+const SIZE = 512;
 const KEEP = { 1: ['person', 0.45], 2: ['bicycle', 0.4], 3: ['car', 0.4], 4: ['motorcycle', 0.4], 6: ['bus', 0.4], 8: ['truck', 0.4] };
 const canvas = new OffscreenCanvas(SIZE, SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true });
 const pixels = new Float32Array(3 * SIZE * SIZE);
@@ -21,20 +18,16 @@ async function load() {
     try { session = await ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all' }); backend = ep; break; } catch (err) { if (ep === 'wasm') throw err; }
   }
   const blank = await createImageBitmap(new ImageData(SIZE, SIZE));
-  await pass(blank, 0, 0, SIZE, SIZE); // erster Lauf baut die Shader, danach geht es schnell
+  await pass(blank, 0, 0, SIZE, SIZE);
 }
 
-// Ganzes Bild und zusätzlich 4 überlappende Kacheln (je 60 % breit und hoch): kleine, weit entfernte Autos
-// werden so viel öfter gefunden (Test auf Highway-Bildern: 21 statt 9 Autos im selben Bild).
 const TILE = 0.6;
-// tiles: 'all' = zusätzlich alle 4 Kacheln (Standbilder), 'none' = nur das ganze Bild (Video, damit es schnell bleibt).
 function parts(W, H, tiles) {
   const tw = W * TILE, th = H * TILE, spots = [[0, 0, W, H]];
   if (tiles === 'all' && W >= 160 && H >= 120) spots.push([0, 0, tw, th], [W - tw, 0, tw, th], [0, H - th, tw, th], [W - tw, H - th, tw, th]);
   return spots;
 }
 
-// Mehrere Kameras teilen sich die Grafikkarte: immer ein Durchlauf nach dem anderen, Videos vor Standbildern.
 const jobs = [];
 let running = false;
 async function work() {
@@ -56,7 +49,6 @@ async function work() {
   }
   running = false;
 }
-// Ein Durchlauf für den Ausschnitt (sx, sy, sw, sh); Rahmen kommen als Anteil vom ganzen Bild zurück.
 async function pass(img, sx, sy, sw, sh) {
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, SIZE, SIZE);
   const d = ctx.getImageData(0, 0, SIZE, SIZE).data, n = SIZE * SIZE;
@@ -74,8 +66,6 @@ async function pass(img, sx, sy, sw, sh) {
   return found;
 }
 
-// Dasselbe Ding zweimal erkannt (als Auto und als LKW, oder im ganzen Bild und in einer Kachel)? Das sicherere bleibt.
-// Zählt auch, wenn ein Rahmen fast ganz im anderen liegt (an Kachelrändern wird ein Auto oft nur halb gesehen).
 const overlap = (a, b) => {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   if (w <= 0 || h <= 0) return 0;

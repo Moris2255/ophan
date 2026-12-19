@@ -1,10 +1,3 @@
-// UNWETTER UND AMTLICHE WARNUNGEN, alles mit Ort (Punkt) und wenn möglich Fläche (Umriss).
-// - USA: Warnungen des National Weather Service (Tornado, Gewitter, Flut, Winter, Hitze …). Viele Warnungen
-//   haben keine eigene Fläche, nur Landkreise/Zonen. Deren Umriss holen wir nach und merken ihn uns 30 Tage.
-// - USA: gemeldete Tornados von heute und gestern (Storm Prediction Center)
-// - Wirbelstürme weltweit: NHC (Atlantik/Pazifik) und GDACS (alle Meere, dazu Fluten, Vulkane, Dürren, Waldbrände)
-// - Deutschland: amtliche Warnungen des Deutschen Wetterdienstes mit Fläche
-// - USA: Luftraumsperren (TFR) der FAA, z. B. Raketenstarts, Sicherheitszonen. Nur das, was die FAA selbst veröffentlicht.
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, DATA_DIR, get, report } from '../util.js';
@@ -19,7 +12,6 @@ report('faa-tfr', { name: 'FAA Temporary Flight Restrictions', what: 'Restricted
 const SEV = { Extreme: 'Extreme', Severe: 'Severe', Moderate: 'Moderate', Minor: 'Minor' };
 const sev = (s) => SEV[s] ?? 'Unknown';
 
-// Art der Warnung aus dem Namen. Reihenfolge zählt.
 const KINDS = [
   ['tornado', /tornado|windhose/i],
   ['tropical', /hurricane|tropical|typhoon|cyclone|orkan.*tropisch|storm surge/i],
@@ -32,7 +24,6 @@ const KINDS = [
 ];
 export const kindOf = (text) => KINDS.find(([, re]) => re.test(text))?.[0] ?? 'other';
 
-// Umriss verkleinern: höchstens n Punkte je Ring, Koordinaten auf 3 Stellen
 function slim(ring, n = 120) {
   const step = Math.max(1, Math.ceil(ring.length / n)), out = [];
   for (let i = 0; i < ring.length; i += step) out.push(+ring[i][0].toFixed(3), +ring[i][1].toFixed(3));
@@ -45,7 +36,6 @@ export function rings(geom, n) {
   const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
   return polys.map((p) => slim(p[0], n)).filter((r) => r.length >= 6);
 }
-// Mittelpunkt (einfach: Mittel der Eckpunkte des größten Rings)
 export function center(list) {
   const big = list.reduce((a, b) => (b.length > (a?.length ?? 0) ? b : a), null);
   if (!big) return null;
@@ -54,15 +44,13 @@ export function center(list) {
   return { lon: +(x / (big.length / 2)).toFixed(3), lat: +(y / (big.length / 2)).toFixed(3) };
 }
 
-// ---------- USA: National Weather Service ----------
-// Umrisse der Zonen merken wir uns in einer Datei (ändern sich praktisch nie)
 const ZONE_FILE = path.join(DATA_DIR, 'nws-zones.json');
 let zoneStore = null;
 const failedZones = new Set();
 async function zoneShapes(urls, budget) {
   if (!zoneStore) { try { zoneStore = JSON.parse(fs.readFileSync(ZONE_FILE, 'utf8')); } catch { zoneStore = {}; } }
   const missing = [...new Set(urls)].filter((u) => !(u in zoneStore) && !failedZones.has(u) && /^https:\/\/api\.weather\.gov\/zones\//.test(u)).slice(0, budget);
-  for (let i = 0; i < missing.length; i += 4) { // vier gleichzeitig, das hält api.weather.gov gut aus
+  for (let i = 0; i < missing.length; i += 4) {
     await Promise.all(missing.slice(i, i + 4).map(async (u) => {
       try { const z = await get(u, { timeout: 15000, headers: { Accept: 'application/geo+json' } }); zoneStore[u] = rings(z.geometry, 60); } catch { failedZones.add(u); }
     }));
@@ -89,7 +77,6 @@ export function nwsAlerts(d, shapes = {}) {
 async function nws() {
   const e = await cached('severe-nws', 5 * 60e3, async () => {
     const d = await get('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', { timeout: 45000, headers: { Accept: 'application/geo+json' } });
-    // Erst die schweren Warnungen mit Umriss versorgen, dann die übrigen
     const need = (d.features ?? []).filter((f) => !f.geometry).sort((a, b) => (b.properties.severity === 'Extreme') - (a.properties.severity === 'Extreme') || (b.properties.severity === 'Severe') - (a.properties.severity === 'Severe'));
     const shapes = await zoneShapes(need.flatMap((f) => f.properties.affectedZones ?? []), 80);
     return nwsAlerts(d, shapes);
@@ -98,7 +85,6 @@ async function nws() {
   return e.value;
 }
 
-// ---------- USA: gemeldete Tornados ----------
 export function spcTornadoes(csv, day) {
   const out = [];
   for (const line of csv.split(/\r?\n/).slice(1)) {
@@ -123,7 +109,6 @@ async function spc() {
   return e.value;
 }
 
-// ---------- Wirbelstürme: NHC ----------
 export function nhcStorms(d) {
   const CLASS = { HU: 'Hurricane', TS: 'Tropical storm', TD: 'Tropical depression', STS: 'Subtropical storm', STD: 'Subtropical depression', PTC: 'Potential tropical cyclone', PC: 'Post-tropical cyclone' };
   return (d.activeStorms ?? []).map((s) => ({
@@ -139,7 +124,6 @@ async function nhc() {
   return e.value;
 }
 
-// ---------- Weltweit: GDACS ----------
 const GD = { TC: ['tropical', 'Tropical cyclone'], FL: ['flood', 'Flood'], VO: ['volcano', 'Volcano'], DR: ['drought', 'Drought'], WF: ['heat', 'Wildfire'] };
 const GD_SEV = { Red: 'Extreme', Orange: 'Severe', Green: 'Moderate' };
 export function gdacsEvents(d, now = Date.now()) {
@@ -154,7 +138,6 @@ export function gdacsEvents(d, now = Date.now()) {
 }
 async function gdacs() {
   const e = await cached('severe-gdacs', 30 * 60e3, async () => {
-    // GDACS gibt höchstens 100 Treffer: schwere Ereignisse der letzten 10 Tage, grüne (kleine) nur Stürme, Fluten, Vulkane der letzten 3 Tage
     const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), base = 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH';
     const [big, small] = await Promise.all([
       get(`${base}?eventlist=TC;FL;VO;DR;WF&alertlevel=Orange;Red&fromdate=${day(10)}&todate=${day(-1)}`, { timeout: 30000 }),
@@ -166,7 +149,6 @@ async function gdacs() {
   return e.value;
 }
 
-// ---------- Deutschland: DWD ----------
 const DWD_KIND = { GEWITTER: 'thunder', WIND: 'wind', SCHNEE: 'winter', GLATTEIS: 'winter', FROST: 'winter', TAUWETTER: 'winter', REGEN: 'flood', NEBEL: 'fog', HITZE: 'heat', UV: 'heat' };
 export function dwdWarnings(d) {
   return (d.features ?? []).map(({ id, geometry, properties: p }) => {
@@ -189,13 +171,12 @@ async function dwd() {
   return e.value;
 }
 
-// ---------- USA: Luftraumsperren ----------
 export function tfrAreas(list, shapes) {
   const byId = new Map(list.map((x) => [x.notam_id, x]));
   const out = [];
   for (const f of shapes.features ?? []) {
     const nid = (f.properties.NOTAM_KEY || '').split('-')[0], info = byId.get(nid);
-    if (!info) continue; // nur die, die gerade gelten
+    if (!info) continue;
     const poly = rings(f.geometry, 100), c = center(poly);
     if (!c) continue;
     out.push({

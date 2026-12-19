@@ -1,4 +1,3 @@
-// Suche oben rechts: geladene Objekte und Orte auf der Welt.
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
@@ -56,7 +55,7 @@ async function search() {
   results = objects; active = 0;
   if (objects.length) paint();
   let places = [];
-  try { places = await api(`/api/places?lang=${lang}&q=${encodeURIComponent(term)}`); } catch { /* ohne Orte weiter */ }
+  try { places = await api(`/api/places?lang=${lang}&q=${encodeURIComponent(term)}`); } catch {}
   if (id !== run) return;
   results = [...objects, ...places.map((p) => ({ icon: 'map-pin', name: p.name, info: p.info, open: () => openPlace(p) }))];
   paint();

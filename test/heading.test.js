@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { headingOf, roadAt, turn, vanish } from '../web/js/vision/heading.js';
 import { facing } from '../server/sources/cameras.js';
 
-// Kamera nachbauen: steht neben einer Straße (zwei Fahrbahnen), schaut in eine bekannte Richtung. Autos fahren durchs Bild.
 const RAD = Math.PI / 180, LAT = 34, LON = -117, M = 111320, K = M * Math.cos(LAT * RAD);
-function scene({ axis, offset, look, height = 10, pitch = 8 }) { // offset: Mitte der Straße rechts (+) oder links (−) der Kamera, entlang der Achse gesehen
-  const a = axis * RAD, along = [Math.sin(a), Math.cos(a)], right = [Math.cos(a), -Math.sin(a)]; // [Ost, Nord]
+function scene({ axis, offset, look, height = 10, pitch = 8 }) {
+  const a = axis * RAD, along = [Math.sin(a), Math.cos(a)], right = [Math.cos(a), -Math.sin(a)];
   const edges = [[-9, 180], [9, 0]].map(([o, flip]) => {
     const q = offset + o;
     return { names: ['I 10'], cls: 'motorway', link: false, heading: (axis + flip) % 360, dist: Math.abs(q), lon: LON + (right[0] * q) / K, lat: LAT + (right[1] * q) / M, line: '' };
@@ -21,7 +20,7 @@ function scene({ axis, offset, look, height = 10, pitch = 8 }) { // offset: Mitt
   for (let i = 0; i < 400; i++) {
     const s = -150 + ((i * 37) % 300), q = offset + [-13, -9, -5, 5, 9, 13][i % 6], A = shot(s, q), B = shot(s + 14, q);
     if (!seen(A) || !seen(B) || Math.hypot(A.x - B.x, A.y - B.y) < 0.03) continue;
-    const jit = (((i * 7919) % 100) / 100 - 0.5) * 0.002; // Rahmen zittern ein wenig
+    const jit = (((i * 7919) % 100) / 100 - 0.5) * 0.002;
     lines.push({ a: { x: A.x + jit, y: A.y }, b: { x: B.x, y: B.y - jit } });
   }
   return { edges, lines: lines.slice(0, 40), cam: { name: 'I-10 : Test', lat: LAT, lon: LON } };
@@ -49,8 +48,8 @@ test('Blickrichtung: fast parallele schräge Spuren (Stau, gezoomt) ergeben trot
   assert.ok(v.side === 'right' && v.x < 0.1, JSON.stringify(v));
 });
 test('Blickrichtung: „West“ bei Caltrans ist die Fahrbahn, nicht der Blick; Angaben wie „East Facing“ gelten direkt', () => {
-  const s = scene({ axis: 95, offset: 0, look: 95 }); // Koordinate liegt ungenau mitten auf der Straße
-  assert.ok(Math.abs(turn(roadAt(s.edges, s.cam, 'West').toRoad, 185)) < 1); // Mast nördlich, Straße im Süden
+  const s = scene({ axis: 95, offset: 0, look: 95 });
+  assert.ok(Math.abs(turn(roadAt(s.edges, s.cam, 'West').toRoad, 185)) < 1);
   assert.equal(facing('East Facing (Home)'), 90);
   assert.equal(facing('NW'), 315);
   assert.equal(facing('North East facing'), 45);

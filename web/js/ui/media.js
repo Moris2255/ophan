@@ -1,11 +1,9 @@
-// Bild oder Live-Video einer Kamera anzeigen, mit Umschalter und Großansicht.
 import { icon } from '../icons.js';
 import { clock, h } from '../util.js';
 import { createVision } from '../vision/vision.js';
 import { createRoadMap } from './roadmap.js';
 import { t } from '../i18n.js';
 
-// Kamerabilder laufen über den eigenen Server, sonst darf die Analyse die Pixel nicht lesen.
 const via = (m, url) => (m.analyse || m.proxy ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
 const fresh = (url) => `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
 
@@ -29,14 +27,12 @@ export function createMedia(m) {
     hls = null;
     stage.querySelector('video')?.pause();
   }
-  // Live-Video weg: erst ein paarmal neu verbinden, dann Standbild zeigen und in 45 s wieder Live probieren.
-  // Kurze Netz-Aussetzer machen so nicht dauerhaft ein Standbild aus einer Live-Kamera.
   function fail(v) {
     const i = views.indexOf(v);
     if (v.kind === 'stream' && tries < 3) { tries++; halt(); note.textContent = t('Reconnecting…'); again = setTimeout(() => show(i, true), 2500 * tries); return; }
     put(h('div', { class: 'empty' }, v.kind === 'image' ? t('No image available right now') : t('Video is not playing right now')));
     const next = views.findIndex((x) => x.kind === 'image');
-    if (v.kind !== 'image' && next >= 0) show(next); // Standbild geht meistens noch
+    if (v.kind !== 'image' && next >= 0) show(next);
     if (v.kind === 'stream' && next < 0) note.textContent = t('Trying again shortly');
     if (v.kind === 'stream') { const retry = setTimeout(() => { if (current === next || next < 0) show(i, true); }, 45000); again = retry; }
   }
@@ -47,7 +43,7 @@ export function createMedia(m) {
     const v = views[i];
     [...tabs.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i));
     if (!v) { note.textContent = ''; put(h('div', { class: 'empty' }, t('No image'))); return; }
-    if (v.kind === 'embed') { // Zeitraffer-Player des Anbieters (nur feste https-Adressen vom Server)
+    if (v.kind === 'embed') {
       put(h('iframe', { class: 'embed', src: v.url, allow: 'autoplay; fullscreen', referrerpolicy: 'no-referrer', loading: 'lazy' }));
       note.textContent = t('Time-lapse of today by windy.com');
       return;
@@ -69,10 +65,9 @@ export function createMedia(m) {
     const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
     if (current !== i || !stage.contains(video)) return;
     hls = new Hls({ maxBufferLength: 15 });
-    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } }); // 404 = Betreiber sendet gerade nicht: gleich Standbild
-    hls.loadSource(via(m, v.url)); // Caltrans erlaubt das Abspielen nicht von fremden Seiten, darum über den eigenen Server
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } });
+    hls.loadSource(via(m, v.url));
     hls.attachMedia(video);
-    // Wächter: läuft das Bild 20 s nicht weiter (Stream hängt still), neu verbinden
     let last = -1, still = 0;
     watch = setInterval(() => {
       if (document.hidden || video.paused && video.readyState >= 2) return;
@@ -80,10 +75,6 @@ export function createMedia(m) {
       if ((still += 5) >= 20) { console.warn('Live video: stalled'); hls?.destroy(); hls = null; fail(v); }
     }, 5000);
   }
-  // Großansicht: dasselbe Element verschieben (Video läuft weiter).
-  // Kameras (m.side): groß über der Weltkugel, zwischen den Leisten. Oben die Kamera, darunter links und rechts die zwei nächsten,
-  // dazwischen eine kleine Karte von oben: wo stehen sie, wohin schaut jede, und alle anderen zum Anklicken. Die Erkennung läuft auf allen dreien.
-  // Alles andere (z. B. Flugzeugfoto): eigenes Fenster.
   let dlg = null, minis = [], map = null, shown = [];
   const entry = (cam, mark, vis, out) => ({ cam, mark, sight: () => vis?.sight() ?? null, live: !!(cam.stream || cam.video), say: (s) => { if (out.textContent !== s) out.textContent = s; } });
   function enlarge() {
@@ -110,7 +101,7 @@ export function createMedia(m) {
     stage.querySelector('video')?.play().catch(() => {});
     if (m.side) side(slots);
   }
-  function shrink() { // zurück in die Leiste
+  function shrink() {
     if (!dlg) return false;
     minis.forEach((x) => x.stop()); minis = []; map?.stop(); map = null; shown = [];
     document.removeEventListener('keydown', arrows);

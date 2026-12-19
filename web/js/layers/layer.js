@@ -1,9 +1,3 @@
-// Basis für alle Ebenen. Eine Ebene hat Gruppen (zum Ein-/Ausschalten) und Objekte.
-//
-// Eine neue Ebene braucht nur:
-//   start()             Daten holen und für jedes Objekt this.put(id, {...}) aufrufen
-//   positionAt(it, now) sagt, wo das Objekt jetzt ist
-//   details(it)         was rechts im Feld „Auswahl“ steht
 import { CONFIG } from '../config.js';
 import { render, scene } from '../globe.js';
 import { store } from '../util.js';
@@ -12,15 +6,12 @@ const C = window.Cesium;
 const NORTH = C.Cartesian3.UNIT_Z;
 const tmp = new C.Cartesian3();
 
-// Namen neben den Symbolen: 'off' nie, 'near' nur nah dran, 'always' immer
 export const names = { mode: store.get('names', 'near') };
 export function setNames(mode) { names.mode = mode; store.set('names', mode); }
 
 export class Layer {
-  // groups: [{ id, name, color, image?, on? }]
-  // facets: Filter nach Eigenschaften [{ id, name, get(it) → Wert oder Liste }]. Innerhalb einer Eigenschaft ODER, zwischen ihnen UND.
   constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {}, quick = null }) {
-    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick }); // quick = Eigenschaft mit Schnellwahl im Klappmenü oben
+    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick });
     const saved = store.get(`layer.${id}`, {});
     this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(v)]));
     this.on = saved.on ?? CONFIG.layersOn[id] ?? true;
@@ -52,7 +43,6 @@ export class Layer {
     this.refresh();
   }
   clearFilter() { this.filter = {}; this.refresh(); }
-  // Alle Werte einer Eigenschaft mit Anzahl, häufigste zuerst. rest = nur Objekte zählen, die zu den übrigen Filtern passen.
   facetValues(id, rest = false) {
     const f = this.facets.find((x) => x.id === id), count = new Map();
     if (!f) return [];
@@ -64,9 +54,8 @@ export class Layer {
     return [...count].sort((a, b) => (f.order ? f.order(a[0], b[0]) : 0) || b[1] - a[1] || a[0].localeCompare(b[0]));
   }
 
-  // ---------- Ein- und Ausschalten ----------
   setOn(on) { this.on = on; this.refresh(); }
-  showAll(on) { // an: mit allen Gruppen. Aus: die Auswahl der Gruppen bleibt gemerkt.
+  showAll(on) {
     if (on) for (const g of this.groups.values()) g.on = true;
     this.setOn(on);
   }
@@ -81,15 +70,14 @@ export class Layer {
     this.toggled?.();
     render();
   }
-  reveal(it) { // sichtbar machen, z. B. wenn man es über die Suche auswählt
+  reveal(it) {
     if (this.visible(it)) return;
     this.on = true;
     this.groups.get(it.g).on = true;
-    if (!this.passes(it)) this.filter = {}; // ein Filter darf das Gesuchte nicht verstecken
+    if (!this.passes(it)) this.filter = {};
     this.refresh();
   }
 
-  // ---------- Objekte ----------
   put(id, data) {
     let it = this.items.get(id);
     if (!it) {
@@ -109,7 +97,6 @@ export class Layer {
       this.paint(it);
     }
     Object.assign(it, data);
-    // Neue Messung liegt etwas daneben: weich hinübergleiten statt springen (glide: 0 = gleich an den neuen Platz).
     if (before && this.moves && it.glide !== 0) {
       const now = Date.now(), p = this.positionAt(it, now);
       const gap = p ? C.Cartesian3.distance(p, before) : 0;
@@ -128,7 +115,7 @@ export class Layer {
     this.dirty = true;
   }
 
-  dispose() { // Ebene ganz entfernen (eigene Programme)
+  dispose() {
     for (const id of [...this.items.keys()]) this.remove(id);
     scene.primitives.remove(this.symbols);
     if (this.labels) scene.primitives.remove(this.labels);
@@ -144,9 +131,8 @@ export class Layer {
     });
   }
   paint(it) { it.mark.image = this.imageOf(it) ?? this.groups.get(it.g).image; }
-  imageOf() { return null; } // eigenes Symbol für einzelne Objekte, z. B. Hubschrauber
+  imageOf() { return null; }
 
-  // ---------- Bewegung ----------
   place(it, now) {
     const p = this.positionAt(it, now);
     if (!p) { it.mark.show = false; return false; }
@@ -163,7 +149,6 @@ export class Layer {
     return true;
   }
 
-  // Wie oft neu gerechnet wird: nah dran flüssig, weit weg reicht einmal pro Sekunde.
   interval(view) { return !this.moves ? Infinity : view.dist < 400_000 ? 50 : view.dist < 3_000_000 ? 250 : 1000; }
 
   tick(now, view) {
@@ -175,7 +160,6 @@ export class Layer {
       this.dirty = false;
       for (const it of this.items.values()) {
         if (!this.groups.get(it.g).on) continue;
-        // Was außerhalb des Ausschnitts liegt, nur alle paar Sekunden anfassen.
         if (!all && it.seen && view.dist < 3_000_000 && now - it.seen < 5000 && !view.has(it.lat2 ?? it.lat, it.lon2 ?? it.lon)) continue;
         this.place(it, now);
       }
@@ -184,7 +168,6 @@ export class Layer {
     return drawn;
   }
 
-  // Namen neben die Symbole setzen. `free` sagt, ob an der Stelle noch Platz ist.
   updateLabels(view, free) {
     const pool = this.labels;
     let n = 0;
@@ -203,7 +186,6 @@ export class Layer {
         n++;
         return true;
       };
-      // Wer schon einen Namen hat, behält ihn zuerst, sonst flackert es.
       const kept = new Set(this.named.filter(put));
       const next = [...kept];
       for (const it of this.items.values()) if (!kept.has(it) && put(it)) next.push(it);
@@ -212,20 +194,18 @@ export class Layer {
     for (let i = n; i < pool.length; i++) pool.get(i).show = false;
     this.labeled = n;
   }
-  moveLabels() { // Beschriftung zwischen zwei Durchläufen mitziehen
+  moveLabels() {
     for (let i = 0; i < (this.labeled ?? 0); i++) { const l = this.labels.get(i); l.position = l.id.it.pos; }
   }
 
-  // ---------- Von jeder Ebene selbst gefüllt ----------
   label(it) { return it.name; }
   searchText(it) { return it.name; }
   positionAt(it) { return C.Cartesian3.fromDegrees(it.lon, it.lat, 0); }
   details(it) { return { title: this.label(it), head: [], rows: [] }; }
-  async load() { /* Zusatzdaten nach dem Anklicken */ }
-  lines() { return []; } // Linien zur Auswahl: [{ points, color, dashed }]
+  async load() { }
+  lines() { return []; }
 }
 
-// Alle Ebenen teilen sich den Platz auf dem Bildschirm, damit Namen nicht übereinander liegen.
 const spot = new C.Cartesian2();
 export function placeLabels(layers, view) {
   const rows = new Map();
@@ -241,7 +221,6 @@ export function placeLabels(layers, view) {
   for (const l of layers) if (l.labels) l.updateLabels(view, free);
 }
 
-// Ruft fn sofort und dann regelmäßig auf, aber nur solange die Ebene an ist.
 export function poll(layer, ms, fn) {
   let busy = false, last = 0;
   const run = async () => {

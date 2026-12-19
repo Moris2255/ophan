@@ -1,4 +1,3 @@
-// Die Weltkugel: Cesium einrichten, Kartenbilder, was gerade zu sehen ist. Die Steuerung steht in control.js.
 import { CONFIG } from './config.js';
 import { distance, store } from './util.js';
 
@@ -7,8 +6,7 @@ const C = window.Cesium;
 export const viewer = new C.Viewer('globe', {
   baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
   animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
-  skyBox: false, skyAtmosphere: false, // keine Sterne, kein Leuchten: nur die Erde
-  // Nur neu zeichnen, wenn sich etwas bewegt: spart viel Grafikleistung.
+  skyBox: false, skyAtmosphere: false,
   requestRenderMode: true, maximumRenderTimeChange: Infinity,
   creditContainer: 'credits', msaaSamples: 4,
 });
@@ -20,19 +18,14 @@ export const camera = viewer.camera;
 export const render = () => scene.requestRender();
 
 scene.globe.baseColor = C.Color.fromCssColorString('#0B1A2B');
-scene.globe.showGroundAtmosphere = false; // true = heller Dunst über der Erde
+scene.globe.showGroundAtmosphere = false;
 scene.backgroundColor = C.Color.fromCssColorString(CONFIG.colors.space);
 if (scene.sun) scene.sun.show = false;
 if (scene.moon) scene.moon.show = false;
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
-// ---------- Kartenbilder ----------
-// Die Kartenbilder reichen nur bis 85° Breite. Darüber zieht Cesium den letzten Bildrand bis zum Pol,
-// das gibt einen Fächer aus Streifen. Deshalb liegt auf beiden Polkappen eine glatte Fläche
-// in der Farbe des Bildrands (poles in config.js).
 const CAP = 85.05;
 const imagery = ({ url, maxZoom, credit }) => new C.ImageryLayer(new C.UrlTemplateImageryProvider({ url, maximumLevel: maxZoom, credit: new C.Credit(credit, true) }));
-// Zum Bildrand hin läuft die Fläche weich aus, damit kein harter Kreis entsteht.
 function flat(color, north) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 64;
   const g = c.getContext('2d'), fade = g.createLinearGradient(0, north ? 64 : 0, 0, north ? 0 : 64), solid = C.Color.fromCssColorString(color);
@@ -64,8 +57,6 @@ export function setBasemap(id) {
   render();
 }
 
-// Grenzen: 'all' = alle Verwaltungsgrenzen aus dem Esri-Bild, 'countries' = nur Staatsgrenzen (eigene Linien, Natural Earth),
-// 'none' = gar keine. Ohne Esri-Grenzen kommen die Ortsnamen von CARTO (nur Schrift).
 export let borders = store.get('borders', 'all');
 let borderLines = null, borderData = null;
 async function paintBorders() {
@@ -79,7 +70,7 @@ async function paintBorders() {
     const disputed = C.Material.fromType('PolylineDash', { color: C.Color.fromCssColorString('#F2C14E').withAlpha(0.85), dashLength: 10 });
     for (const [kind, , flat] of borderData.lines) {
       const ll = [];
-      for (let i = 0; i < flat.length; i += 2) ll.push(flat[i], flat[i + 1], 300); // etwas über dem Boden, sonst schneidet die Kugel lange Stücke ab
+      for (let i = 0; i < flat.length; i += 2) ll.push(flat[i], flat[i + 1], 300);
       borderLines.add({ positions: C.Cartesian3.fromDegreesArrayHeights(ll), width: kind === 'disputed' ? 1.6 : 1.4, material: kind === 'disputed' ? disputed : line });
     }
   }
@@ -93,7 +84,7 @@ export function setBorders(mode) {
   render();
 }
 
-function paintLabels() { // passende Beschriftung zum Kartenbild
+function paintLabels() {
   if (labels) { viewer.imageryLayers.remove(labels); labels = null; }
   const { labels: kind = 'standard' } = CONFIG.basemaps[basemap];
   paintBorders();
@@ -102,7 +93,6 @@ function paintLabels() { // passende Beschriftung zum Kartenbild
   labels.alpha = 0.9;
   viewer.imageryLayers.add(labels);
 }
-// Erd-Daten (earth.js) liegen über dem Kartenbild, aber unter Namen und Grenzen.
 export function addOverlay(layer) {
   viewer.imageryLayers.add(layer, labels ? viewer.imageryLayers.indexOf(labels) : viewer.imageryLayers.length);
 }
@@ -121,7 +111,6 @@ export function setDaylight(on) {
 }
 setInterval(() => { viewer.clock.currentTime = C.JulianDate.now(); if (scene.globe.enableLighting) render(); }, 60_000);
 
-// ---------- Was sieht die Kamera gerade? ----------
 const DEG = 180 / Math.PI;
 const mid = new C.Cartesian2();
 
@@ -137,7 +126,6 @@ export function getView() {
     Object.assign(v, { w: rect.west * DEG, s: rect.south * DEG, e: rect.east * DEG, n: rect.north * DEG });
     v.radius = Math.max(distance(v.lat, v.lon, v.n, v.e), distance(v.lat, v.lon, v.s, v.w));
   } else Object.assign(v, { w: -180, s: -90, e: 180, n: 90, radius: Infinity });
-  // Liegt ein Punkt im Ausschnitt? (auch über die Datumsgrenze hinweg)
   v.has = (lat, lon) => lat >= v.s && lat <= v.n && (v.w <= v.e ? lon >= v.w && lon <= v.e : lon >= v.w || lon <= v.e);
   return v;
 }

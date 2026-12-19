@@ -1,4 +1,3 @@
-// Auswahl: Ring um das Objekt, Linien (Route, Umlaufbahn), Verfolgen, Hinfliegen.
 import { CONFIG } from './config.js';
 import { flyTo, release, track, viewpoint } from './control.js';
 import { render, scene, viewer } from './globe.js';
@@ -42,14 +41,13 @@ export async function select(layer, it) {
   marker.show = true;
   drawLines();
   changed();
-  try { await layer.load(it); } catch { /* Zusatzdaten sind nur ein Extra */ }
+  try { await layer.load(it); } catch {}
   if (selection.it === it) { drawLines(); changed(); }
 }
 
 export function clear() {
   if (!selection.it) return;
   if (selection.layer.selected != null) selection.layer.selected = -1;
-  // Beim Satelliten: zurück zur Erde, außer man ist schon selbst wieder herangezoomt
   if (followed || (back && viewpoint().range > back.range * 1.15)) stopFollowing();
   back = null;
   Object.assign(selection, { layer: null, it: null });
@@ -58,9 +56,8 @@ export function clear() {
   changed();
 }
 
-// ---------- Hinfliegen und Verfolgen ----------
-let followed = null; // Objekt, dem die Kamera folgt
-let back = null; // Ansicht von vorher: dorthin geht es zurück, wenn man einen Satelliten verlässt
+let followed = null;
+let back = null;
 
 const inSpace = (layer) => layer.id === 'satellites';
 function remember(layer) {
@@ -79,7 +76,7 @@ export function focus() {
   remember(layer);
   hideModel();
   followed = null;
-  if (layer.position) { // Satelliten: Position kommt erst, wenn die Bahn berechnet ist (bei ausgeblendeten Gruppen kurz danach)
+  if (layer.position) {
     const t0 = Date.now();
     const go = () => {
       if (selection.it !== it) return;
@@ -104,7 +101,7 @@ export function follow(on) {
       layer.place(it, Date.now());
       C.Cartographic.fromCartesian(it.pos, undefined, c);
       return { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude), alt: c.height };
-    }, plane ? 150 : layer.focus || 4_000_000, plane ? { heading: it.trk ?? 0, pitch: -18 } : undefined); // Flugzeug: von schräg hinten aufs 3D-Modell
+    }, plane ? 150 : layer.focus || 4_000_000, plane ? { heading: it.trk ?? 0, pitch: -18 } : undefined);
   } else if (followed) stopFollowing();
   changed();
 }
@@ -116,9 +113,8 @@ export function tickSelection(now, view) {
   if (it.gone || !layer.visible(it)) { clear(); return true; }
   if (layer.moves && view.dist < 3_000_000) layer.place(it, now);
   const model = followed === it && it.mark && moveModel(it, now);
-  if (model) it.mark.show = false; // 3D-Modell statt Symbol und Ring
+  if (model) it.mark.show = false;
   if (marker.show === !!model) marker.show = !model;
-  // Route und Strecke laufen mit dem Objekt mit
   if (layer.id === 'flights' && it.route && now - lastLines > 3000) { lastLines = now; drawLines(); }
   return true;
 }

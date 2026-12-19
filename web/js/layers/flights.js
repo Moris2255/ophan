@@ -1,4 +1,3 @@
-// EBENE: FLÜGE
 import { CONFIG } from '../config.js';
 import { getView } from '../globe.js';
 import { arrow } from '../symbols.js';
@@ -7,7 +6,7 @@ import { Layer, poll } from './layer.js';
 import { t } from '../i18n.js';
 
 const C = window.Cesium;
-const MAX_AGE = 20 * 60e3; // ohne neue Meldung nach 20 min ausblenden
+const MAX_AGE = 20 * 60e3;
 const scratch = new C.Cartesian3();
 const KMH = 3.6, FT = 1 / 0.3048;
 
@@ -17,7 +16,7 @@ class Flights extends Layer {
   rotates = true;
 
   imageOf(it) { return it.kind === 'Helicopter' ? heli[it.g] : null; }
-  put(id, data) { // Art kommt manchmal erst mit der zweiten Meldung: dann das Symbol tauschen
+  put(id, data) {
     const old = this.items.get(id)?.kind, it = super.put(id, data);
     if (old !== undefined && old !== it.kind) this.paint(it);
     return it;
@@ -47,7 +46,6 @@ class Flights extends Layer {
         const old = this.items.get(f.id);
         if (!old || old.t < f.t) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air', src: 'adsb.lol' });
       }
-      // Wer im abgefragten Kreis sein müsste, aber nicht mehr gemeldet wird, ist gelandet oder weg.
       const now = Date.now();
       for (const it of this.items.values()) {
         if (!ids.has(it.id) && now - it.t > 90e3 && distance(d.lat, d.lon, it.lat2 ?? it.lat, it.lon2 ?? it.lon) < (d.r - 10) * 1852) this.remove(it.id);
@@ -63,7 +61,6 @@ class Flights extends Layer {
     }
   }
 
-  // Zwischen zwei Meldungen fliegt das Flugzeug mit Kurs und Tempo weiter.
   positionAt(it, now) {
     const dt = Math.max(0, now - it.t) / 1000;
     let alt = it.alt;
@@ -82,7 +79,6 @@ class Flights extends Layer {
     it.info = await api(`/api/flights/info?hex=${it.id}&cs=${encodeURIComponent(it.cs)}`);
     const r = it.info.route;
     if (!r?.origin || !r?.destination) return;
-    // Strecken werden über das Rufzeichen geraten. Passt sie nicht zur Position, lieber weglassen.
     const o = r.origin, d = r.destination, lat = it.lat2 ?? it.lat, lon = it.lon2 ?? it.lon;
     const direct = distance(o.latitude, o.longitude, d.latitude, d.longitude);
     const via = distance(o.latitude, o.longitude, lat, lon) + distance(lat, lon, d.latitude, d.longitude);
@@ -132,7 +128,7 @@ class Flights extends Layer {
   }
 }
 
-const kinds = (it) => (it.mil && it.kind !== 'Military' ? ['Military', it.kind] : it.kind); // Militär-Hubschrauber zählen zu beidem
+const kinds = (it) => (it.mil && it.kind !== 'Military' ? ['Military', it.kind] : it.kind);
 const band = (it) => (it.ground ? t('On the ground') : it.alt < 3000 ? t('below 3,000 m') : it.alt < 9000 ? '3,000–9,000 m' : t('above 9,000 m'));
 export const FLIGHT_FACETS = [
   { id: 'kind', name: t('Kind'), get: kinds, show: t },

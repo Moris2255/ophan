@@ -1,5 +1,3 @@
-// Fenster „Earth data“: Knopf unten links neben Tag/Nacht. Ebene wählen, Tag wählen, vergleichen, Legende, Quelle.
-// Messwert unter der Maus steht unten in der Statuszeile.
 import { earth, loadCatalog, newest, oldest, dayOf, onEarth, partFor, setCompare, setEarthDate, setEarthLayer, setOpacity, setSplit, stackFor, valueAt } from '../earth.js';
 import { icon } from '../icons.js';
 import { api, fmt, h, iconButton, store } from '../util.js';
@@ -20,7 +18,6 @@ export function earthButton() {
   return btn;
 }
 
-// ---------- Eintrag oben in der Ebenen-Liste (Seitenleiste), klappt auf wie Flüge oder Schiffe ----------
 let rowPaint = () => {};
 export function earthRow() {
   const LAST = 'earth.last';
@@ -67,7 +64,6 @@ export function earthRow() {
   return [row, kids];
 }
 
-// Kleines Schild neben dem Knopf, solange eine Ebene an ist: was gerade zu sehen ist, Klick öffnet das Fenster, × schaltet aus.
 let chip;
 function paintChip() {
   const l = earth.layer;
@@ -122,7 +118,6 @@ function fill() {
 function details(l) {
   const date = dayOf(l), part = partFor(l, date);
   const box = h('div', { class: 'ep-detail' });
-  // Was ist das, woher, wie genau, von wann
   const when = l.live
     ? t('Newest image {time}, a new one {every}', { time: niceTime(l.parts[0].latest), every: t(l.every) })
     : (l.stack ?? 1) > 1
@@ -167,7 +162,6 @@ async function legend(cm) {
   return legends.get(cm);
 }
 
-// ---------- Trennlinie beim Vergleich ----------
 let line;
 function paintLine() {
   const on = !!(earth.layer && earth.compare && !earth.layer.live);
@@ -190,8 +184,6 @@ function labels() {
   line.dataset.right = nice(dayOf(earth.layer));
 }
 
-// ---------- Messwert in der Statuszeile ----------
-// Zahlen in der eigenen Schreibweise (14,6 statt 14.6), sehr große bleiben als 2.9e+15
 const local = (s) => s.replace(/(-?\d+(?:\.\d+)?)(e[+-]?\d+)?/gi, (m, n, exp) => (exp ? m : fmt(Number(n), (n.split('.')[1] ?? '').length)));
 let out, timer = 0, ask = 0;
 export function hoverEarth(lat, lon, xFrac) {
@@ -218,11 +210,9 @@ export function initEarthUI() {
   });
   addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); paintChip(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  // Klick irgendwo daneben, Welt drehen oder zoomen: Fenster zu. Die Knöpfe, die es öffnen, schließen es selbst (toggle).
   const outside = (e) => { if (pop && !pop.hidden && !e.composedPath().some((x) => x === pop || x === btn || x.dataset?.earthOpen)) close(); };
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('wheel', outside, { capture: true, passive: true });
-  // Seitenleiste auf/zu verschiebt die Knöpfe: Schild mitnehmen
   new ResizeObserver(() => paintChip()).observe(document.body);
   setInterval(() => { if (chip && !chip.hidden) paintChip(); }, 1500);
 }

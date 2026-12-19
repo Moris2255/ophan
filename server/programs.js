@@ -1,21 +1,17 @@
-// EIGENE PROGRAMME: jeder Unterordner von Programme ist ein Programm.
-// Was in programm.json stehen darf, erklärt PROGRAMME.md.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { get, ROOT } from './util.js';
 
 export const DIR = process.env.OPHAN_PROGRAMS || path.join(os.homedir(), 'Ophan', 'Programme');
-// Früher hieß die App Orbis: alte Programme einmalig mitnehmen
 if (!process.env.OPHAN_PROGRAMS) {
   const old = path.join(os.homedir(), 'Orbis', 'Programme');
-  try { if (fs.existsSync(old) && !fs.existsSync(DIR)) { fs.mkdirSync(path.dirname(DIR), { recursive: true }); fs.renameSync(old, DIR); } } catch { /* dann eben leer starten */ }
+  try { if (fs.existsSync(old) && !fs.existsSync(DIR)) { fs.mkdirSync(path.dirname(DIR), { recursive: true }); fs.renameSync(old, DIR); } } catch {}
 }
 const fail = (message, code = 400) => Object.assign(new Error(message), { code });
 const isUrl = (s) => /^https?:\/\//.test(s);
 const text = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-// Von Hand kopiert, weil die Vorlagen in der fertigen EXE in einem Archiv liegen.
 function copy(template, to, name) {
   const from = path.join(ROOT, 'vorlagen', template);
   fs.mkdirSync(to, { recursive: true });
@@ -25,7 +21,7 @@ function copy(template, to, name) {
   }
 }
 
-export function prepare() { // erster Start: Ordner mit einem Beispiel anlegen
+export function prepare() {
   if (!fs.existsSync(DIR)) copy('erdbeben', path.join(DIR, 'Erdbeben'));
 }
 
@@ -45,7 +41,6 @@ function read(folder, id) {
       p.width = Number(j.width) || undefined; p.height = Number(j.height) || undefined;
     } catch (err) { p.error = `programm.json is broken: ${err.message}`; return p; }
   }
-  // Ohne Angaben: was da ist, wird erkannt.
   if (!p.view && !p.script && !p.start) {
     if (fs.existsSync(path.join(p.root, 'index.html'))) p.view = 'index.html';
     if (fs.existsSync(path.join(p.root, 'main.js')) && !p.view) p.script = 'main.js';
@@ -59,7 +54,7 @@ function read(folder, id) {
 
 export function scan() {
   let names = [];
-  try { names = fs.readdirSync(DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name); } catch { /* Ordner gibt es nicht */ }
+  try { names = fs.readdirSync(DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name); } catch {}
   const used = new Set();
   return names.sort((a, b) => a.localeCompare(b, 'en')).map((n) => {
     const base = slug(n);
@@ -75,7 +70,6 @@ const need = (id) => find(id) ?? (() => { throw fail('Program not found', 404); 
 export const list = (port) => scan().map((p) => ({
   id: p.id, name: p.name, description: p.description, icon: p.icon, error: p.error, width: p.width, height: p.height, ai: !!p.ai,
   script: p.script && !p.error ? `/programme/${p.id}/${p.script}?v=${p.version}` : null,
-  // Jedes Programm bekommt eine eigene Adresse und damit auch einen eigenen Speicher.
   view: !p.view || p.error ? null : isUrl(p.view) ? p.view : `http://${p.id}.localhost:${port}/${p.view}`,
   start: !!p.start && !p.error,
 }));
@@ -87,7 +81,6 @@ function freeFolder(name) {
   return dir;
 }
 
-// Vorhandenes Programm eintragen. Es bleibt, wo es ist, gemerkt wird nur der Weg dorthin.
 export function register(file) {
   const name = path.basename(file, path.extname(file)), dir = freeFolder(name);
   const web = /\.html?$/i.test(file);
@@ -97,7 +90,6 @@ export function register(file) {
   return dir;
 }
 
-// hooks kommen aus electron.js: open(ziel) öffnet Ordner, Programme und Webseiten, pick() fragt nach einer Datei.
 export async function action(name, body, hooks) {
   const open = async (target) => {
     if (!hooks.open) throw fail('This only works in the app, not in the browser');
@@ -126,7 +118,6 @@ export async function action(name, body, hooks) {
   return { ok: true };
 }
 
-// Internet-Abruf für Skripte. Erlaubt sind nur Adressen, die in programm.json unter hosts stehen.
 export async function fetchFor(id, address) {
   const p = need(id);
   let url;
@@ -135,8 +126,6 @@ export async function fetchFor(id, address) {
   return { text: await get(url.href, { type: 'text' }) };
 }
 
-// ---------- Mods vom Ideenbauer (KI) ----------
-// Ein Mod ist ein ganz normales Karten-Skript. Die KI überschreibt nur ihre eigenen Mods, nie Programme von Hand.
 const HOST = /^[a-z0-9.-]+\.[a-z]{2,}$/;
 export function writeMod(body) {
   const name = text(body.name, 60), code = typeof body.code === 'string' ? body.code : '';
@@ -154,6 +143,6 @@ export function readMod(name) {
   const p = scan().find((x) => x.name.toLowerCase() === text(name, 60).toLowerCase() || x.id === name);
   if (!p) throw fail('mod not found', 404);
   let code = '';
-  try { code = fs.readFileSync(path.join(p.root, p.script || 'main.js'), 'utf8').slice(0, 30_000); } catch { /* kein Skript */ }
+  try { code = fs.readFileSync(path.join(p.root, p.script || 'main.js'), 'utf8').slice(0, 30_000); } catch {}
   return { name: p.name, description: p.description, made_by_ai: !!p.ai, hosts: p.hosts, code };
 }

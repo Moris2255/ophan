@@ -1,6 +1,4 @@
-// Dein Programm. Ändern, speichern, in Ophan auf „Reload“ klicken.
 export default function (ophan) {
-  // Punkte auf der Karte, mit eigener Zeile unter „Layers“
   ophan.addLayer({
     name: "NAME",
     icon: 'map-pin',
@@ -11,6 +9,5 @@ export default function (ophan) {
     ],
   });
 
-  // Knopf in der Werkzeugleiste
   ophan.addButton({ icon: 'map-pin', title: 'Fly to Berlin', onclick: () => ophan.flyTo(52.5163, 13.3777, 5000) });
 }

@@ -1,7 +1,3 @@
-// Baut die 3D-Modelle für verfolgte Flugzeuge (web/models/*.glb): Verkehrsflugzeug, Businessjet, Kleinflugzeug, Hubschrauber.
-// Selbst gebaut aus einfachen Formen, darum ohne fremde Lizenz. Licht ist in die Farben eingebacken (unbeleuchtetes Material),
-// so sehen die Modelle bei Tag und Nacht gleich aus. Nase zeigt nach +X, oben ist +Y (glTF), Maße in Metern.
-// Neu bauen: node tools/modelle.mjs
 import fs from 'node:fs';
 
 const COL = { body: [0.93, 0.94, 0.96], wing: [0.66, 0.69, 0.74], dark: [0.16, 0.18, 0.21], tail: [0.30, 0.56, 0.94], grey: [0.78, 0.8, 0.83] };
@@ -12,7 +8,6 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-// Ein Teil des Modells (Knoten): Dreiecke mit Flächen-Normalen und eingebackener Helligkeit
 class Mesh {
   pos = []; nor = []; col = [];
   tri(a, b, c, color, center) {
@@ -27,7 +22,6 @@ class Mesh {
   }
   quad(a, b, c, d, color, center) { this.tri(a, b, c, color, center); this.tri(a, c, d, color, center); }
 
-  // Rumpf: Querschnitte (Ellipsen) entlang X. s = { x, y, z?, ry, rz? }
   loft(sections, color, { n = 18, capFront = null, capBack = null } = {}) {
     const ring = (s) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI; return [s.x, s.y + s.ry * Math.sin(a), (s.z ?? 0) + (s.rz ?? s.ry) * Math.cos(a)]; });
     const rings = sections.map(ring);
@@ -41,7 +35,6 @@ class Mesh {
     if (capBack) cap(sections[0], rings[0], capBack);
   }
 
-  // Flügel, Leitwerk: dünner Block aus 4 Eckpunkten (oben) und Dicke je Ecke. Normale der Dicke: dir (0,1,0) oder (0,0,1).
   slab(corners, thick, color, dir = [0, 1, 0]) {
     const up = corners.map((p, i) => p.map((v, k) => v + dir[k] * thick[i] / 2));
     const dn = corners.map((p, i) => p.map((v, k) => v - dir[k] * thick[i] / 2));
@@ -50,13 +43,10 @@ class Mesh {
     this.quad(dn[0], dn[1], dn[2], dn[3], color, center);
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(up[i], up[j], dn[j], dn[i], color, center); }
   }
-  // Fläche zweimal: rechts und gespiegelt links (z → −z)
   pair(corners, thick, color, dir) { this.slab(corners, thick, color, dir); this.slab(corners.map(([x, y, z]) => [x, y, -z]), thick, color, dir); }
 }
 
-// Flügel aus Wurzel und Spitze: [xVorne, xHinten, y, z]
 const wing = (root, tip) => [[root[0], root[2], root[3]], [tip[0], tip[2], tip[3]], [tip[1], tip[2], tip[3]], [root[1], root[2], root[3]]];
-// Seitenleitwerk in der XY-Ebene: unten [xVorne, xHinten, y], oben [xVorne, xHinten, y]
 const fin = (lo, hi) => [[lo[0], lo[2], 0], [hi[0], hi[2], 0], [hi[1], hi[2], 0], [lo[1], lo[2], 0]];
 const engine = (m, x, y, z, r, len) => {
   m.loft([{ x: x - len, y, z, ry: r * 0.55 }, { x: x - len * 0.75, y, z, ry: r * 0.95 }, { x: x - 0.15 * len, y, z, ry: r * 1.05 }, { x, y, z, ry: r }], COL.grey, { n: 14, capFront: COL.dark, capBack: COL.dark });
@@ -65,7 +55,7 @@ const engine = (m, x, y, z, r, len) => {
 function airliner() {
   const m = new Mesh();
   m.loft([[-19, 1.3, 0.12], [-17.5, 1.05, 0.6], [-15, 0.6, 1.35], [-11, 0.15, 1.9], [10, 0, 2.0], [13.5, -0.1, 1.9], [16, -0.25, 1.5], [17.8, -0.45, 0.95], [18.9, -0.6, 0.35], [19.2, -0.65, 0.05]].map(([x, y, r]) => ({ x, y, ry: r })), COL.body, { n: 22 });
-  m.slab([[17.2, 0.55, 0.85], [17.9, 0.2, 0.75], [17.9, 0.2, -0.75], [17.2, 0.55, -0.85]], [0.12, 0.12, 0.12, 0.12], COL.dark); // Cockpitscheiben
+  m.slab([[17.2, 0.55, 0.85], [17.9, 0.2, 0.75], [17.9, 0.2, -0.75], [17.2, 0.55, -0.85]], [0.12, 0.12, 0.12, 0.12], COL.dark);
   m.pair(wing([3.8, -3.6, -1.0, 1.8], [-5.6, -7.2, 0.3, 17.2]), [0.55, 0.55, 0.15, 0.15], COL.wing);
   m.pair(wing([-14.2, -17.6, 0.95, 0.8], [-17.2, -18.7, 1.35, 6.6]), [0.25, 0.25, 0.08, 0.08], COL.wing);
   m.slab(fin([-12.3, -18.3, 1.5], [-17.3, -19.4, 8.2]), [0.4, 0.4, 0.12, 0.12], COL.tail, [0, 0, 1]);
@@ -110,10 +100,10 @@ function heli() {
   m.loft([{ x: -7.6, y: 0.7, ry: 0.1 }, { x: -2.2, y: 0.45, ry: 0.28 }], COL.body, { n: 12, capBack: COL.body });
   m.slab(fin([-6.9, -7.7, 0.5], [-7.5, -8.0, 1.9]), [0.12, 0.12, 0.06, 0.06], COL.tail, [0, 0, 1]);
   m.pair(wing([-6.0, -6.6, 0.6, 0.1], [-6.2, -6.6, 0.6, 1.0]), [0.08, 0.08, 0.05, 0.05], COL.wing);
-  m.loft([{ x: 0, y: 1.05, ry: 0.18, rz: 0.18 }, { x: 0.01, y: 1.06, ry: 0.18 }], COL.grey, { n: 10 }); // Ansatz
-  m.slab([[0.25, 1.0, 0.25], [0.25, 1.0, -0.25], [-0.25, 1.0, -0.25], [-0.25, 1.0, 0.25]], [0.6, 0.6, 0.6, 0.6], COL.grey); // Mast
+  m.loft([{ x: 0, y: 1.05, ry: 0.18, rz: 0.18 }, { x: 0.01, y: 1.06, ry: 0.18 }], COL.grey, { n: 10 });
+  m.slab([[0.25, 1.0, 0.25], [0.25, 1.0, -0.25], [-0.25, 1.0, -0.25], [-0.25, 1.0, 0.25]], [0.6, 0.6, 0.6, 0.6], COL.grey);
   for (const z of [0.95, -0.95]) {
-    m.slab([[2.0, -1.25, z], [-1.8, -1.25, z], [-1.8, -1.2, z], [2.0, -1.2, z]], [0.1, 0.1, 0.1, 0.1], COL.dark, [0, 0, 1]); // Kufe
+    m.slab([[2.0, -1.25, z], [-1.8, -1.25, z], [-1.8, -1.2, z], [2.0, -1.2, z]], [0.1, 0.1, 0.1, 0.1], COL.dark, [0, 0, 1]);
     for (const x of [0.9, -0.9]) m.slab([[x + 0.06, -1.2, z], [x - 0.06, -1.2, z], [x - 0.06, -0.55, z * 0.6], [x + 0.06, -0.55, z * 0.6]], [0.08, 0.08, 0.08, 0.08], COL.dark, [0, 0, 1]);
   }
   const rotor = new Mesh();
@@ -128,7 +118,6 @@ function heli() {
   return { body: m, spin: [{ mesh: rotor, at: [0, 1.4, 0], axis: [0, 1, 0], period: 0.55 }, { mesh: tail, at: [-7.75, 1.0, 0.18], axis: [0, 0, 1], period: 0.2 }] };
 }
 
-// ---------- GLB schreiben ----------
 function glb({ body, spin = [] }) {
   const bin = [], views = [], accessors = [], meshes = [], nodes = [], animations = [];
   let offset = 0;

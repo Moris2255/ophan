@@ -1,6 +1,3 @@
-// SPERRBILDSCHIRM und Einrichten der Sperre (server/lock.js).
-// Läuft unter http://localhost:PORT, weil Sicherheitsschlüssel und Windows Hello (WebAuthn) keine IP-Adresse mögen.
-// Entsperrt: Einmal-Code holen und damit zurück zur App unter 127.0.0.1.
 import { icon } from './icons.js';
 import { h } from './util.js';
 import { lang, t } from './i18n.js';
@@ -22,7 +19,6 @@ let state = null, message = '', busy = false;
 const say = (m) => { message = m; paint(); };
 const keyError = (err) => (err.name === 'NotAllowedError' ? t('Cancelled or timed out. Try again.') : err.name === 'InvalidStateError' ? t('This key is already set up.') : t(err.message));
 
-// ---------- Entsperren ----------
 async function withKey() {
   if (busy) return;
   busy = true; say(t('Touch your key or confirm with Windows Hello…'));
@@ -42,7 +38,6 @@ async function withPassword(pw) {
   try { const { code } = await call('unlock', { method: 'password', password: pw }); say(t('Unlocked')); back(code); } catch (err) { say(t(err.message)); }
 }
 
-// ---------- Einrichten ----------
 async function addKey(kind) {
   try {
     const o = await call('register-options', { kind });
@@ -113,7 +108,7 @@ function paint() {
 
 (async () => {
   try { state = await call('state'); } catch (err) { message = err.message; }
-  if (state && !setup && !state.enabled) { location.href = `http://127.0.0.1:${location.port}/`; return; } // nichts zu entsperren
+  if (state && !setup && !state.enabled) { location.href = `http://127.0.0.1:${location.port}/`; return; }
   paint();
-  if (state?.keys.length && !setup) withKey(); // Schlüssel einstecken, antippen, fertig
+  if (state?.keys.length && !setup) withKey();
 })();

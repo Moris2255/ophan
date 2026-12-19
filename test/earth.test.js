@@ -1,4 +1,3 @@
-// Erd-Daten (server/sources/earth.js): Tage aus der GIBS-Liste, Farbtabelle → Legende und Messwert, PNG lesen. Ohne Netz.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
@@ -27,16 +26,15 @@ test('Erd-Daten: Legende in °C statt Kelvin, Messwert aus der Farbe', () => {
   assert.equal(g.max, '≥ 77');
   assert.equal(g.colors.length, 3);
   assert.deepEqual(lookup(maps, [89, 0, 255, 255]), { title: 'Land Surface Temperature', value: '10 – 11', units: '°C' });
-  assert.equal(lookup(maps, [90, 1, 254, 255]).value, '10 – 11'); // fast gleiche Farbe zählt
-  assert.equal(lookup(maps, [89, 0, 255, 0]), null); // durchsichtig = kein Wert
-  assert.equal(lookup(maps, [0, 0, 0, 255]), null); // „keine Daten“
-  assert.equal(lookup(maps, [20, 200, 20, 255]), null); // fremde Farbe
+  assert.equal(lookup(maps, [90, 1, 254, 255]).value, '10 – 11');
+  assert.equal(lookup(maps, [89, 0, 255, 0]), null);
+  assert.equal(lookup(maps, [0, 0, 0, 255]), null);
+  assert.equal(lookup(maps, [20, 200, 20, 255]), null);
 });
 
 test('Erd-Daten: PNG lesen (RGBA mit Filtern)', () => {
   const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
   const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
-  // 2×2: Zeile 1 ohne Filter, Zeile 2 mit „Sub“ (Differenz zum linken Nachbarn)
   const raw = Buffer.from([0, 10, 20, 30, 255, 40, 50, 60, 255, 1, 5, 5, 5, 255, 2, 3, 4, 0]);
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', Buffer.from([0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0])), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
   const img = decodePng(png);
@@ -56,27 +54,21 @@ test('Erd-Daten: jede Ebene hat Name, Text, Quelle und gültige Teile', () => {
 
 test('Erd-Daten: Bilder bearbeiten (PNG schreiben, weiche Ränder, Wolken, übereinanderlegen)', () => {
   const img = (w, h, f) => { const px = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) px.set(f(i % w, Math.floor(i / w)), i * 4); return { w, h, px }; };
-  // PNG hin und zurück
   const a = img(3, 2, (x, y) => [x * 10, y * 20, 5, 200]);
   const back = decodePng(encodePng(a));
   assert.deepEqual(back.at(2, 1), [20, 20, 5, 200]);
   assert.deepEqual(back.rgba().px, a.px);
-  // Schwarz = kein Bild, daneben weich, weit weg voll
   const b = fixUp(img(30, 1, (x) => (x < 5 ? [0, 0, 0, 255] : [100, 120, 90, 255])), 'black');
   assert.equal(b.px[3], 0);
   assert.ok(b.px[5 * 4 + 3] > 0 && b.px[5 * 4 + 3] < 60);
   assert.equal(b.px[29 * 4 + 3], 255);
-  // Kachelrand ohne Lücke bleibt voll
   assert.equal(feather(img(4, 4, () => [9, 9, 9, 255])).px[3], 255);
-  // Wolken: klarer Himmel (dunkel) weg, hohe Wolke (hell) weiß und deckend
   const c = fixUp(img(2, 1, (x) => (x ? [250, 250, 250, 255] : [70, 70, 70, 255])), 'clouds');
   assert.equal(c.px[3], 0);
   assert.equal(c.px[7], 255);
   assert.ok(c.px[4] > 240);
-  // oben deckt unten, durchsichtig oben lässt unten durch
   const m = compose([img(2, 1, () => [10, 10, 10, 255]), img(2, 1, (x) => (x ? [200, 0, 0, 255] : [0, 0, 0, 0]))]);
   assert.deepEqual([...m.px], [10, 10, 10, 255, 200, 0, 0, 255]);
-  // Zeit der Wolken-Weltkarte aus der Liste von EUMETSAT
   const xml = '<Layer><Name>mumi:x</Name><Dimension name="time" units="ISO8601">2021-06-06T15:00:00.000Z/2026-12-19T15:00:00.000Z/PT3H</Dimension></Layer>';
   assert.deepEqual(eumTime(xml, 'mumi:x'), { from: '2021-06-06', latest: '2026-12-19T15:00:00Z' });
 });

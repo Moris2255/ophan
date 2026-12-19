@@ -1,7 +1,3 @@
-// SATELLITEN-STECKBRIEF: wem gehört er, wer hat ihn gebaut, wofür ist er da. Damit kann man Satelliten filtern.
-// - Eigentümer (Land oder Organisation) für alle: CelesTrak SATCAT, einmal pro Woche.
-// - Betreiber, Zweck, Nutzer, Hersteller, Bahn: UCS Satellite Database (Stand Mai 2023), liegt in server/data/ucs.json.
-// - Neuere Satelliten der großen Netze (Starlink, OneWeb …) kennt UCS noch nicht, die erkennen wir am Namen.
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, get, report, ROOT } from '../util.js';
@@ -10,7 +6,6 @@ report('satcat', { name: 'CelesTrak SATCAT + UCS', what: 'Owner, operator, purpo
 
 const ucs = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'data', 'ucs.json'), 'utf8'));
 
-// SATCAT-Kürzel → Name. Was fehlt, bleibt als Kürzel stehen.
 const OWNER = {
   US: 'USA', PRC: 'China', CIS: 'Russia', UK: 'United Kingdom', JPN: 'Japan', FR: 'France', IND: 'India', ESA: 'ESA', GER: 'Germany', IT: 'Italy',
   ITSO: 'Intelsat', SKOR: 'South Korea', GLOB: 'Globalstar', CA: 'Canada', SPN: 'Spain', SES: 'SES', EUTE: 'Eutelsat', ORB: 'Orbcomm', TURK: 'Turkey',
@@ -29,7 +24,7 @@ export function parseSatcat(text) {
   const out = {};
   for (const line of lines.slice(1)) {
     const c = line.includes('"') ? [...line.matchAll(/(?:^|,)("[^"]*"|[^,]*)/g)].map((m) => m[1].replace(/^"|"$/g, '')) : line.split(',');
-    if (c[type] !== 'PAY' || c[decay]) continue; // nur Nutzlasten, die noch oben sind
+    if (c[type] !== 'PAY' || c[decay]) continue;
     out[c[id]] = c[owner];
   }
   return out;
@@ -47,7 +42,6 @@ async function loadSatcat() {
 }
 let started = false;
 
-// Große Netze am Namen erkennen: [Muster, Betreiber, Hersteller, Zweck, Nutzer]
 const FLEETS = [
   [/^STARLINK/, 'SpaceX', 'SpaceX', 'Communications', 'Commercial'],
   [/^ONEWEB/, 'OneWeb (Eutelsat)', 'OneWeb Satellites', 'Communications', 'Commercial'],
@@ -70,7 +64,6 @@ const FLEETS = [
   [/^(SHENZHOU|TIANZHOU)/, 'CMSA', 'CAST', 'Space station supply', 'Government'],
 ];
 
-// Orbit-Klasse aus der Höhe, wenn UCS sie nicht kennt (Höhe aus der Umlaufzeit: Mean Motion in TLE-Zeile 2)
 export function orbitClass(l2) {
   const n = Number(l2?.slice(52, 63)), ecc = Number(`0.${l2?.slice(26, 33)}`);
   if (!n) return '';
@@ -79,7 +72,6 @@ export function orbitClass(l2) {
   return a < 2000 ? 'LEO' : a < 35000 ? 'MEO' : a < 36500 ? 'GEO' : 'High';
 }
 
-// Liste aus satellites.js ergänzen: owner, operator, purpose, users, maker, orbit, rocket, detail
 export function enrich(list) {
   if (!started) { started = true; loadSatcat().catch(() => {}); }
   const cols = ucs.cols;

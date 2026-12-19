@@ -1,6 +1,3 @@
-// Meldungen: Flugzeuge mit Notfall-Code, starke Erdbeben, Wirbelstürme, Fluten, Vulkane, Waldbrände.
-// Glocke oben rechts mit Zahl, Klick zeigt die Liste. Neue Meldungen erscheinen kurz unten rechts.
-// Daten: /api/alerts (server/sources/alerts.js), jede Minute neu.
 import { viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
@@ -14,12 +11,10 @@ const $ = (id) => document.getElementById(id);
 const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note', watch: '--accent' }[level]).trim();
 const ICON = { mod: 'sparkles', watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
 const KIND = { storm: 'Tropical storm', flood: 'Flood', volcano: 'Volcano', wildfire: 'Wildfire' };
-const RECENT = 3 * 3600e3; // nur so frische Meldungen ploppen auf
+const RECENT = 3 * 3600e3;
 let recheck = () => {};
-export const refreshAlerts = () => recheck(); // z. B. nach einer neuen Wache
+export const refreshAlerts = () => recheck();
 
-// Benachrichtigungen aus Mods (ophan.notify): in die Glocke, als Meldung unten rechts und als Windows-Benachrichtigung.
-// Gleicher key höchstens alle 30 Minuten, damit eine Wache nicht jede Minute klingelt.
 let local = store.get('alerts.local', []).filter((a) => Date.now() - a.t < 6 * 3600e3);
 const lastKey = new Map();
 export function pushAlert({ key, title, text = '', lat, lon, link, by = '' }) {
@@ -30,17 +25,17 @@ export function pushAlert({ key, title, text = '', lat, lon, link, by = '' }) {
     lat: Number.isFinite(+lat) && lat !== null ? +lat : undefined, lon: Number.isFinite(+lon) && lon !== null ? +lon : undefined, link: /^https:\/\//.test(link ?? '') ? link : undefined };
   local = [a, ...local].slice(0, 50);
   store.set('alerts.local', local);
-  try { // Windows-Benachrichtigung, Klick holt Ophan nach vorn
+  try {
     const n = new Notification(a.title, { body: [a.text, a.by].filter(Boolean).join('\n') });
     n.onclick = () => { window.focus(); open(a); };
-  } catch { /* geht nicht überall */ }
+  } catch {}
   recheck();
   return true;
 }
 
 export function describe(a) {
   if (a.kind === 'mod') return { title: a.title, line: a.text, more: a.by };
-  if (a.kind === 'watch') { // Treffer einer eigenen Wache (server/watch.js)
+  if (a.kind === 'watch') {
     const inner = a.event ? describe({ ...a, kind: a.event }) : { title: a.title, more: [a.type, a.circling && t('circling'), a.alt ? `${fmt(a.alt)} m` : t('On the ground')].filter(Boolean).join(' · ') };
     return { title: t('Watch: {name}', { name: a.watch }), line: inner.title + (inner.line ? ` · ${inner.line}` : ''), more: inner.more };
   }
@@ -57,7 +52,6 @@ export function describe(a) {
   return { title: a.name || t(KIND[a.kind]), line: [t(KIND[a.kind]), a.country].filter(Boolean).join(' · '), more: t(a.level === 'red' ? 'Red alert (GDACS)' : 'Orange alert (GDACS)') };
 }
 
-// ---------- Punkt auf der Karte ----------
 let pin = null;
 function showPin(a) {
   const color = C.Color.fromCssColorString(levelColor(a.level));
@@ -77,7 +71,7 @@ export async function open(a) {
     pin && (pin.show = false);
     flyTo(a.lat, a.lon, 250_000);
     const flights = layers.find((l) => l.id === 'flights');
-    for (let i = 0; i < 40; i++) { // das Flugzeug kommt erst mit dem nächsten Nah-Abruf
+    for (let i = 0; i < 40; i++) {
       const it = flights?.on && flights.items.get(a.ref.id);
       if (it) return select(flights, it);
       await new Promise((r) => setTimeout(r, 300));
@@ -109,7 +103,6 @@ export function initAlerts() {
   let list = [], error = '';
   const seen = new Set(store.get('alerts.seen', []));
   const popups = () => store.get('alerts.popups', true);
-  // „Alle löschen“ merkt sich die IDs, gelöschte Meldungen kommen nicht wieder (auch nicht nach Neustart)
   const cleared = new Set(store.get('alerts.cleared', []));
   const clearAll = () => {
     for (const a of list) cleared.add(a.id);

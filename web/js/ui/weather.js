@@ -1,5 +1,3 @@
-// Weather: a chip in the top bar for the map centre, and a section in the right panel for the selection.
-// Data: Open-Meteo via /api/weather (cached on the server per ~10 km and 10 minutes).
 import { getView } from '../globe.js';
 import { icon } from '../icons.js';
 import { onSelection, selection } from '../selection.js';
@@ -9,7 +7,6 @@ import { lang, t } from '../i18n.js';
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
 
-// WMO weather codes → text and icon
 const CODES = [
   [[0], 'Clear', 'sun', 'moon'], [[1], 'Mostly clear', 'cloud-sun', 'cloud-moon'], [[2], 'Partly cloudy', 'cloud-sun', 'cloud-moon'],
   [[3], 'Overcast', 'cloud'], [[45, 48], 'Fog', 'cloud-fog'], [[51, 53, 55, 56, 57], 'Drizzle', 'cloud-drizzle'],
@@ -46,8 +43,7 @@ function list(box, w) {
   box.replaceChildren(...rows(w).filter((r) => r[1]).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 }
 
-// ---------- Top bar: weather at the map centre ----------
-const NEAR = 2_500_000; // farther out the "centre" is half a continent, so the chip hides
+const NEAR = 2_500_000;
 function initChip() {
   const chip = h('button', { id: 'weather', class: 'weather-chip', type: 'button', hidden: true, 'aria-haspopup': 'dialog', title: t('Weather at the map centre') });
   const pop = h('div', { id: 'weather-pop', role: 'dialog', hidden: true });
@@ -85,18 +81,17 @@ function initChip() {
     if (document.hidden || busy || !store.get('weather.chip', true)) return;
     const v = getView();
     if (!Number.isFinite(v.lat) || v.dist > NEAR) { chip.hidden = true; pop.hidden = true; last = null; return; }
-    const key = `${v.lat.toFixed(2)},${v.lon.toFixed(2)}`; // only ask once the view has stopped moving
+    const key = `${v.lat.toFixed(2)},${v.lon.toFixed(2)}`;
     still = key === prev ? still + 1 : 0; prev = key;
     if (still < 1) return;
     if (last && distance(last.lat, last.lon, v.lat, v.lon) < Math.max(8000, v.dist * 0.05) && Date.now() - last.t < 10 * 60e3) return;
     busy = true;
-    try { show(await api(`/api/weather?lat=${v.lat.toFixed(3)}&lon=${v.lon.toFixed(3)}`)); last = { lat: v.lat, lon: v.lon, t: Date.now() }; } catch { /* try again on the next check */ }
+    try { show(await api(`/api/weather?lat=${v.lat.toFixed(3)}&lon=${v.lon.toFixed(3)}`)); last = { lat: v.lat, lon: v.lon, t: Date.now() }; } catch {}
     busy = false;
   };
   setInterval(check, 700);
 }
 
-// ---------- Right panel: weather where the selection is ----------
 function where(layer, it) {
   if (it.seen && it.pos && C.Cartesian3.magnitude(it.pos) > 1) {
     const c = C.Cartographic.fromCartesian(it.pos);

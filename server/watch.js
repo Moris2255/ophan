@@ -1,9 +1,3 @@
-// WACHE HALTEN: eigene Regeln, die jede Minute geprüft werden. Treffer landen in der Glocke.
-// Die Regeln legt meist die KI an („Sag Bescheid, wenn über Frankfurt ein Flugzeug kreist“), man kann sie aber auch direkt schicken.
-// Arten:
-//   aircraft  Flugzeuge in einem Umkreis (Pflicht), optional mit Rufzeichen-Anfang, Typ, Höhe, Squawk oder „kreist“
-//   quake     Erdbeben ab einer Stärke, optional nur in einem Umkreis
-//   disaster  Sturm, Flut, Vulkan, Waldbrand ab Warnstufe Orange oder Rot, optional nur in einem Umkreis
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './util.js';
@@ -12,7 +6,7 @@ import { near } from './sources/flights.js';
 const FILE = path.join(DATA_DIR, 'wachen.json');
 const MAX_RULES = 20, MAX_HITS = 5;
 let rules = [];
-try { rules = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* noch keine */ }
+try { rules = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
 const save = () => fs.writeFileSync(FILE, JSON.stringify(rules, null, 2));
 
 export function distanceKm(lat1, lon1, lat2, lon2) {
@@ -21,7 +15,6 @@ export function distanceKm(lat1, lon1, lat2, lon2) {
 }
 const inArea = (area, lat, lon) => !area || distanceKm(area.lat, area.lon, lat, lon) <= area.km;
 
-// Aus der Anfrage nur das übernehmen, was wir kennen. Fehlt etwas Wichtiges, gibt es eine verständliche Fehlermeldung.
 export function cleanRule(r) {
   const num = (v, lo, hi) => (v == null || v === '' || !Number.isFinite(Number(v)) ? undefined : Math.min(hi, Math.max(lo, Number(v))));
   const str = (v, n = 40) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
@@ -59,8 +52,7 @@ export function remove(id) {
   return { removed: before - rules.length };
 }
 
-// ---------- Kreisen erkennen: Kurs dreht sich in einer Richtung um mindestens einen ganzen Kreis ----------
-const tracks = new Map(); // Kennung -> [{ t, trk, lat, lon }]
+const tracks = new Map();
 export function circles(samples, now) {
   const recent = samples.filter((s) => now - s.t < 15 * 60e3);
   if (recent.length < 4) return false;
@@ -105,7 +97,6 @@ async function checkAircraft(rule, now) {
   return hits;
 }
 
-// quakes / disasters: fertige Listen aus alerts.js
 export function checkEvents(rule, { quakes = [], disasters = [] }) {
   if (rule.type === 'quake') return quakes.filter((q) => q.mag >= rule.minMag && inArea(rule.area, q.lat, q.lon))
     .map((q) => ({ ...q, id: `w-${rule.id}-${q.id}`, kind: 'watch', level: 'watch', watch: rule.title, event: 'quake' }));
@@ -113,12 +104,12 @@ export function checkEvents(rule, { quakes = [], disasters = [] }) {
     .map((d) => ({ ...d, id: `w-${rule.id}-${d.id}`, kind: 'watch', level: 'watch', watch: rule.title, event: d.kind }));
 }
 
-let lastPlanes = new Map(); // Regel -> letzte Treffer, falls ein Abruf einmal klemmt
+let lastPlanes = new Map();
 export async function check(events, now = Date.now()) {
   const out = [];
   for (const rule of rules) {
     if (rule.type === 'aircraft') {
-      try { lastPlanes.set(rule.id, await checkAircraft(rule, now)); } catch { /* beim nächsten Mal wieder */ }
+      try { lastPlanes.set(rule.id, await checkAircraft(rule, now)); } catch {}
       out.push(...(lastPlanes.get(rule.id) ?? []));
     } else out.push(...checkEvents(rule, events));
   }

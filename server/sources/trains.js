@@ -1,7 +1,3 @@
-// ZÜGE
-// GPS live: Finnland (Digitraffic) und USA/Kanada (Amtraker), immer geladen.
-// Rest der Welt: Transitous, aus Fahrplan + Verspätung berechnet, nur im Ausschnitt.
-// Transitous ist ein Freiwilligen-Dienst: nur nicht-kommerziell und sparsam abfragen.
 import { roadLine, ROAD } from './busroads.js';
 import { cached, get, report } from '../util.js';
 
@@ -47,19 +43,16 @@ const MODE = {
   HIGHSPEED_RAIL: 'long', LONG_DISTANCE: 'long', NIGHT_RAIL: 'long',
   REGIONAL_RAIL: 'regio', REGIONAL_FAST_RAIL: 'regio', RAIL: 'regio',
   SUBURBAN: 'suburban', METRO: 'subway', SUBWAY: 'subway', TRAM: 'tram',
-  BUS: 'bus', COACH: 'coach', FERRY: 'ferry', // Fernbusse heißen bei Transitous COACH
+  BUS: 'bus', COACH: 'coach', FERRY: 'ferry',
 };
 
-// Manche Fahrpläne haben kaputte Streckenlinien (z. B. 22 km Linie zwischen zwei Nachbarhaltestellen der Tram).
-// Darauf würde der Zug mit 600 km/h durch die Stadt rasen. Dann lieber gerade von Halt zu Halt.
-// Stimmt die Linie und nur die Zeit nicht, bleibt die Linie (sonst fährt der Bus quer durch den Wald) und cruise() richtet die Zeit.
-const FASTEST = { long: 360, regio: 230, suburban: 160, subway: 130, tram: 100, bus: 130, coach: 130, ferry: 90, city: 130 }; // km/h, mehr fährt so ein Zug nicht
+const FASTEST = { long: 360, regio: 230, suburban: 160, subway: 130, tram: 100, bus: 130, coach: 130, ferry: 90, city: 130 };
 const RAD = Math.PI / 180;
 const meters = (a1, o1, a2, o2) => {
   const x = Math.sin(((a2 - a1) * RAD) / 2) ** 2 + Math.cos(a1 * RAD) * Math.cos(a2 * RAD) * Math.sin(((o2 - o1) * RAD) / 2) ** 2;
   return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(x)));
 };
-function decode(str, precision = 5) { // Google-Polyline -> [[lat, lon], ...]
+function decode(str, precision = 5) {
   const out = [], f = 10 ** -precision;
   let i = 0, lat = 0, lon = 0;
   const next = () => { let b, shift = 0, v = 0; do { b = str.charCodeAt(i++) - 63; v += (b & 31) * 2 ** shift; shift += 5; } while (b >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; };
@@ -72,7 +65,6 @@ function lineLength(str) {
   for (let i = 1; i < p.length; i++) len += meters(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]);
   return len;
 }
-// Besteht die Linie großenteils aus langen geraden Sprüngen? Dann liegt sie neben Straße oder Gleis.
 export function gaps(str) {
   const p = decode(str);
   let len = 0, far = 0;
@@ -93,16 +85,12 @@ export function saneLine(s, g) {
   return tooLong || tooFast ? encode([[s.from.lat, s.from.lon], [s.to.lat, s.to.lon]]) : s.polyline;
 }
 
-// Zeiten eines Teilstücks. Oft ist nur eine Seite live: Abfahrt laut Plan, Ankunft live (FlixBus) → der Bus müsste rasen.
-// Geht die Fahrt schneller als im Plan und schneller, als so ein Fahrzeug im Schnitt schafft, gilt die geplante Fahrzeit.
-const TYPICAL = { long: 270, regio: 140, suburban: 110, subway: 100, tram: 55, bus: 70, coach: 100, ferry: 60 }; // km/h im Schnitt von Halt zu Halt
+const TYPICAL = { long: 270, regio: 140, suburban: 110, subway: 100, tram: 55, bus: 70, coach: 100, ferry: 60 };
 export function times(s, g, len) {
   const dep = Date.parse(s.departure), arr = Date.parse(s.arrival), plan = Date.parse(s.scheduledArrival) - Date.parse(s.scheduledDeparture);
   return arr > dep && plan > arr - dep && (len / (arr - dep)) * 3600 > TYPICAL[g] ? { dep, arr: dep + plan } : { dep, arr };
 }
 
-// Fahrpläne kennen nur ganze Minuten: 1,9 km in „1 min“ wären bei der S-Bahn 230 km/h Spitze.
-// Zu knappe Abschnitte bekommen bis zu 50 s von den Nachbarn, die Luft haben. need = kürzeste echte Fahrzeit (Anfahren, Höchsttempo, Bremsen).
 const TOP = { long: 300, regio: 160, suburban: 140, subway: 125, tram: 70, bus: 80, coach: 100, ferry: 60 }, PULL = { long: 0.45, regio: 0.7, suburban: 0.9, subway: 0.95, tram: 1.1, bus: 1.1, coach: 0.8, ferry: 0.15 };
 export function cruise(segs, g, lens) {
   const v = TOP[g] / 3.6, a = PULL[g], need = lens.map((l) => (l < (v * v) / a ? 2 * Math.sqrt(l / a) : l / v + v / a) * 1000);
@@ -120,9 +108,6 @@ export function cruise(segs, g, lens) {
   return segs;
 }
 
-// Abschnitte nahtlos machen, sonst springt der Zug an jedem Halt:
-// - die Linie des nächsten Abschnitts beginnt genau dort, wo die vorige endet (die Daten liegen da oft Hunderte Meter auseinander)
-// - Abschnitte ohne Fahrzeit (Ankunft = Abfahrt) werden mit dem nächsten zusammengelegt, statt im Nu abgefahren zu werden
 export function joinSegs(segs, g) {
   const out = [];
   for (const seg of segs) {
@@ -131,7 +116,7 @@ export function joinSegs(segs, g) {
     if (prev) {
       const end = prev.pts.at(-1);
       if (pts.length && meters(end[0], end[1], pts[0][0], pts[0][1]) > 20) pts.unshift(end);
-      if (prev.arr <= prev.dep && seg.dep - prev.arr <= 60e3) { // voriger Abschnitt hatte keine Fahrzeit: hier anhängen
+      if (prev.arr <= prev.dep && seg.dep - prev.arr <= 60e3) {
         out.pop();
         Object.assign(seg, { from: prev.from, dep: prev.dep });
         pts = [...prev.pts, ...pts.slice(1)];
@@ -143,13 +128,12 @@ export function joinSegs(segs, g) {
   return out.map(({ pts, ...seg }) => ({ ...seg, line: pts.length > 1 ? encode(pts) : seg.line }));
 }
 
-// Aus Teilstücken (Halt -> Halt) wird je Fahrt ein Zug mit sortierten Abschnitten.
 export function mergeTrips(segments) {
   const trips = new Map();
   for (const s of segments) {
     const g = MODE[s.mode], trip = s.trips?.[0];
     if (!g || !trip || !s.polyline) continue;
-    if (/_(us-Amtrak|ca-Viarail)_/.test(trip.tripId)) continue; // gibt es schon mit echtem GPS
+    if (/_(us-Amtrak|ca-Viarail)_/.test(trip.tripId)) continue;
     let t = trips.get(trip.tripId);
     if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [], hint: { color: !!s.routeColor, desc: new Set(), area: '' } }));
     t.live ||= !!s.realTime;
@@ -161,9 +145,6 @@ export function mergeTrips(segments) {
   return fixModes([...trips.values()]);
 }
 
-// Manche Verbünde melden Busse und U-Bahnen als Straßenbahn (z. B. VGN Nürnberg: Bus 36, 55, U2, U3 als TRAM).
-// Erkennen an der Haltestellen-Beschriftung („Bus“, „U-Bahn“) und daran, dass echte Straßenbahnen im
-// selben Landkreis eine Linienfarbe haben, die falschen aber nicht. Solche Busse bekommen dann die Art BUS.
 export function fixModes(list) {
   const colored = new Set(list.filter((t) => t.mode === 'TRAM' && t.hint.color && t.hint.area).map((t) => t.hint.area));
   const out = [];
@@ -173,7 +154,7 @@ export function fixModes(list) {
       const d = [...hint.desc].join(' | ');
       const tram = /tram|straßenbahn|strassenbahn/i.test(d), bus = /(^|\| )bus\b/i.test(d);
       if (/u-bahn|metro|subway/i.test(d) || /^U\d+$/.test(t.name)) rest.mode = 'SUBWAY';
-      else if ((!hint.color && colored.has(hint.area)) || (bus && !tram)) rest.mode = 'BUS'; // einzelne Haltestellen heißen trotzdem mal „Tram“
+      else if ((!hint.color && colored.has(hint.area)) || (bus && !tram)) rest.mode = 'BUS';
       rest.g = MODE[rest.mode];
     }
     out.push(rest);
@@ -181,8 +162,6 @@ export function fixModes(list) {
   return out;
 }
 
-// Wie nah ist die Kamera? -> Zoomstufe bei Transitous und Rastergröße in Grad
-// world: alle Fernzüge der Welt auf einmal, dafür nur alle 8 min.
 const WORLD = { ttl: 8 * 60e3, ahead: 17 * 60e3 };
 const LEVELS = { far: [6, 5], mid: [8, 2], near: [11, 0.5] };
 
@@ -192,7 +171,7 @@ export async function view({ w, s, e, n, level }) {
   const lo = (v) => Math.floor(v / grid) * grid, hi = (v) => Math.ceil(v / grid) * grid;
   let b = [lo(s), lo(w), hi(n), hi(e)];
   if (world) b = [-60, -180, 75, 180];
-  else if (b[2] - b[0] > grid * 6 || b[3] - b[1] > grid * 9) { // Ausschnitt zu groß: nur die Mitte
+  else if (b[2] - b[0] > grid * 6 || b[3] - b[1] > grid * 9) {
     const cy = (n + s) / 2, cx = (w + e) / 2;
     b = [lo(cy - grid * 2.5), lo(cx - grid * 4), hi(cy + grid * 2.5), hi(cx + grid * 4)];
   }
@@ -207,14 +186,11 @@ export async function view({ w, s, e, n, level }) {
   return { time: Date.now(), list };
 }
 
-// Verbindung von A nach B (Transitous-Routenplaner): welche Züge fahren dort, und wo sind sie gerade?
-// Jede Zugfahrt kommt gleich als Zug mit Abschnitten (Halt -> Halt), so kann Ophan sie sofort auf die Karte setzen.
 export function tripFromLeg(leg) {
   const g = MODE[leg.mode];
   if (!g || !leg.tripId) return null;
   const stops = [leg.from, ...(leg.intermediateStops ?? []), leg.to].filter((x) => Number.isFinite(x?.lat));
   const path = leg.legGeometry?.points ? decode(leg.legGeometry.points, leg.legGeometry.precision ?? 6) : [];
-  // Die Linie an den Halten zerschneiden: je Halt der nächste Punkt, immer weiter vorwärts.
   let from = 0;
   const cuts = stops.map((st, k) => {
     if (!path.length) return 0;
@@ -237,8 +213,6 @@ export function tripFromLeg(leg) {
   return { id: leg.tripId, name: (leg.routeShortName || leg.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: leg.mode, live: !!leg.realTime, segs };
 }
 
-// Der Planer macht bei Startzeit in der Vergangenheit manchmal Schleifen (erst weg, dann zurück zum Start).
-// Deshalb: nur Züge (U-Bahn, Tram, Bus als Zubringer vorne und hinten weg), ab dem letzten Zug, der in Startnähe losfährt.
 const FEEDER = new Set(['SUBWAY', 'METRO', 'TRAM', 'BUS', 'COACH', 'FERRY']);
 function trim(it, from) {
   let legs = it.legs.filter((l) => MODE[l.mode] && l.tripId);
@@ -254,11 +228,9 @@ export async function route({ from, to }) {
     const ask = (ms) => {
       const time = new Date(Date.now() + ms).toISOString().slice(0, 19) + 'Z';
       const q = `fromPlace=${from.join(',')}&toPlace=${to.join(',')}&time=${time}&numItineraries=6&maxTransfers=3&maxPreTransitTime=1800&maxPostTransitTime=1800`;
-      // Nur, was im gefragten Zeitraum losfährt (der Planer springt sonst auch mal auf übermorgen).
       const ok = (it) => Math.abs(Date.parse(it.startTime) - (Date.now() + ms)) < 3 * 3600e3;
       return get(`https://api.transitous.org/api/v5/plan?${q}`, { timeout: 30000 }).then((p) => (p.itineraries ?? []).filter(ok));
     };
-    // vor 2,5 h: was schon unterwegs ist; ab jetzt: die nächsten Abfahrten
     const [before, ahead] = await Promise.all([ask(-150 * 60e3), ask(0)]);
     const seen = new Set(), out = [];
     for (const it of [...before, ...ahead]) {

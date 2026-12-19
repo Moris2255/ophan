@@ -1,5 +1,3 @@
-// Straßen direkt an einer Kamera (OpenStreetMap über den freien Valhalla-Dienst der FOSSGIS): Verlauf, Richtung, Name.
-// Damit rechnet die Oberfläche aus, wohin die Kamera schaut. Pro Ort dauerhaft gemerkt, Straßen ändern sich kaum.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, report } from './util.js';
@@ -13,7 +11,7 @@ report('roads', { name: 'Roads (OpenStreetMap / Valhalla)', what: 'Which way cam
 export function parseRoads(d) {
   return (d?.[0]?.edges ?? []).filter((e) => e.edge_info && Number.isFinite(e.heading)).map((e) => ({
     names: (e.edge_info.names ?? []).slice(0, 4), cls: e.edge?.classification?.classification ?? '', link: !!e.edge?.classification?.link,
-    heading: e.heading, dist: e.distance, lat: e.correlated_lat, lon: e.correlated_lon, line: e.edge_info.shape ?? '', // Linie: Polyline mit 6 Nachkommastellen
+    heading: e.heading, dist: e.distance, lat: e.correlated_lat, lon: e.correlated_lon, line: e.edge_info.shape ?? '',
   }));
 }
 

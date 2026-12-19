@@ -1,4 +1,4 @@
-// Auswahl-Leiste: alles über das ausgewählte Objekt. Ist nichts ausgewählt, stehen dort die Flugzeug-Filter (#idle, gefüllt von finder.js).
+import { setFold } from './bars.js';
 import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, select, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
@@ -9,11 +9,11 @@ import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let media = null, mediaKey = null;
-let last = null, reopen = null, small = false; // reopen = Kamera, die groß aufgehen soll; small = diese Auswahl hat man selbst verkleinert
-export const bigCams = () => store.get('cam.big', true); // Einstellungen → „Kameras groß öffnen“
+let finding = false;
+let last = null, reopen = null, small = false;
+export const bigCams = () => store.get('cam.big', true);
 export function closeBig() { if (!document.body.classList.contains('cam-big')) return false; small = true; return !!media?.shrink(); }
 
-// Zeichnung des Flugzeugmodells, nur neu wenn der Typ wechselt
 let plan = '';
 async function drawPlan(type) {
   if (type === plan) return;
@@ -25,7 +25,6 @@ async function drawPlan(type) {
   $('sec-plan').hidden = false;
 }
 
-// Zeilen nur anfassen, wenn sich der Text ändert (sonst flackert das Markieren).
 function fill(box, rows) {
   const list = rows.filter((r) => r && r[1]);
   const key = list.map((r) => r[0]).join('|');
@@ -42,8 +41,12 @@ function paint() {
   const { layer, it } = selection;
   if (it !== last) { last = it; small = false; }
   $('idle').hidden = !!it;
-  $('d-scroll').hidden = $('d-tools').hidden = !it;
-  $('d-what').textContent = t(it ? 'Selection' : 'Find flights');
+  $('finder').hidden = !finding;
+  $('d-empty').hidden = finding;
+  $('d-scroll').hidden = !it;
+  $('d-tools').hidden = !it && !finding;
+  $('d-fly').hidden = !it;
+  $('d-what').textContent = t(!it && finding ? 'Find flights' : 'Selection');
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
   const d = layer.details(it);
@@ -67,11 +70,10 @@ function paint() {
     media = d.media ? createMedia(withSides(d.media, layer.id === 'cameras' ? it : near.hit?.cam)) : null;
     $('media-slot').replaceChildren(...(media ? [media.el] : []));
     if (media && !small && (reopen === it || (layer.id === 'cameras' && bigCams()))) media.enlarge();
-    if (media || reopen !== it) reopen = null; // Windy & Co. holen ihr Bild erst beim Anklicken: so lange merken
+    if (media || reopen !== it) reopen = null;
   }
 }
 
-// Kamera in der Nähe (bis 3 km) für alles, was sich am Boden oder tief bewegt. Nur alle 5 s neu suchen.
 let near = { key: '', at: 0, hit: null };
 function nearby(layer, it, d) {
   const low = layer.id === 'flights' ? it.ground || it.alt < 1500 : ['trains', 'ships'].includes(layer.id);
@@ -88,7 +90,6 @@ function nearby(layer, it, d) {
   d.media = { ...h.cam, analyse: true };
   d.mediaTitle = t('Nearest camera: {name} ({m} m)', { name: h.cam.name, m: h.m });
 }
-// Großansicht mit den zwei nächsten Kameras an den Seiten; Klick wählt die Kamera aus und bleibt groß.
 function withSides(m, cam) {
   if (!cam || cam.lat == null) return m;
   return { ...m, where: { lat: cam.lat, lon: cam.lon, name: cam.name }, side: async () => {
@@ -100,9 +101,9 @@ function withSides(m, cam) {
   pick: (c) => { reopen = c; select(cameras, c); },
   closed: () => { small = true; } };
 }
-export const nearestShown = () => near.hit; // für Tests und die KI
+export const nearestShown = () => near.hit;
 
-function section(id) { // auf- und zuklappbar, merkt sich den Zustand
+function section(id) {
   const sec = $(id), btn = sec.querySelector('.sec-head'), body = sec.querySelector('.sec-body');
   const set = (open) => { body.hidden = !open; btn.setAttribute('aria-expanded', open); store.set(`sec.${id}`, open); };
   btn.prepend(icon(btn.dataset.icon));
@@ -112,7 +113,10 @@ function section(id) { // auf- und zuklappbar, merkt sich den Zustand
 }
 
 export function initDetails() {
-  $('d-tools').append(iconButton('crosshair', t('Fly there'), () => { closeBig(); focus(); }), iconButton('x', t('Close selection'), clear));
+  const fly = iconButton('crosshair', t('Fly there'), () => { closeBig(); focus(); });
+  fly.id = 'd-fly';
+  $('d-tools').append(fly, iconButton('x', t('Close'), () => { if (selection.it) clear(); else { finding = false; paint(); } }));
+  addEventListener('ophan:find', () => { finding = true; clear(); setFold('details', false); paint(); });
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));
   $('btn-follow').addEventListener('click', () => follow(!following()));
@@ -122,6 +126,6 @@ export function initDetails() {
   section('sec-weather');
   onSelection(paint);
   paint();
-  addEventListener('ophan:again', () => { small = false; if (selection.layer?.id === 'cameras' && bigCams()) media?.enlarge(); }); // dieselbe Kamera nochmal angeklickt
+  addEventListener('ophan:again', () => { small = false; if (selection.layer?.id === 'cameras' && bigCams()) media?.enlarge(); });
   setInterval(() => { if (selection.it && !document.hidden) paint(); }, 1000);
 }

@@ -1,4 +1,3 @@
-// Werkzeuge: Entfernung messen, Umkreis zeichnen, Gradnetz.
 import { CONFIG } from './config.js';
 import { camera, render, scene } from './globe.js';
 import { advance, arc, distance, distText, store } from './util.js';
@@ -55,7 +54,7 @@ export function toolClick(pos) {
   if (!points.length) { points = [p]; return; }
   erase(preview); preview = null;
   drawn.push(draw(points[0], p));
-  points = tool.active === 'measure' ? [p] : []; // Messen geht als Kette weiter
+  points = tool.active === 'measure' ? [p] : [];
   changed();
   render();
 }
@@ -77,7 +76,6 @@ export function clearDrawings() {
   render();
 }
 
-// ---------- Gradnetz (alle 10 Grad) ----------
 let grid = null;
 export const gridOn = () => !!grid?.show;
 export function setGrid(on) {

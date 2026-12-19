@@ -32,13 +32,13 @@ test('Zoom: der Ausschnitt deckt alles Sichtbare ab und bleibt im Bild', () => {
 test('Zoom: folgt einem Fahrzeug gleitend und bleibt dabei im Bild', () => {
   let v = zoomAt(base, stage, start, 600, 300, 4);
   const first = chase(base, stage, v, { x: 0.7, y: 0.6 }, 16);
-  assert.ok(first.x > v.x && first.x < 0.55 && first.z === v.z); // kein Sprung
+  assert.ok(first.x > v.x && first.x < 0.55 && first.z === v.z);
   for (let i = 0; i < 120; i++) v = chase(base, stage, v, { x: 0.7, y: 0.6 }, 16);
   near(v.x, 0.7, 1e-3); near(v.y, 0.6, 1e-3);
-  let x = 0.3, w = { z: 12, x, y: 0.5 }; // schnelles Auto bei 12-fach bleibt fast in der Mitte
+  let x = 0.3, w = { z: 12, x, y: 0.5 };
   for (let i = 0; i < 100; i++) { x += 0.0002 * 16; w = chase(base, stage, w, { x, y: 0.5, vx: 0.0002, vy: 0 }, 16); }
   assert.ok(Math.abs(w.x - x) * 12 < 0.05, `${(w.x - x) * 12}`);
-  for (let i = 0; i < 120; i++) v = chase(base, stage, v, { x: 1, y: 1 }, 16); // fährt aus dem Bild
+  for (let i = 0; i < 120; i++) v = chase(base, stage, v, { x: 1, y: 1 }, 16);
   const a = place(base, stage, v);
   assert.ok(a.x + a.w >= stage.w - 1e-6 && a.y + a.h >= stage.h - 1e-6);
 });

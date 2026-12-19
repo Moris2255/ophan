@@ -1,12 +1,10 @@
-// Rahmen müssen auf dem Auto sitzen, auch wenn die Erkennung langsam ist: nachgestelltes schnelles Auto, unregelmäßige Durchläufe.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Delay, Tracker } from '../web/js/vision/tracker.js';
 
-// Auto fährt in 1,5 s auf die Kamera zu: wird schneller und größer
 const car = (t) => { const k = t / 1500, w = 0.03 + 0.12 * k * k; return { type: 'car', score: 0.9, x: 0.2 + 0.5 * k * k, y: 0.2 + 0.6 * k * k, w, h: w * 0.8 }; };
 
-function drive(cost) { // cost = Rechenzeit je Bild in ms
+function drive(cost) {
   const tr = new Tracker(), delay = new Delay(), off = [];
   let shot = 0, done = cost(0), first = null, i = 0;
   for (let t = 1; t < 25000; t++) {

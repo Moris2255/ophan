@@ -1,5 +1,3 @@
-// Lokaler Server: liefert die Oberfläche aus und holt die Daten ab.
-// Hört nur auf 127.0.0.1, ist also von außen nicht erreichbar.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +27,6 @@ const MIME = {
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.xml': 'text/xml', '.glb': 'model/gltf-binary',
 };
 
-// Adresse -> Ordner. Alles andere ist nicht erreichbar.
 const MOUNTS = [
   ['/vendor/cesium/', 'node_modules/cesium/Build/Cesium'],
   ['/vendor/satellite/', 'node_modules/satellite.js/dist'],
@@ -46,10 +43,8 @@ function num(url, k) {
 }
 const word = (url, k) => (url.searchParams.get(k) || '').replace(/[^\w-]/g, '');
 
-// Ortssuche: zuerst Photon. Antwortet es nicht, Nominatim (beides OpenStreetMap), zuletzt Open-Meteo (nur Städte).
-// Ein ausgefallener Dienst wird zwei Minuten lang übersprungen, damit viele Suchen hintereinander nicht jedes Mal warten.
 const down = new Map();
-let nominatimNext = 0; // Nominatim erlaubt höchstens eine Anfrage pro Sekunde
+let nominatimNext = 0;
 const GEOCODERS = [
   ['photon', (q, lang) => get(`https://photon.komoot.io/api/?lang=${lang}&limit=6&q=${q}`, { timeout: 5000 }).then((d) => d.features.filter((f) => f.properties.name).map(({ properties: p, geometry: g }) => ({
     name: p.name, info: [p.state, p.country].filter(Boolean).join(', '), lon: g.coordinates[0], lat: g.coordinates[1], extent: p.extent,
@@ -61,7 +56,7 @@ const GEOCODERS = [
     const d = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=${lang}&q=${q}`, { timeout: 6000 });
     return d.map((p) => ({
       name: p.name || p.display_name.split(',')[0], info: [p.address?.state, p.address?.country].filter(Boolean).join(', '), lat: +p.lat, lon: +p.lon,
-      extent: p.boundingbox && [+p.boundingbox[2], +p.boundingbox[1], +p.boundingbox[3], +p.boundingbox[0]], // wie Photon: W, N, O, S
+      extent: p.boundingbox && [+p.boundingbox[2], +p.boundingbox[1], +p.boundingbox[3], +p.boundingbox[0]],
     }));
   }],
   ['openmeteo', (q, lang) => get(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=${lang}&name=${q}`, { timeout: 5000 }).then((d) => (d.results ?? []).map((p) => ({
@@ -99,7 +94,6 @@ const API = {
   '/api/trains/view': (u) => trains.view({ w: num(u, 'w'), s: num(u, 's'), e: num(u, 'e'), n: num(u, 'n'), level: u.searchParams.get('level') }),
   '/api/cameras': () => cameras.cameras(),
   '/api/sea/route': (u) => sea.route({ from: [num(u, 'flat'), num(u, 'flon')], to: [num(u, 'tlat'), num(u, 'tlon')], draft: num(u, 'draft') || 0, beam: num(u, 'beam') || 0, probe: u.searchParams.get('probe') !== '0' }),
-  // pts=lat,lon;lat,lon …
   '/api/elevation': (u) => sea.elevation((u.searchParams.get('pts') || '').split(';').map((p) => p.split(',').map(Number))),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
   '/api/severe': () => severe(),
@@ -109,7 +103,6 @@ const API = {
   '/api/watches': () => ({ list: watch.list() }),
   '/api/cameras/roads': (u) => roads(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon'))),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
-  // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact, keys: Object.fromEntries(Object.keys(settings.keys ?? {}).map((k) => [k, true])) } }),
   '/api/places': places,
   '/api/ai/live': () => ai.progress(),
@@ -140,7 +133,7 @@ function serveFile(res, base, rel, cache = 'no-cache') {
 
 function servePage(res, pathname) {
   const own = pathname.match(/^\/programme\/([a-z0-9-]+)\/(.+)$/);
-  if (own) { // Skripte der eigenen Programme
+  if (own) {
     const p = programs.find(own[1]);
     return p ? serveFile(res, p.root, own[2]) : send(res, 404, { error: 'not found' });
   }
@@ -148,7 +141,6 @@ function servePage(res, pathname) {
   serveFile(res, path.join(ROOT, dir), pathname.slice(prefix.length) || 'index.html', prefix === '/' ? 'no-cache' : 'max-age=86400');
 }
 
-// Nur die eigene Oberfläche darf etwas auslösen, keine fremde Webseite und kein Programm-Fenster.
 async function readBody(req, max = 5000) {
   if (req.headers.origin !== `http://${req.headers.host}`) throw Object.assign(new Error('not allowed'), { code: 403 });
   let body = '';
@@ -188,12 +180,11 @@ async function handle(req, res) {
   try {
     const url = new URL(req.url, 'http://127.0.0.1');
     const sub = host.match(/^([a-z0-9-]+)\.localhost(:\d+)?$/);
-    if (sub) { // Fenster eines eigenen Programms
+    if (sub) {
       const p = programs.find(sub[1]);
       return p ? serveFile(res, p.root, decodeURIComponent(url.pathname).slice(1) || 'index.html') : send(res, 404, { error: 'not found' });
     }
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return send(res, 403, { error: 'not allowed' });
-    // Sperre (server/lock.js): gesperrt gibt es nur den Sperrbildschirm und /api/lock/…
     const port = Number(host.split(':')[1]) || 80, lockPage = `http://localhost:${port}/sperre.html`;
     if (url.pathname.startsWith('/api/lock/')) return send(res, 200, await lockApi(url, req, port));
     if (url.pathname === '/api/lock-enter') {
@@ -209,7 +200,7 @@ async function handle(req, res) {
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
       const body = await readBody(req, ['/api/ai/chat', '/api/ai/warm'].includes(url.pathname) ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
-      const gone = new AbortController(); // „Stop“ im Chat bricht auch die Engine ab, sonst rechnet sie für niemanden weiter
+      const gone = new AbortController();
       res.on('close', () => { if (!res.writableEnded) gone.abort(); });
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));
       const post = {

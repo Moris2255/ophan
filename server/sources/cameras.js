@@ -1,14 +1,9 @@
-// ÖFFENTLICHE KAMERAS
-// Nur Kameras, die Behörden oder Betreiber selbst offiziell veröffentlichen (Verkehr, Straßenwetter, Aussichts-Webcams).
-// Neue Quelle: Funktion schreiben, die eine Liste liefert, und unten in SOURCES eintragen.
-// Quellen mit kostenlosem Schlüssel: in SOURCES mit { signup } eintragen, der Schlüssel steht dann in settings.keys[id].
 import { createHash } from 'node:crypto';
 import { cached, get, report, settings } from '../util.js';
 
 const key = (id) => settings.keys?.[id] || '';
 const https = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : undefined);
 const m3u8 = (u) => (https(u) && /\.m3u8(\?|$)/.test(u) ? u : undefined);
-// Viele Anfragen nacheinander, aber höchstens n gleichzeitig (schont die Server).
 async function pool(items, n, fn) {
   const out = []; let i = 0;
   await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
@@ -21,7 +16,6 @@ async function post(url, body, headers = {}) {
 }
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
-// Blickrichtung in Grad, wenn der Betreiber sie selbst nennt: „N“, „SW“, „East Facing“, „Facing North West“, „… - Looking West“
 const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export function facing(v) {
   const s = String(v ?? '').trim().toUpperCase().replace(/^.*\bLOOKING\b/, 'FACING');
@@ -106,14 +100,12 @@ export function parseNz(xml) {
 }
 const newzealand = async () => parseNz(await get('https://trafficnz.info/service/traffic/rest/4/cameras/all', { type: 'text', timeout: 60000 }));
 
-// Singapur vergibt ständig neue Bildadressen, darum holt die App sie erst beim Anklicken.
 const sgLive = () => cached('cams-sg-live', 60e3, async () => (await get('https://api.data.gov.sg/v1/transport/traffic-images')).items[0].cameras);
 async function singapore() {
   return (await sgLive()).value.map((c) => cam('singapore', c.camera_id, `Camera ${c.camera_id}`, c.location.latitude, c.location.longitude, {
     place: 'Singapore', refresh: 60, by: 'LTA / data.gov.sg', lookup: true,
   }));
 }
-// Server, deren Bilder beim Anklicken nachgeladen wurden (die Analyse darf sie dann durchreichen)
 export const lookupHosts = new Set();
 export async function lookup(id = '') {
   let images = [];
@@ -124,15 +116,14 @@ export async function lookup(id = '') {
     const c = (await sgLive()).value.find((x) => `singapore-${x.camera_id}` === id);
     if (c) images = [{ label: 'Bild', url: c.image }];
   }
-  for (const i of images) try { lookupHosts.add(new URL(i.url).host); } catch { /* kaputt */ }
+  for (const i of images) try { lookupHosts.add(new URL(i.url).host); } catch {}
   return { images };
 }
 
 
-// ---------- ohne Schlüssel ----------
 async function iowa() {
   const base = 'https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query';
-  const out = new Map(); // eine Kamera kann mehrere Zeilen haben (mehrere Blickrichtungen)
+  const out = new Map();
   for (let off = 0; off < 20000; off += 2000) {
     const d = await get(`${base}?where=1%3D1&outFields=device_id,Desc_,ImageURL,VideoURL,latitude,longitude,Route&returnGeometry=false&f=json&resultOffset=${off}&resultRecordCount=2000`, { timeout: 60000 });
     for (const { attributes: c } of d.features ?? []) {
@@ -166,11 +157,7 @@ async function seattle() {
   });
 }
 
-// ---------- mit kostenlosem Schlüssel ----------
-// Windy Webcams: Zehntausende Webcams weltweit (Städte, Strände, Berge, Straßen). Bildadressen gelten nur 10 Minuten,
-// darum holt die App das Bild erst beim Anklicken (lookup). Kostenlose Stufe: nur privat, nicht verkaufen.
 const WINDY = 'https://api.windy.com/webcams/api/v3';
-// Windy bremst bei vielen Abrufen (429 + Retry-After in Sekunden): dann so lange warten und nochmal, höchstens 8-mal.
 async function windyGet(path) {
   for (let i = 0; ; i++) {
     const res = await fetch(`${WINDY}${path}`, { headers: { 'x-windy-api-key': key('windy'), 'User-Agent': 'Ophan/0.9' }, signal: AbortSignal.timeout(60000) });
@@ -179,8 +166,6 @@ async function windyGet(path) {
     return res.json();
   }
 }
-// Gratis-Stufe: höchstens 1000 Treffer je Abfrage (offset ≤ 1000). Große Länder darum nach Regionen (Bundesländer, US-Staaten)
-// aufteilen, sehr große Regionen zusätzlich nach Kamera-Art. Doppelte (mehrere Arten) fallen über die Kennung raus.
 const WINDY_MAX = 1050;
 async function windyPages(query, add) {
   let total = 0;
@@ -202,7 +187,6 @@ async function windy() {
       place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true, cats: (w.categories ?? []).map((x) => x.id ?? x).filter(Boolean),
     }));
   };
-  // Fehler bei einem Land/einer Region: überspringen; falscher Schlüssel (401/403): ganz abbrechen
   const safe = async (job) => { try { return await job(); } catch (err) { if (/40[13]/.test(err.message)) throw err; return 0; } };
   await pool(countries, 2, (c) => safe(async () => {
     if ((await windyPages(`countries=${c.code}`, add)) <= WINDY_MAX) return;
@@ -217,12 +201,10 @@ async function windy() {
 async function windyLookup(id) {
   const w = await windyGet(`/webcams/${id.replace(/^windy-/, '')}?include=images,player`);
   const i = w.images ?? {};
-  // „Today“: Windys eigener Zeitraffer-Player des Tages (offizieller Einbett-Link), damit sich das Bild bewegt
   return [i.current?.preview && { label: 'Now', url: i.current.preview }, i.daylight?.preview && { label: 'Daylight', url: i.daylight.preview },
     /^https:\/\/webcams\.windy\.com\//.test(w.player?.day ?? '') && { label: 'Today (time-lapse)', url: w.player.day, kind: 'embed' }].filter(Boolean);
 }
 
-// Schweden: Trafikverket (Straßen- und Wetterkameras)
 async function sweden() {
   const q = `<REQUEST><LOGIN authenticationkey="${key('sweden').replace(/[^\w-]/g, '')}"/><QUERY objecttype="Camera" schemaversion="1"><FILTER><EQ name="Active" value="true"/></FILTER></QUERY></REQUEST>`;
   const d = await post('https://api.trafikinfo.trafikverket.se/v2/data.json', q, { 'Content-Type': 'text/xml' });
@@ -238,7 +220,6 @@ async function sweden() {
   });
 }
 
-// Australien: New South Wales (Transport for NSW)
 async function nsw() {
   const d = await get('https://api.transport.nsw.gov.au/v1/live/cameras', { headers: { Authorization: `apikey ${key('nsw')}` } });
   return d.features.map((f) => cam('nsw', f.id ?? f.properties.title, f.properties.title, f.geometry.coordinates[1], f.geometry.coordinates[0], {
@@ -247,7 +228,6 @@ async function nsw() {
   }));
 }
 
-// USA: Washington State (ganzer Staat)
 async function wsdot() {
   const d = await get(`https://wsdot.wa.gov/Traffic/api/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson?AccessCode=${encodeURIComponent(key('wsdot'))}`, { timeout: 60000 });
   return d.map((c) => (c.IsActive === false ? null : cam('wsdot', c.CameraID, c.Title, c.CameraLocation?.Latitude, c.CameraLocation?.Longitude, {
@@ -256,7 +236,6 @@ async function wsdot() {
   })));
 }
 
-// USA: Ohio (OHGO)
 async function ohio() {
   const d = await get(`https://publicapi.ohgo.com/api/v1/cameras?page-all=true&api-key=${encodeURIComponent(key('ohio'))}`, { timeout: 60000 });
   return (d.results ?? []).map((c) => cam('ohio', c.id, c.location || c.description, c.latitude, c.longitude, {
@@ -265,7 +244,6 @@ async function ohio() {
   }));
 }
 
-// Viele 511-Seiten in Kanada und den USA laufen auf demselben System, jede mit eigenem kostenlosem Schlüssel.
 export function parse511(list, g, place, by) {
   return (Array.isArray(list) ? list : []).map((c) => {
     const views = (c.Views ?? [{ Url: c.Url, Description: c.DirectionOfTravel, Status: c.Status }])
@@ -310,7 +288,6 @@ const SOURCES = [
   ['iowa', 'Iowa (Iowa DOT)', iowa, 'https://511ia.org/'],
   ['delaware', 'Delaware (DelDOT)', delaware, 'https://deldot.gov/'],
   ['seattle', 'Seattle (SDOT)', seattle, 'https://web.seattle.gov/travelers/'],
-  // Mit kostenlosem Schlüssel: signup = wo man ihn bekommt (steht im Reiter Quellen)
   ['windy', 'Windy Webcams (worldwide)', windy, 'https://api.windy.com/webcams', { signup: 'https://api.windy.com/keys', site: 'api.windy.com', ttl: 7, v: 2 }],
   ['sweden', 'Sweden (Trafikverket)', sweden, 'https://api.trafikinfo.trafikverket.se/', { signup: 'https://api.trafikinfo.trafikverket.se/Account/Register', site: 'api.trafikinfo.trafikverket.se' }],
   ['nsw', 'New South Wales (Transport for NSW)', nsw, 'https://opendata.transport.nsw.gov.au/', { signup: 'https://opendata.transport.nsw.gov.au/user/register', site: 'opendata.transport.nsw.gov.au' }],
@@ -326,16 +303,13 @@ export async function cameras() {
   let loading = false;
   const lists = await Promise.all(SOURCES.map(async ([id, , load, , k]) => {
     if (k && !key(id)) { report(`cam-${id}`, { ok: null, count: 0, last: null, error: null }); return []; }
-    // Mit Schlüssel: eigener Speicher je Schlüssel, damit ein neuer Schlüssel sofort neu lädt
-    const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}${k.v ? `-v${k.v}` : ''}` : ''; // v = Lader geändert: neu holen
+    const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}${k.v ? `-v${k.v}` : ''}` : '';
     try {
       const job = cached(`cams-${id}${tag}`, (k?.ttl ?? 1) * 24 * 3600e3, async () => {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
         if (!list.length) throw new Error('empty response');
         return list;
       }, { disk: true, retry: 5 * 60e3 });
-      // Große Listen (Windy: alle Länder) brauchen beim ersten Mal Minuten. Nicht auf sie warten:
-      // die übrigen Kameras kommen sofort, die App fragt kurz darauf nochmal nach (loading).
       job.catch(() => {});
       const e = await Promise.race([job, new Promise((r) => setTimeout(r, 15000, null))]);
       if (!e) { loading = true; report(`cam-${id}`, { ok: null, error: 'loading…' }); return []; }

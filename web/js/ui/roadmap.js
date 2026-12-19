@@ -1,5 +1,3 @@
-// KLEINE KARTE IN DER GROSSANSICHT: die Straße von oben, die gezeigten Kameras und wohin jede schaut.
-// Alle anderen Kameras sind kleine Punkte, ein Klick öffnet sie groß.
 import { CONFIG } from '../config.js';
 import { api, decodeLine, h, store } from '../util.js';
 import { headingOf, norm, roadAt } from '../vision/heading.js';
@@ -7,14 +5,13 @@ import { t } from '../i18n.js';
 
 const TILE = 256, RAD = Math.PI / 180;
 const project = (lat, lon) => { const s = Math.sin(lat * RAD); return { x: (lon + 180) / 360, y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }; };
-const FAR = 9.5; // weiter lässt sie sich nicht herauszoomen (gut 100 km breit)
-let carry = null; // Ausschnitt behalten, wenn man auf der Karte zur nächsten Kamera springt
+const FAR = 9.5;
+let carry = null;
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const dirName = (deg) => t(DIRS[Math.round(norm(deg) / 45) % 8]);
 
-// ---------- Blickrichtung einer Kamera ----------
-const auto = new Map(); // geschätzte Richtungen, nur für diese Sitzung
-const own = () => store.get('cam.heading', {}); // von Hand eingestellt
+const auto = new Map();
+const own = () => store.get('cam.heading', {});
 const roadsOf = new Map();
 async function roads(cam) {
   if (roadsOf.has(cam.id)) return roadsOf.get(cam.id);
@@ -22,7 +19,6 @@ async function roads(cam) {
   if (!d.later) roadsOf.set(cam.id, d.list);
   return d.list;
 }
-// Woher: von Hand > vom Betreiber (facing) > aus den Autospuren geschätzt
 function look(entry) {
   const { cam } = entry, set = own()[cam.id];
   if (set != null) return { deg: set, how: 'set' };
@@ -38,7 +34,6 @@ function words(k, live) {
   return t(k.how === 'auto' ? 'Looks about {a}' : 'Looks {a}', { a: dirName(k.deg) });
 }
 
-// list() liefert die gezeigten Kameras, die große zuerst: [{ cam, sight(), live, mark: 'main' | 'left' | 'right', say(text) }]
 export function createRoadMap(list, { others, pick } = {}) {
   const tiles = new Map();
   let mode = null, view = carry, dots = [], over = null, setting = false, stopped = false, drag = null, raf = 0;
@@ -54,7 +49,6 @@ export function createRoadMap(list, { others, pick } = {}) {
   const el = h('div', { class: 'lb-map' }, canvas, h('div', { class: 'lb-map-bar' }, fit, one, set, clear), hint, h('span', { class: 'lb-credit' }, `${CONFIG.basemaps.satellite.credit} · © OpenStreetMap`));
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-  // Passender Ausschnitt: alle Kameras oder nur die große. Anfangs nur dann alle, wenn man die Straße dabei noch erkennt.
   function home(w, hh, want = mode) {
     if (!want) { const v = home(w, hh, 'all'); return v.z >= 13.5 ? v : home(w, hh, 'one'); }
     const all = want === 'one' ? [main()] : list(), pts = all.map((e) => project(e.cam.lat, e.cam.lon));
@@ -97,12 +91,11 @@ export function createRoadMap(list, { others, pick } = {}) {
       const im = tile(z, ((x % n) + n) % n, y);
       if (im) ctx.drawImage(im, x * s - ox, y * s - oy, s + 0.5, s + 0.5);
     }
-    ctx.fillStyle = css('--bg'); ctx.globalAlpha = 0.3; ctx.fillRect(0, 0, w, hh); // etwas abdunkeln, damit Kegel und Punkte auffallen
+    ctx.fillStyle = css('--bg'); ctx.globalAlpha = 0.3; ctx.fillRect(0, 0, w, hh);
     ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = css('--note'); ctx.globalAlpha = 0.7;
     for (const e of all) for (const l of e.lines ?? []) { ctx.beginPath(); l.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...at(p[0], p[1]))); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const looks = all.map(look);
-    // Alle anderen Kameras im Ausschnitt
     const here = new Set(all.map((e) => e.cam.id)), r = v.z < 11 ? 2.5 : v.z < 13 ? 3.5 : 4.5;
     dots = [];
     for (const c of others?.() ?? []) {
@@ -114,15 +107,14 @@ export function createRoadMap(list, { others, pick } = {}) {
       if (d != null && v.z >= 13.5) cone(x, y, d, 34, css('--text'), false);
       ctx.beginPath(); ctx.arc(x, y, over?.id === c.id ? r + 2 : r, 0, 7); ctx.fillStyle = CONFIG.colors.cameras; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = css('--text'); ctx.stroke();
     }
-    const cr = Math.min(1, hh / 260) * (v.z < 12 ? 0.5 : 1); // flache Karte oder weit draußen: kleinere Kegel
+    const cr = Math.min(1, hh / 260) * (v.z < 12 ? 0.5 : 1);
     const [mx, my] = at(all[0].cam.lat, all[0].cam.lon);
-    for (let i = all.length - 1; i >= 0; i--) { // die große Kamera zuletzt, damit sie oben liegt
+    for (let i = all.length - 1; i >= 0; i--) {
       const e = all[i], k = looks[i], [x, y] = at(e.cam.lat, e.cam.lon), big = i === 0, col = css(big ? '--accent' : '--text');
       e.say(words(k, e.live));
       for (const d of k ? k.both ?? [k.deg] : []) cone(x, y, d, (big ? 84 : 62) * cr, col, !k.both);
       ctx.beginPath(); ctx.arc(x, y, big ? 7 : 5.5, 0, 7); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css('--bg'); ctx.stroke();
-      if (!big && Math.abs(x - mx) < 90 && Math.abs(y - my) < 44) continue; // zu dicht: nur das Schild der großen Kamera
-      // Schild auf die Seite, auf der kein Kegel ist
+      if (!big && Math.abs(x - mx) < 90 && Math.abs(y - my) < 44) continue;
       const name = { main: t('This camera'), left: t('Left picture'), right: t('Right picture') }[e.mark];
       const north = k?.deg != null && Math.cos(k.deg * RAD) > 0.3, ly = north || y < 46 ? y + 14 : y - 34;
       ctx.font = `${big ? 600 : 400} 12px ${css('--font')}`;
@@ -131,21 +123,21 @@ export function createRoadMap(list, { others, pick } = {}) {
       ctx.fillStyle = css('--text'); ctx.fillText(name, x, ly + 10.5);
     }
     const tipOf = over && dots.find((d) => d.cam.id === over.id);
-    if (tipOf) { // Name unter der Maus
+    if (tipOf) {
       const more = dots.filter((d) => Math.hypot(d.x - tipOf.x, d.y - tipOf.y) < 3).length - 1, name = over.name + (more > 0 ? ` +${more}` : '');
       ctx.font = `400 12px ${css('--font')}`;
       const tw = ctx.measureText(name).width + 12, x = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, tipOf.x)), y = tipOf.y > 40 ? tipOf.y - 32 : tipOf.y + 12;
       ctx.fillStyle = css('--panel'); ctx.beginPath(); ctx.roundRect(x - tw / 2, y, tw, 20, 3); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = css('--line'); ctx.stroke();
       ctx.fillStyle = css('--text'); ctx.fillText(name, x, y + 10.5);
     }
-    ctx.fillStyle = css('--text'); ctx.font = `600 12px ${css('--font')}`; ctx.fillText('N', w - 20, 30); // Norden ist oben
+    ctx.fillStyle = css('--text'); ctx.font = `600 12px ${css('--font')}`; ctx.fillText('N', w - 20, 30);
     ctx.beginPath(); ctx.moveTo(w - 20, 9); ctx.lineTo(w - 25, 21); ctx.lineTo(w - 15, 21); ctx.closePath(); ctx.fill();
     fit.hidden = one.hidden = all.length < 2;
     const now = mode ?? (home(w, hh, 'all').z >= 13.5 ? 'all' : 'one');
     fit.setAttribute('aria-pressed', now === 'all' && !view); one.setAttribute('aria-pressed', now === 'one' && !view);
     set.setAttribute('aria-pressed', setting); clear.hidden = own()[all[0].cam.id] == null;
     el.classList.toggle('setting', setting); hint.hidden = !setting;
-    el.shown = { v, dots, cams: all.map((e, i) => ({ mark: e.mark, id: e.cam.id, at: at(e.cam.lat, e.cam.lon).map(Math.round), look: looks[i], sight: e.sight() })) }; // für Klicks und Tests
+    el.shown = { v, dots, cams: all.map((e, i) => ({ mark: e.mark, id: e.cam.id, at: at(e.cam.lat, e.cam.lon).map(Math.round), look: looks[i], sight: e.sight() })) };
   }
   const keep = () => (view ??= home(el.clientWidth, el.clientHeight));
   canvas.addEventListener('wheel', (e) => {
@@ -156,16 +148,15 @@ export function createRoadMap(list, { others, pick } = {}) {
     draw();
   }, { passive: false });
   canvas.addEventListener('pointerdown', (e) => {
-    if (setting) { // Klickpunkt gegen die Kamera, Norden ist oben
+    if (setting) {
       const [x, y] = el.shown.cams[0].at, dx = e.offsetX - x, dy = e.offsetY - y;
-      if (Math.hypot(dx, dy) < 8) return; // auf den Punkt selbst geklickt: keine Richtung
+      if (Math.hypot(dx, dy) < 8) return;
       store.set('cam.heading', { ...own(), [main().cam.id]: Math.round(norm(Math.atan2(dx, -dy) / RAD)) });
       setting = false; draw(); return;
     }
     canvas.setPointerCapture(e.pointerId);
     drag = { x: e.clientX, y: e.clientY, v: { ...(view ?? home(el.clientWidth, el.clientHeight)) } };
   });
-  // Kamera unter der Maus. Stehen mehrere am selben Mast, kommt bei jedem Klick die nächste dran.
   function under(x, y) {
     const near = dots.map((d) => ({ d, m: Math.hypot(d.x - x, d.y - y) })).filter((n) => n.m < 12).sort((a, b) => a.m - b.m)[0]?.d;
     if (!near) return null;
@@ -193,7 +184,7 @@ export function createRoadMap(list, { others, pick } = {}) {
     if (c && pick) { carry = { ...keep() }; pick(c); }
   });
 
-  function load() { // Straßen zu allen gezeigten Kameras holen
+  function load() {
     for (const e of list()) if (!e.edges && !e.asking) {
       e.asking = true;
       roads(e.cam).then((edges) => {

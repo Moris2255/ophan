@@ -1,14 +1,8 @@
-// LIVE-NACHRICHTEN: offizielle YouTube-Kanäle großer Sender. Abgespielt wird nur über den offiziellen YouTube-Player (Einbettung).
-// - Ohne Schlüssel: feste Senderliste. Die neuesten Videos je Sender kommen aus dem öffentlichen RSS-Feed von YouTube,
-//   damit findet die KI auch Berichte zu einem Thema (Titel durchsuchen).
-// - Mit kostenlosem YouTube-Schlüssel (Google Cloud, YouTube Data API v3): Suche nach laufenden Live-Streams zu einem Thema, alle Sprachen.
-// Keine Streams aus fremden Listen, keine Mitschnitte, nur was die Sender selbst veröffentlichen.
 import { cached, get, report, settings } from '../util.js';
 
 report('news-rss', { name: 'YouTube news channels (RSS)', what: 'Latest videos of official news channels', every: 'every 15 min when asked', link: 'https://www.youtube.com' });
 report('youtube', { name: 'YouTube Data API', what: 'Search live news streams on any topic', every: 'when asked', link: 'https://developers.google.com/youtube/v3', needsKey: true, keyId: 'youtube', signup: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', site: 'console.cloud.google.com', ok: null });
 
-// [Kanal-ID, Name, Sprache, Land/Region] – IDs per RSS-Feed geprüft (Dez. 2026)
 export const CHANNELS = [
   ['UCknLrEdhRCp1aegoMqRaCZg', 'DW News', 'en', 'Germany'],
   ['UCNye-wNBqNL5ZzHSJj3l8Bg', 'Al Jazeera English', 'en', 'Qatar'],
@@ -55,7 +49,6 @@ async function feed(ch) {
   return e.value.map((v) => ({ ...v, channel: ch.name, channelId: ch.id, lang: ch.lang }));
 }
 
-// Wörter der Suche in Titeln finden (ab 3 Buchstaben, jedes Wort zählt)
 export function match(videos, q) {
   const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
   if (!words.length) return [];
@@ -75,7 +68,6 @@ async function liveSearch(q, lang) {
   return e.value;
 }
 
-// q: Thema (leer = nur Senderliste), lang: Sprache (leer = alle)
 export async function news({ q = '', lang = '' } = {}) {
   const chans = CHANNELS.filter((c) => !lang || c.lang === lang);
   let videos = [];
@@ -88,6 +80,6 @@ export async function news({ q = '', lang = '' } = {}) {
   let live = null, liveError = null;
   try { live = await liveSearch(q, lang); } catch (err) { liveError = err.message; }
   const known = new Set(CHANNELS.map((c) => c.id));
-  if (live) live.sort((a, b) => known.has(b.channelId) - known.has(a.channelId)); // bekannte Sender zuerst
+  if (live) live.sort((a, b) => known.has(b.channelId) - known.has(a.channelId));
   return { channels: chans, videos, live, liveError, hasKey: !!settings.keys?.youtube };
 }
