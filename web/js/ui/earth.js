@@ -2,7 +2,7 @@
 // Messwert unter der Maus steht unten in der Statuszeile.
 import { earth, loadCatalog, newest, oldest, dayOf, onEarth, partFor, setCompare, setEarthDate, setEarthLayer, setOpacity, setSplit, stackFor, valueAt } from '../earth.js';
 import { icon } from '../icons.js';
-import { api, fmt, h, iconButton } from '../util.js';
+import { api, fmt, h, iconButton, store } from '../util.js';
 import { locale, t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,11 +20,75 @@ export function earthButton() {
   return btn;
 }
 
+// ---------- Eintrag oben in der Ebenen-Liste (Seitenleiste), klappt auf wie Flüge oder Schiffe ----------
+let rowPaint = () => {};
+export function earthRow() {
+  const LAST = 'earth.last';
+  const kids = h('div', { class: 'kids', hidden: !store.get('open', {}).earth });
+  const status = h('span', { class: 'count' });
+  const caret = h('button', { class: 'row-main', type: 'button', 'aria-expanded': String(!kids.hidden), onclick: () => {
+    kids.hidden = !kids.hidden;
+    caret.setAttribute('aria-expanded', String(!kids.hidden));
+    store.set('open', { ...store.get('open', {}), earth: !kids.hidden });
+    if (!kids.hidden) fillKids();
+  } }, h('span', { class: 'caret' }, icon('chevron-right', 14)), icon('globe'), h('span', { class: 'name' }, t('Earth data')), status);
+  const eyeBtn = h('button', { class: 'icon-btn eye', type: 'button', onclick: async () => {
+    if (earth.layer) return setEarthLayer(null);
+    if (!earth.list.length) await loadCatalog().catch(() => {});
+    setEarthLayer(store.get(LAST, 'photo'));
+  } });
+  const row = h('div', { class: 'row', id: 'earth-row' }, caret, eyeBtn);
+  async function fillKids() {
+    if (kids.hidden) return;
+    if (!earth.list.length) {
+      kids.replaceChildren(h('div', { class: 'row kid' }, h('div', { class: 'row-main muted' }, t('Loading the list from NASA …'))));
+      try { await loadCatalog(); } catch { kids.replaceChildren(h('div', { class: 'row kid' }, h('div', { class: 'row-main muted' }, t('NASA is not answering right now ({e})', { e: '' })))); return; }
+    }
+    kids.replaceChildren(...earth.list.map((x) => {
+      const on = earth.layer?.id === x.id;
+      return h('div', { class: `row kid${on ? '' : ' off'}` },
+        h('button', { type: 'button', class: 'row-main', title: t(x.what), 'aria-pressed': String(on), onclick: () => setEarthLayer(on ? null : x.id) },
+          icon(x.icon, 14), h('span', { class: 'name' }, t(x.name))),
+        on ? iconButton('settings', t('Day, compare and strength'), (e) => { e.stopPropagation(); toggle(); }) : h('span', { class: 'kid-pad' }));
+    }));
+  }
+  rowPaint = () => {
+    const l = earth.layer;
+    if (l) store.set(LAST, l.id);
+    status.textContent = l ? t(l.name) : '';
+    row.classList.toggle('off', !l);
+    eyeBtn.replaceChildren(icon(l ? 'eye' : 'eye-off'));
+    eyeBtn.classList.toggle('off', !l);
+    eyeBtn.title = l ? t('Turn off') : t('Turn on');
+    eyeBtn.setAttribute('aria-label', eyeBtn.title);
+    fillKids();
+  };
+  rowPaint();
+  return [row, kids];
+}
+
+// Kleines Schild neben dem Knopf, solange eine Ebene an ist: was gerade zu sehen ist, Klick öffnet das Fenster, × schaltet aus.
+let chip;
+function paintChip() {
+  const l = earth.layer;
+  chip ??= (() => { const c = h('div', { id: 'earth-chip', hidden: true }); document.body.append(c); return c; })();
+  chip.hidden = !l || !btn?.isConnected || !!(pop && !pop.hidden);
+  if (chip.hidden) return;
+  const when = l.live ? niceTime(l.parts[0].latest) : nice(dayOf(l));
+  chip.replaceChildren(
+    h('button', { type: 'button', class: 'ec-open', title: t('Earth data'), onclick: (e) => { e.stopPropagation(); toggle(); } }, icon(l.icon, 14), h('span', {}, t(l.name)), h('span', { class: 'muted' }, when)),
+    iconButton('x', t('Turn off'), (e) => { e?.stopPropagation?.(); setEarthLayer(null); }));
+  const r = btn.getBoundingClientRect();
+  chip.style.left = `${r.right + 8}px`;
+  chip.style.top = `${r.top + r.height / 2}px`;
+}
+
 async function toggle() {
-  if (pop && !pop.hidden) { pop.hidden = true; return; }
+  if (pop && !pop.hidden) { pop.hidden = true; paintChip(); return; }
   pop ??= h('div', { id: 'earth-pop', role: 'dialog', hidden: true, onclick: (e) => e.stopPropagation() });
   if (!pop.isConnected) document.body.append(pop);
   pop.hidden = false;
+  paintChip();
   place();
   if (!earth.list.length) {
     pop.replaceChildren(head(), h('div', { class: 'muted ep-note' }, t('Loading the list from NASA …')));
@@ -38,8 +102,8 @@ function place() {
   pop.style.bottom = `${Math.max(8, innerHeight - r.bottom)}px`;
 }
 const head = () => h('div', { class: 'ep-head' },
-  h('div', {}, h('strong', {}, t('Earth data')), h('div', { class: 'muted' }, t('Real images and measurements from NASA satellites'))),
-  iconButton('x', t('Close'), () => { pop.hidden = true; }));
+  h('div', {}, h('strong', {}, t('Earth data')), h('div', { class: 'muted' }, t('Real images and measurements from weather and Earth satellites'))),
+  iconButton('x', t('Close'), () => { pop.hidden = true; paintChip(); }));
 
 function fill() {
   if (!pop || pop.hidden) return;
@@ -59,14 +123,14 @@ function details(l) {
   const box = h('div', { class: 'ep-detail' });
   // Was ist das, woher, wie genau, von wann
   const when = l.live
-    ? t('Newest image {time}, a new one every 10 minutes', { time: l.parts.map((p) => niceTime(p.latest)).sort().at(-1) })
+    ? t('Newest image {time}, a new one {every}', { time: niceTime(l.parts[0].latest), every: t(l.every) })
     : (l.stack ?? 1) > 1
       ? (l.stack === 2 ? t('{date}, gaps filled from the day before', { date: nice(date) }) : t('{date}, gaps filled from the {n} days before', { date: nice(date), n: l.stack - 1 }))
       : t('Image from {date}', { date: nice(date) });
   box.append(
     h('div', { class: 'ep-what' }, t(l.what)),
     h('div', { class: 'ep-when' }, icon('info', 14), h('span', {}, when)),
-    h('div', { class: 'muted ep-src' }, `${l.live ? l.parts.map((p) => p.by).join(', ') : part.by} · ${t('about {res} per pixel', { res: l.res })} · ${t(l.every)} · NASA GIBS`),
+    h('div', { class: 'muted ep-src' }, `${l.live ? l.parts.map((p) => p.by).join(', ') : part.by} · ${t('about {res} per pixel', { res: l.res })} · ${t(l.every)} · ${part.credit ?? 'NASA GIBS'}`),
   );
   const leg = h('div', { class: 'ep-legend' });
   box.append(leg);
@@ -147,8 +211,13 @@ export function initEarthUI() {
     btn?.setAttribute('aria-pressed', String(!!earth.layer));
     fill();
     paintLine();
+    paintChip();
+    rowPaint();
     if (out && !earth.layer) out.textContent = '';
   });
-  addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) pop.hidden = true; });
+  addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); paintChip(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop && !pop.hidden) { pop.hidden = true; paintChip(); } });
+  // Seitenleiste auf/zu verschiebt die Knöpfe: Schild mitnehmen
+  new ResizeObserver(() => paintChip()).observe(document.body);
+  setInterval(() => { if (chip && !chip.hidden) paintChip(); }, 1500);
 }

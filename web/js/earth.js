@@ -29,7 +29,7 @@ export const newest = (layer) => layer.parts[0].latest.slice(0, 10);
 export const oldest = (layer) => layer.parts.reduce((a, p) => (p.from < a ? p.from : a), layer.parts[0].from);
 export const dayOf = (layer) => earth.date ?? newest(layer);
 
-// Die Bildstapel einer Seite, unten der älteste Tag. Jeder Eintrag: { part, time }.
+// Die Tage einer Seite, unten der älteste (der Server legt sie zu einer Kachel zusammen). Jeder Eintrag: { part, time }.
 export function stackFor(layer, date) {
   if (layer.live) return layer.parts.map((p) => ({ part: p, time: p.latest }));
   const out = [];
@@ -41,15 +41,16 @@ export function stackFor(layer, date) {
   return out;
 }
 
-function imagery({ part, time }, side) {
+const timeOf = (layer, date) => (layer.live ? layer.parts[0].latest : date);
+function imagery(layer, date, side) {
+  const part = partFor(layer, date);
   const l = new C.ImageryLayer(new C.UrlTemplateImageryProvider({
-    url: `/api/earth/tile/${encodeURIComponent(part.id)}/${time}/{z}/{x}/{y}`,
-    maximumLevel: part.max, credit: new C.Credit(t('Earth data: NASA GIBS'), false),
+    url: `/api/earth/tile/${layer.id}/${timeOf(layer, date)}/{z}/{x}/{y}`,
+    maximumLevel: part.max, credit: new C.Credit(t(part.credit === 'EUMETSAT' ? 'Earth data: EUMETSAT' : 'Earth data: NASA GIBS'), false),
   }));
   l.alpha = earth.opacity;
-  if (earth.layer.black) { l.colorToAlpha = C.Color.BLACK; l.colorToAlphaThreshold = 0.035; } // schwarz = kein Bild (Nacht, noch nicht überflogen)
   l.splitDirection = side;
-  return l;
+  return Object.assign(l, { earth: { date, side: side === C.SplitDirection.LEFT ? 'left' : 'right' } });
 }
 
 export function paint() {
@@ -57,9 +58,9 @@ export function paint() {
   shown = [];
   const l = earth.layer;
   if (l) {
-    const right = earth.compare && !l.live ? C.SplitDirection.RIGHT : C.SplitDirection.NONE;
-    for (const s of stackFor(l, dayOf(l))) shown.push(Object.assign(imagery(s, right), { earth: { ...s, side: 'right' } }));
-    if (earth.compare && !l.live) for (const s of stackFor(l, earth.compare)) shown.push(Object.assign(imagery(s, C.SplitDirection.LEFT), { earth: { ...s, side: 'left' } }));
+    const cmp = earth.compare && !l.live;
+    shown.push(imagery(l, dayOf(l), cmp ? C.SplitDirection.RIGHT : C.SplitDirection.NONE));
+    if (cmp) shown.push(imagery(l, earth.compare, C.SplitDirection.LEFT));
   }
   for (const x of shown) addOverlay(x);
   for (const x of old) viewer.imageryLayers.remove(x);
@@ -91,7 +92,8 @@ export async function valueAt(lat, lon, xFrac) {
   const l = earth.layer;
   if (!l) return null;
   const side = earth.compare && !l.live && xFrac < earth.split ? 'left' : 'right';
-  const stack = shown.filter((x) => x.earth.side === side && x.earth.part.cm).map((x) => x.earth).reverse();
+  const date = shown.find((x) => x.earth.side === side)?.earth.date ?? dayOf(l);
+  const stack = stackFor(l, date).filter((s) => s.part.cm).reverse();
   for (const s of stack) {
     const v = await api(`/api/earth/value?l=${encodeURIComponent(s.part.id)}&t=${s.time}&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`).catch(() => null);
     if (v?.value) return v;

@@ -38,7 +38,7 @@ const steepest = (range) => {
   return -set.maxTilt * RAD * (1 - t) + DOWN * t;
 };
 function limit(p) {
-  p.range = clamp(p.range, set.minDistance, set.maxDistance);
+  p.range = clamp(p.range, target ? 40 : set.minDistance, set.maxDistance); // beim Verfolgen darf man näher ran (3D-Flugzeug)
   p.lat = clamp(p.lat, -89.9, 89.9);
   p.lon = ((p.lon + 540) % 360) - 180;
   p.pitch = clamp(p.pitch, DOWN, target ? -8 * RAD : steepest(p.range));
@@ -163,11 +163,10 @@ export function zoom(factor) { // Knöpfe + und −
 export const viewpoint = () => ({ ...s, alt: 0 });
 
 // Einem Objekt folgen. where() liefert laufend {lat, lon, alt}.
-export function track(where, range) {
+export function track(where, range, { heading = 0, pitch = -60 } = {}) {
   drop();
   target = where;
-  const pitch = -60 * RAD;
-  fly(() => ({ ...where(), range, heading: 0, pitch }), 1.6);
+  fly(() => ({ ...where(), range, heading: heading * RAD, pitch: pitch * RAD }), 1.6);
 }
 // Nicht mehr folgen. Die Ansicht bleibt stehen, der Blickpunkt rutscht aber zurück auf den Boden.
 function drop() {

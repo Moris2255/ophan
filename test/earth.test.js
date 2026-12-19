@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-const { parseDates, parseColormap, legendOf, lookup, decodePng, LAYERS } = await import('../server/sources/earth.js');
+const { parseDates, parseColormap, legendOf, lookup, decodePng, encodePng, feather, fixUp, compose, eumTime, LAYERS } = await import('../server/sources/earth.js');
 
 test('Erd-Daten: erster und neuester Tag je Ebene aus der GIBS-Liste', () => {
   const xml = `<Contents><Layer><ows:Identifier>A</ows:Identifier><Dimension><Default>2026-12-18</Default>
@@ -50,6 +50,33 @@ test('Erd-Daten: jede Ebene hat Name, Text, Quelle und gültige Teile', () => {
   for (const l of LAYERS) {
     assert.ok(l.name && l.what && l.res && l.every && l.icon, l.id);
     assert.ok(!ids.has(l.id)); ids.add(l.id);
-    for (const p of l.parts) assert.ok(/^[\w-]+$/.test(p.id) && p.by && p.max >= 6 && p.max <= 9 && (p.wms || p.ext), p.id);
+    for (const p of l.parts) assert.ok(/^[\w:-]+$/.test(p.id) && p.by && p.max >= 6 && p.max <= 9 && (p.wms || p.ext || p.eum), p.id);
   }
+});
+
+test('Erd-Daten: Bilder bearbeiten (PNG schreiben, weiche Ränder, Wolken, übereinanderlegen)', () => {
+  const img = (w, h, f) => { const px = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) px.set(f(i % w, Math.floor(i / w)), i * 4); return { w, h, px }; };
+  // PNG hin und zurück
+  const a = img(3, 2, (x, y) => [x * 10, y * 20, 5, 200]);
+  const back = decodePng(encodePng(a));
+  assert.deepEqual(back.at(2, 1), [20, 20, 5, 200]);
+  assert.deepEqual(back.rgba().px, a.px);
+  // Schwarz = kein Bild, daneben weich, weit weg voll
+  const b = fixUp(img(30, 1, (x) => (x < 5 ? [0, 0, 0, 255] : [100, 120, 90, 255])), 'black');
+  assert.equal(b.px[3], 0);
+  assert.ok(b.px[5 * 4 + 3] > 0 && b.px[5 * 4 + 3] < 60);
+  assert.equal(b.px[29 * 4 + 3], 255);
+  // Kachelrand ohne Lücke bleibt voll
+  assert.equal(feather(img(4, 4, () => [9, 9, 9, 255])).px[3], 255);
+  // Wolken: klarer Himmel (dunkel) weg, hohe Wolke (hell) weiß und deckend
+  const c = fixUp(img(2, 1, (x) => (x ? [250, 250, 250, 255] : [70, 70, 70, 255])), 'clouds');
+  assert.equal(c.px[3], 0);
+  assert.equal(c.px[7], 255);
+  assert.ok(c.px[4] > 240);
+  // oben deckt unten, durchsichtig oben lässt unten durch
+  const m = compose([img(2, 1, () => [10, 10, 10, 255]), img(2, 1, (x) => (x ? [200, 0, 0, 255] : [0, 0, 0, 0]))]);
+  assert.deepEqual([...m.px], [10, 10, 10, 255, 200, 0, 0, 255]);
+  // Zeit der Wolken-Weltkarte aus der Liste von EUMETSAT
+  const xml = '<Layer><Name>mumi:x</Name><Dimension name="time" units="ISO8601">2021-06-06T15:00:00.000Z/2026-12-19T15:00:00.000Z/PT3H</Dimension></Layer>';
+  assert.deepEqual(eumTime(xml, 'mumi:x'), { from: '2021-06-06', latest: '2026-12-19T15:00:00Z' });
 });

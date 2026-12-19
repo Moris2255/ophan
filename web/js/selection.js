@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { flyTo, release, track, viewpoint } from './control.js';
 import { render, scene, viewer } from './globe.js';
 import { ring } from './symbols.js';
+import { hideModel, moveModel, showModel } from './model3d.js';
 
 const C = window.Cesium;
 export const selection = { layer: null, it: null };
@@ -33,7 +34,7 @@ function drawLines() {
 
 export async function select(layer, it) {
   if (selection.it === it) return;
-  if (followed) { release(); followed = null; }
+  if (followed) { hideModel(); release(); followed = null; }
   if (!inSpace(layer)) back = null;
   Object.assign(selection, { layer, it });
   layer.reveal(it);
@@ -67,6 +68,7 @@ function remember(layer) {
   else if (!back) { const v = viewpoint(); back = { ...v, range: Math.min(v.range, CONFIG.start.height) }; }
 }
 function stopFollowing() {
+  hideModel();
   release(back);
   followed = back = null;
 }
@@ -75,6 +77,7 @@ export function focus() {
   const { layer, it } = selection;
   if (!it) return;
   remember(layer);
+  hideModel();
   followed = null;
   if (layer.position) { // Satelliten: Position kommt erst, wenn die Bahn berechnet ist (bei ausgeblendeten Gruppen kurz danach)
     const t0 = Date.now();
@@ -94,12 +97,14 @@ export function follow(on) {
   if (on && it) {
     remember(layer);
     followed = it;
+    const plane = layer.id === 'flights';
+    if (plane) showModel(it);
     const c = new C.Cartographic();
     track(() => {
       layer.place(it, Date.now());
       C.Cartographic.fromCartesian(it.pos, undefined, c);
       return { lat: C.Math.toDegrees(c.latitude), lon: C.Math.toDegrees(c.longitude), alt: c.height };
-    }, layer.focus || 4_000_000);
+    }, plane ? 150 : layer.focus || 4_000_000, plane ? { heading: it.trk ?? 0, pitch: -18 } : undefined); // Flugzeug: von schräg hinten aufs 3D-Modell
   } else if (followed) stopFollowing();
   changed();
 }
@@ -110,6 +115,9 @@ export function tickSelection(now, view) {
   if (!it) return false;
   if (it.gone || !layer.visible(it)) { clear(); return true; }
   if (layer.moves && view.dist < 3_000_000) layer.place(it, now);
+  const model = followed === it && it.mark && moveModel(it, now);
+  if (model) it.mark.show = false; // 3D-Modell statt Symbol und Ring
+  if (marker.show === !!model) marker.show = !model;
   // Route und Strecke laufen mit dem Objekt mit
   if (layer.id === 'flights' && it.route && now - lastLines > 3000) { lastLines = now; drawLines(); }
   return true;

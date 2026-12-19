@@ -63,7 +63,12 @@ const iou = (a, b) => {
 };
 export class Tracker {
   constructor() { this.tracks = []; this.next = 1; this.total = {}; this.lag = 0; }
-  where(t, now) { const dt = Math.min(now - t.t, 600); return { x: t.x + t.vx * dt, y: t.y + t.vy * dt, w: t.w, h: t.h }; }
+  // Vorhersage bis jetzt: Mitte wandert mit dem Tempo, Größe wächst mit (Autos auf die Kamera zu werden größer und schneller).
+  where(t, now) {
+    const dt = Math.min(now - t.t, 600), w = Math.max(t.w * 0.5, t.w + (t.vw ?? 0) * dt), h = Math.max(t.h * 0.5, t.h + (t.vh ?? 0) * dt);
+    const cx = t.x + t.w / 2 + t.vx * dt, cy = t.y + t.h / 2 + t.vy * dt;
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
   update(found, now, seen = now) { // seen = Moment, in dem das Bild auf dem Schirm war (nur fürs Messen)
     const pairs = [];
     this.tracks.forEach((t, i) => {
@@ -78,11 +83,15 @@ export class Tracker {
       const t = this.tracks[i], d = found[j], dt = Math.max(16, now - t.t);
       if (t.hits >= 2) { const p = this.where(t, seen), off = Math.hypot(p.x + p.w / 2 - d.x - d.w / 2, p.y + p.h / 2 - d.y - d.h / 2) / Math.max(d.w, 1e-3); this.lag = this.lag * 0.95 + off * 0.05; }
       const vx = (d.x + d.w / 2 - (t.x + t.w / 2)) / dt, vy = (d.y + d.h / 2 - (t.y + t.h / 2)) / dt;
-      t.vx = t.vx * 0.5 + vx * 0.5; t.vy = t.vy * 0.5 + vy * 0.5;
+      const vw = (d.w - t.w) / dt, vh = (d.h - t.h) / dt;
+      // Beim zweiten Treffer gleich das volle Tempo nehmen (vorher 0): sonst hängt jeder neue Rahmen eine Sekunde hinterher.
+      const a = t.hits < 2 ? 1 : 0.5;
+      t.vx = t.vx * (1 - a) + vx * a; t.vy = t.vy * (1 - a) + vy * a;
+      t.vw = (t.vw ?? 0) * (1 - a * 0.2) + vw * a * 0.2; t.vh = (t.vh ?? 0) * (1 - a * 0.2) + vh * a * 0.2;
       // Rahmen leicht glätten: die neue Messung zählt 80 %, die Vorhersage 20 % (mehr Glätten = Rahmen hängt hinterher).
       const p = this.where(t, now), k = t.hits >= 2 ? 0.8 : 1;
       const mix = (a, b) => b * k + a * (1 - k);
-      Object.assign(t, { x: mix(p.x, d.x), y: mix(p.y, d.y), w: mix(t.w, d.w), h: mix(t.h, d.h), score: d.score, t: now, miss: 0 });
+      Object.assign(t, { x: mix(p.x, d.x), y: mix(p.y, d.y), w: mix(p.w, d.w), h: mix(p.h, d.h), score: d.score, t: now, miss: 0 });
       t.hits++;
       t.votes[d.type] = (t.votes[d.type] || 0) + 1;
       t.type = Object.entries(t.votes).sort((a, b) => b[1] - a[1])[0][0];
@@ -103,7 +112,7 @@ export function createVision(stage, where = null) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
   stage.append(canvas);
-  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', round = 0;
+  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', round = 0, shownAt = 0;
   const meter = new Speedometer(regionOf(where?.lat, where?.lon));
   // Einstellung „Tempo an Kameras“: aus, km/h oder mph (Einstellungen → Allgemein)
   let unit = store.get('speedUnit', 'kmh');
@@ -155,7 +164,7 @@ export function createVision(stage, where = null) {
     try {
       // Video: ganzes Bild + nur eine Kachel reihum (schnell). Standbild: alle Kacheln (Zeit spielt keine Rolle).
       const src = el, video = isVideo(), mode = engine.test ?? {}, tiles = video && !mode.allTiles ? round++ % 4 : 'all';
-      const shot = performance.now(), r = await detect(await createImageBitmap(src), tiles);
+      const now0 = performance.now(), shot = video && shownAt && now0 - shownAt < 250 ? Math.min(now0, shownAt) : now0, r = await detect(await createImageBitmap(src), tiles);
       if (src !== el || !on) return;
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
@@ -199,7 +208,9 @@ export function createVision(stage, where = null) {
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const now = performance.now();
+    // Video: Rahmen für das Bild, das gerade wirklich zu sehen ist (es ist selbst schon ein Stück alt), nicht für „jetzt“.
+    // Nachgestellt (Auto kommt auf die Kamera zu, 15 Bilder/s): halb so weit neben dem Auto wie vorher.
+    const wall = performance.now(), now = isVideo() && shownAt && wall - shownAt < 250 ? Math.min(wall, shownAt) : wall;
     if (isVideo()) analyse();
     const a = el && area(), list = a ? (isVideo() ? tracker.visible(now) : shown) : [];
     if (picked != null && !list.some((d) => d.id === picked) && !(isVideo() && tracker.tracks.some((t) => t.id === picked))) picked = null;
@@ -297,15 +308,22 @@ export function createVision(stage, where = null) {
   const redraw = () => { if (on && !raf) raf = requestAnimationFrame(draw); };
   watchers.add(redraw);
 
+  // Wann das gerade sichtbare Videobild wirklich auf den Schirm kam (der Browser meldet jedes Bild).
+  // Diese Zeit bekommt die Erkennung, nicht „jetzt“: das Bild ist beim Abgreifen schon bis zu ein Bild alt, sonst hinkt der Rahmen nach.
+  function frames(v) {
+    if (!v.requestVideoFrameCallback) return;
+    const next = (now, meta) => { if (v !== el) return; shownAt = meta.expectedDisplayTime ?? now; v.requestVideoFrameCallback(next); };
+    v.requestVideoFrameCallback(next);
+  }
+
   function watch(next) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
-    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0;
+    shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; shownAt = 0;
     meter.reset(); bg = null; moving = 0; movedAt = -1e9;
     if (!el) return;
-    if (isVideo()) el.controls = !on;
-    else el.addEventListener('load', onLoad);
+    if (isVideo()) { el.controls = !on; frames(el); } else el.addEventListener('load', onLoad);
     if (on) analyse();
   }
 

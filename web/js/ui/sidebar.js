@@ -7,6 +7,7 @@ import { layers } from '../layers/index.js';
 import { names, setNames } from '../layers/layer.js';
 import { ago, api, fmt, h, iconButton, post, store } from '../util.js';
 import { LANGS, lang, setLang, t } from '../i18n.js';
+import { earthRow } from './earth.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -185,6 +186,7 @@ function buildLayers() {
   $('layer-all').append(h('div', { class: 'list-head' }, head,
     iconButton('eye', t('Show all'), () => all(true)), iconButton('eye-off', t('Hide all'), () => all(false))));
   for (const l of layers) addLayerRow(l);
+  $('layer-list').append(...earthRow());
   setOpen(store.get('layers.open', true));
 }
 

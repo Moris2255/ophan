@@ -446,3 +446,14 @@ body.has-details:not(.side-left) .news { left: calc(var(--right) + 64px); }
 #earth-split::after { content: attr(data-left) "   ·   " attr(data-right); position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 3px 8px; white-space: pre; background: var(--panel); color: var(--text); font-size: var(--small); border-radius: var(--radius); box-shadow: var(--shadow); }
 #earth-value:empty { display: none; }
 #earth-value { color: var(--text); }
+
+/* Schild neben dem Erd-Daten-Knopf */
+#earth-chip { position: fixed; z-index: 15; transform: translateY(-50%); display: flex; align-items: center; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
+#earth-chip[hidden] { display: none; }
+#earth-chip .ec-open { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; background: none; border: 0; color: var(--text); cursor: pointer; font: inherit; white-space: nowrap; }
+#earth-chip .ec-open svg { color: var(--accent); }
+#earth-chip .ec-open:hover { background: var(--panel-3); }
+#tools button[aria-pressed="true"] svg { color: var(--accent); }
+#earth-row .count { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.kid-pad { width: 28px; flex: none; }
+.kids .kid button.row-main[aria-pressed="true"] svg, .kids .kid button.row-main[aria-pressed="true"] .name { color: var(--accent); }
