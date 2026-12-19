@@ -162,27 +162,49 @@ async function seattle() {
 // Windy Webcams: Zehntausende Webcams weltweit (Städte, Strände, Berge, Straßen). Bildadressen gelten nur 10 Minuten,
 // darum holt die App das Bild erst beim Anklicken (lookup). Kostenlose Stufe: nur privat, nicht verkaufen.
 const WINDY = 'https://api.windy.com/webcams/api/v3';
-const windyGet = (path) => get(`${WINDY}${path}`, { headers: { 'x-windy-api-key': key('windy') }, timeout: 60000 });
+// Windy bremst bei vielen Abrufen (429 + Retry-After in Sekunden): dann so lange warten und nochmal, höchstens 8-mal.
+async function windyGet(path) {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${WINDY}${path}`, { headers: { 'x-windy-api-key': key('windy'), 'User-Agent': 'Ophan/0.9' }, signal: AbortSignal.timeout(60000) });
+    if (res.status === 429 && i < 8) { await new Promise((r) => setTimeout(r, (Number(res.headers.get('retry-after')) || 15) * 1000 + 500)); continue; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+}
+// Gratis-Stufe: höchstens 1000 Treffer je Abfrage (offset ≤ 1000). Große Länder darum nach Regionen (Bundesländer, US-Staaten)
+// aufteilen, sehr große Regionen zusätzlich nach Kamera-Art. Doppelte (mehrere Arten) fallen über die Kennung raus.
+const WINDY_MAX = 1050;
+async function windyPages(query, add) {
+  let total = 0;
+  for (let off = 0; off <= 1000; off += 50) {
+    const d = await windyGet(`/webcams?limit=50&offset=${off}&${query}&include=location,categories`);
+    total = d.total ?? 0;
+    for (const w of d.webcams ?? []) add(w);
+    if (off + 50 >= total) break;
+  }
+  return total;
+}
 async function windy() {
-  const countries = await windyGet('/countries?lang=en');
-  const parts = await pool(countries, 3, async (c) => {
-    const out = [];
-    try {
-      for (let off = 0; off < 10000; off += 50) {
-        const d = await windyGet(`/webcams?limit=50&offset=${off}&countries=${c.code}&include=location,categories`);
-        for (const w of d.webcams ?? []) {
-          if (w.status && w.status !== 'active') continue;
-          const l = w.location ?? {};
-          out.push(cam('windy', w.webcamId, w.title, l.latitude, l.longitude, {
-            place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true, cats: (w.categories ?? []).map((x) => x.id ?? x).filter(Boolean),
-          }));
-        }
-        if (off + 50 >= (d.total ?? 0)) break;
-      }
-    } catch (err) { if (/40[13]/.test(err.message)) throw err; } // falscher Schlüssel: ganz abbrechen, sonst Land überspringen
-    return out;
-  });
-  return parts.flat();
+  const [countries, regions, categories] = await Promise.all([windyGet('/countries?lang=en'), windyGet('/regions?lang=en'), windyGet('/categories?lang=en').catch(() => [])]);
+  const seen = new Map();
+  const add = (w) => {
+    if (seen.has(w.webcamId) || (w.status && w.status !== 'active')) return;
+    const l = w.location ?? {};
+    seen.set(w.webcamId, cam('windy', w.webcamId, w.title, l.latitude, l.longitude, {
+      place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true, cats: (w.categories ?? []).map((x) => x.id ?? x).filter(Boolean),
+    }));
+  };
+  // Fehler bei einem Land/einer Region: überspringen; falscher Schlüssel (401/403): ganz abbrechen
+  const safe = async (job) => { try { return await job(); } catch (err) { if (/40[13]/.test(err.message)) throw err; return 0; } };
+  await pool(countries, 2, (c) => safe(async () => {
+    if ((await windyPages(`countries=${c.code}`, add)) <= WINDY_MAX) return;
+    const parts = regions.filter((r) => r.code.startsWith(`${c.code}.`));
+    for (const r of parts) await safe(async () => {
+      if ((await windyPages(`regions=${r.code}`, add)) <= WINDY_MAX) return;
+      for (const k of categories) await safe(() => windyPages(`regions=${r.code}&categories=${k.id}`, add));
+    });
+  }));
+  return [...seen.values()];
 }
 async function windyLookup(id) {
   const w = await windyGet(`/webcams/${id.replace(/^windy-/, '')}?include=images`);
@@ -279,7 +301,7 @@ const SOURCES = [
   ['delaware', 'Delaware (DelDOT)', delaware, 'https://deldot.gov/'],
   ['seattle', 'Seattle (SDOT)', seattle, 'https://web.seattle.gov/travelers/'],
   // Mit kostenlosem Schlüssel: signup = wo man ihn bekommt (steht im Reiter Quellen)
-  ['windy', 'Windy Webcams (worldwide)', windy, 'https://api.windy.com/webcams', { signup: 'https://api.windy.com/keys', site: 'api.windy.com', ttl: 7 }],
+  ['windy', 'Windy Webcams (worldwide)', windy, 'https://api.windy.com/webcams', { signup: 'https://api.windy.com/keys', site: 'api.windy.com', ttl: 7, v: 2 }],
   ['sweden', 'Sweden (Trafikverket)', sweden, 'https://api.trafikinfo.trafikverket.se/', { signup: 'https://api.trafikinfo.trafikverket.se/Account/Register', site: 'api.trafikinfo.trafikverket.se' }],
   ['nsw', 'New South Wales (Transport for NSW)', nsw, 'https://opendata.transport.nsw.gov.au/', { signup: 'https://opendata.transport.nsw.gov.au/user/register', site: 'opendata.transport.nsw.gov.au' }],
   ['wsdot', 'Washington State (WSDOT)', wsdot, 'https://wsdot.wa.gov/traffic/api/', { signup: 'https://wsdot.wa.gov/traffic/api/', site: 'wsdot.wa.gov/traffic/api' }],
@@ -295,7 +317,7 @@ export async function cameras() {
   const lists = await Promise.all(SOURCES.map(async ([id, , load, , k]) => {
     if (k && !key(id)) { report(`cam-${id}`, { ok: null, count: 0, last: null, error: null }); return []; }
     // Mit Schlüssel: eigener Speicher je Schlüssel, damit ein neuer Schlüssel sofort neu lädt
-    const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}` : '';
+    const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}${k.v ? `-v${k.v}` : ''}` : ''; // v = Lader geändert: neu holen
     try {
       const job = cached(`cams-${id}${tag}`, (k?.ttl ?? 1) * 24 * 3600e3, async () => {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
