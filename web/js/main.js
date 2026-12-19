@@ -13,12 +13,15 @@ import { initResize } from './ui/resize.js';
 import { initWeather } from './ui/weather.js';
 import { initAlerts } from './ui/alerts.js';
 import { initAnalyst } from './ui/analyst.js';
+import { hoverEarth, initEarthUI } from './ui/earth.js';
+import { initEarth } from './earth.js';
 import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
 
 translatePage();
 initSidebar();
+initEarthUI();
 initToolbar();
 initDetails();
 initResize();
@@ -28,6 +31,7 @@ initAnalyst();
 initSearch();
 for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();
+initEarth();
 
 // ---------- Maus ----------
 const hits = (pos) => { const id = scene.pick(pos, 9, 9)?.id; return id?.layer ? id : null; };
@@ -43,7 +47,7 @@ let mouse = null, pressed = false;
 input.setInputAction(({ endPosition }) => { mouse = C.Cartesian2.clone(endPosition); if (tool.active) toolMove(endPosition); }, C.ScreenSpaceEventType.MOUSE_MOVE);
 scene.canvas.addEventListener('pointerdown', () => { pressed = true; tip.hidden = true; });
 window.addEventListener('pointerup', () => { pressed = false; });
-scene.canvas.addEventListener('pointerleave', () => { mouse = null; tip.hidden = true; showCoord(null); });
+scene.canvas.addEventListener('pointerleave', () => { mouse = null; tip.hidden = true; showCoord(null); hoverEarth(null); });
 
 setInterval(() => { // Name unter dem Mauszeiger
   if (!mouse || pressed || document.hidden) return;
@@ -51,6 +55,7 @@ setInterval(() => { // Name unter dem Mauszeiger
   mouse = null;
   const ground = camera.pickEllipsoid(pos), c = ground && C.Cartographic.fromCartesian(ground);
   showCoord(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude));
+  hoverEarth(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude), pos.x / scene.canvas.clientWidth);
   if (tool.active) return;
   const hit = hits(pos);
   scene.canvas.style.cursor = hit ? 'pointer' : '';

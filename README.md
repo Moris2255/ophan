@@ -59,6 +59,8 @@ Die Oberfläche gibt es auf Englisch und Deutsch, umstellen in den Einstellungen
 
 **Kameras:** In der Großansicht stehen links und rechts die zwei nächsten Kameras (bis 60 km), ein Klick oder die Pfeiltasten wechseln dorthin; bei Live-Kameras werden Live-Nachbarn bevorzugt. Reißt ein Live-Video ab oder bleibt stehen, verbindet Ophan von selbst neu. Keine Gesichter, keine Kennzeichen, nichts über mehrere Kameras hinweg verfolgen. Wählt man ein Flugzeug am Boden oder tief, einen Zug, einen Bus oder ein Schiff aus und ist eine öffentliche Kamera höchstens 3 km entfernt, zeigt die Auswahl diese Kamera gleich mit.
 
+**Erd-Daten:** Knopf mit der Weltkugel unten links, neben Hell/Dunkel. Echte Satellitenbilder der NASA über der Karte: Satellitenfoto (von heute, Lücken vom Vortag), Wolken alle 10 Minuten (Amerika, Pazifik, Asien), Erde bei Nacht, Brände, Bodentemperatur, Schnee, Regen, Meerestemperatur, Algen, Pflanzen, Staub und Rauch, Abgase (NO₂). Mit der Maus über die Kugel zeigt unten den Wert an der Stelle. Tag wählen, und „Mit vor einem Jahr vergleichen“ teilt die Kugel mit einer verschiebbaren Linie. Kameras, Flüge und alles andere bleiben obendrauf.
+
 **Live-Nachrichten:** Knopf mit der Kamera unten links. Senderliste (DW, BBC, Al Jazeera, France 24, tagesschau, ZDF, phoenix, NHK, CNA, WION, NDTV, ABC, CBC …, sechs Sprachen), Klick spielt den aktuellen Live-Stream des Senders (offizieller YouTube-Player, stumm gestartet). Mit Thema findet Ophan passende neue Berichte der Sender. Mit kostenlosem YouTube-Schlüssel (Einstellungen → Quellen) sucht Ophan laufende Live-Streams zu jedem Thema. Manche Sender erlauben das Abspielen nur auf YouTube, dafür der Knopf „Auf YouTube öffnen“.
 
 ### Sperre (freiwillig)
@@ -97,6 +99,7 @@ Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen
 | Kameras | London, Finnland, Kalifornien, Island, British Columbia, Hongkong, Neuseeland, Singapur, Iowa, Delaware, Seattle | nur von Behörden oder Betreibern selbst veröffentlichte |
 | Kameras mit kostenlosem Schlüssel | Windy Webcams (weltweit, auch Deutschland), Schweden, New South Wales, Washington State, Ohio, 15 × 511 (Ontario, Alberta, New Brunswick, Nova Scotia, Yukon, New York, Georgia, Arizona, Nevada, Utah, Wisconsin, Alaska, Idaho, Louisiana, Connecticut) | Schlüssel im Zahnrad → Quellen eintragen, dort steht auch, wo man ihn bekommt. Windy-Bilder werden erst beim Anklicken geholt (gelten nur 10 Minuten) |
 | Seewege und Tiefe | Seewege-Netz (Eurostat marnet aus dem Paket searoute, Apache-2.0) in `server/data/marnet.json`, Tiefe/Höhe GEBCO über OpenTopoData | Die KI zeichnet Schiffsrouten nur übers Wasser (`sea_route`), sperrt Kanäle, durch die das Schiff nicht passt (Tiefgang/Breite), und prüft die Tiefe unterwegs; `elevation` gibt Meerestiefe oder Höhe an Land |
+| Erd-Daten | NASA GIBS (EOSDIS), ohne Schlüssel | Satellitenbilder meist vom Vortag oder heute, Wolken alle 10 min (GOES, Himawari) |
 | Fahrzeug-Erkennung | RF-DETR medium (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
 | Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |
 | Kartenbilder | Esri | |

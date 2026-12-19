@@ -5,6 +5,7 @@ import { clearDrawings, gridOn, hasDrawings, onTool, setGrid, setTool, tool } fr
 import { coord, distText, h, iconButton, store } from '../util.js';
 import { locale, t } from '../i18n.js';
 import { newsState, toggleNews } from './news.js';
+import { earthButton } from './earth.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,7 +32,8 @@ export function initToolbar() {
     h('div', { class: 'tool-group' },
       toggle('tag', t('Places and borders'), () => store.get('labels', true), setLabels),
       toggle('grid-3x3', t('Grid'), gridOn, setGrid),
-      toggle('sun-moon', t('Day and night'), () => store.get('daylight', false), setDaylight)),
+      toggle('sun-moon', t('Day and night'), () => store.get('daylight', false), setDaylight),
+      earthButton()),
     h('div', { class: 'tool-group' }, measure, circle, trash),
     h('div', { class: 'tool-group' }, toggle('video', t('Live news'), () => newsState().open, () => toggleNews())),
     h('div', { class: 'tool-group', id: 'tools-own', hidden: true }));

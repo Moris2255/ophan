@@ -1,0 +1,154 @@
+// Fenster „Earth data“: Knopf unten links neben Tag/Nacht. Ebene wählen, Tag wählen, vergleichen, Legende, Quelle.
+// Messwert unter der Maus steht unten in der Statuszeile.
+import { earth, loadCatalog, newest, oldest, dayOf, onEarth, partFor, setCompare, setEarthDate, setEarthLayer, setOpacity, setSplit, stackFor, valueAt } from '../earth.js';
+import { icon } from '../icons.js';
+import { api, fmt, h, iconButton } from '../util.js';
+import { locale, t } from '../i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const DAY = 86400e3;
+const shift = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
+const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const niceTime = (s) => new Date(s).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const legends = new Map();
+
+let pop, btn;
+
+export function earthButton() {
+  btn = iconButton('globe', t('Earth data from NASA satellites'), (e) => { e.stopPropagation(); toggle(); });
+  btn.setAttribute('aria-pressed', String(!!earth.layer));
+  return btn;
+}
+
+async function toggle() {
+  if (pop && !pop.hidden) { pop.hidden = true; return; }
+  pop ??= h('div', { id: 'earth-pop', role: 'dialog', hidden: true, onclick: (e) => e.stopPropagation() });
+  if (!pop.isConnected) document.body.append(pop);
+  pop.hidden = false;
+  place();
+  if (!earth.list.length) {
+    pop.replaceChildren(head(), h('div', { class: 'muted ep-note' }, t('Loading the list from NASA …')));
+    try { await loadCatalog(); } catch (e) { pop.replaceChildren(head(), h('div', { class: 'muted ep-note' }, t('NASA is not answering right now ({e})', { e: e.message }))); return; }
+  }
+  fill();
+}
+function place() {
+  const r = btn.getBoundingClientRect();
+  pop.style.left = `${r.right + 8}px`;
+  pop.style.bottom = `${Math.max(8, innerHeight - r.bottom)}px`;
+}
+const head = () => h('div', { class: 'ep-head' },
+  h('div', {}, h('strong', {}, t('Earth data')), h('div', { class: 'muted' }, t('Real images and measurements from NASA satellites'))),
+  iconButton('x', t('Close'), () => { pop.hidden = true; }));
+
+function fill() {
+  if (!pop || pop.hidden) return;
+  const l = earth.layer;
+  const grid = h('div', { class: 'ep-grid' }, ...earth.list.map((x) => h('button', {
+    type: 'button', class: 'ep-item', 'aria-pressed': String(l?.id === x.id), title: t(x.what),
+    onclick: () => setEarthLayer(l?.id === x.id ? null : x.id),
+  }, icon(x.icon, 16), h('span', {}, t(x.name)))));
+  const parts = [head(), grid];
+  if (l) parts.push(details(l));
+  pop.replaceChildren(...parts);
+  place();
+}
+
+function details(l) {
+  const date = dayOf(l), part = partFor(l, date);
+  const box = h('div', { class: 'ep-detail' });
+  // Was ist das, woher, wie genau, von wann
+  const when = l.live
+    ? t('Newest image {time}, a new one every 10 minutes', { time: l.parts.map((p) => niceTime(p.latest)).sort().at(-1) })
+    : (l.stack ?? 1) > 1
+      ? (l.stack === 2 ? t('{date}, gaps filled from the day before', { date: nice(date) }) : t('{date}, gaps filled from the {n} days before', { date: nice(date), n: l.stack - 1 }))
+      : t('Image from {date}', { date: nice(date) });
+  box.append(
+    h('div', { class: 'ep-what' }, t(l.what)),
+    h('div', { class: 'ep-when' }, icon('info', 14), h('span', {}, when)),
+    h('div', { class: 'muted ep-src' }, `${l.live ? l.parts.map((p) => p.by).join(', ') : part.by} · ${t('about {res} per pixel', { res: l.res })} · ${t(l.every)} · NASA GIBS`),
+  );
+  const leg = h('div', { class: 'ep-legend' });
+  box.append(leg);
+  if (part.cm) legend(part.cm).then((g) => { if (g) leg.replaceChildren(h('div', { class: 'ep-bar', style: `background: linear-gradient(90deg, ${g.colors.join(',')})` }), h('div', { class: 'ep-scale' }, h('span', {}, g.min), h('span', { class: 'muted' }, t(g.title) + (g.units ? ` (${g.units})` : '')), h('span', {}, g.max))); });
+  if (!l.live) {
+    const min = oldest(l), max = newest(l);
+    const picker = (value, set) => h('input', { type: 'date', min, max, value, onchange: (e) => set(e.target.value || null) });
+    box.append(
+      h('div', { class: 'ep-row' },
+        h('span', { class: 'ep-label' }, earth.compare ? t('Right') : t('Day')),
+        iconButton('chevron-left', t('Day before'), () => setEarthDate(shift(date, -1)), { disabled: date <= min }),
+        picker(date, setEarthDate),
+        iconButton('chevron-right', t('Next day'), () => setEarthDate(shift(date, 1)), { disabled: date >= max }),
+        h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!earth.date), onclick: () => setEarthDate(null) }, t('Newest'))),
+      earth.compare
+        ? h('div', { class: 'ep-row' },
+          h('span', { class: 'ep-label' }, t('Left')),
+          iconButton('chevron-left', t('Day before'), () => setCompare(shift(earth.compare, -1)), { disabled: earth.compare <= min }),
+          picker(earth.compare, setCompare),
+          iconButton('chevron-right', t('Next day'), () => setCompare(shift(earth.compare, 1)), { disabled: earth.compare >= max }),
+          h('button', { type: 'button', class: 'chip', onclick: () => setCompare(null) }, t('End')))
+        : h('div', { class: 'ep-row' }, h('button', { type: 'button', class: 'chip ep-compare', title: t('Left side an older day, right side this one. Drag the line on the globe.'), onclick: () => setCompare(shift(date, -365)) }, icon('maximize-2', 14), t('Compare with a year ago'))),
+    );
+  }
+  box.append(h('label', { class: 'ep-row ep-opacity' }, h('span', { class: 'ep-label' }, t('Strength')),
+    h('input', { type: 'range', min: 0.2, max: 1, step: 0.05, value: earth.opacity, oninput: (e) => setOpacity(Number(e.target.value)) })));
+  if (part.cm || l.live) box.append(h('div', { class: 'muted ep-tip' }, t('Move the mouse over the globe to read the value (bottom bar).')));
+  return box;
+}
+
+async function legend(cm) {
+  if (!legends.has(cm)) legends.set(cm, api(`/api/earth/legend?cm=${encodeURIComponent(cm)}`).catch(() => { legends.delete(cm); return null; }));
+  return legends.get(cm);
+}
+
+// ---------- Trennlinie beim Vergleich ----------
+let line;
+function paintLine() {
+  const on = !!(earth.layer && earth.compare && !earth.layer.live);
+  if (!line && on) {
+    line = h('div', { id: 'earth-split', title: t('Drag to compare') }, h('span', {}, icon('chevron-left', 14), icon('chevron-right', 14)));
+    $('globe').after(line);
+    line.addEventListener('pointerdown', (e) => {
+      line.setPointerCapture(e.pointerId);
+      const move = (ev) => { const r = $('globe').getBoundingClientRect(); setSplit((ev.clientX - r.left) / r.width); place2(); };
+      line.addEventListener('pointermove', move);
+      line.addEventListener('pointerup', () => line.removeEventListener('pointermove', move), { once: true });
+    });
+  }
+  if (line) { line.hidden = !on; place2(); }
+  if (on) labels();
+}
+function place2() { const r = $('globe').getBoundingClientRect(); line.style.left = `${r.left + r.width * earth.split}px`; line.style.top = `${r.top}px`; line.style.height = `${r.height}px`; }
+function labels() {
+  line.dataset.left = nice(earth.compare);
+  line.dataset.right = nice(dayOf(earth.layer));
+}
+
+// ---------- Messwert in der Statuszeile ----------
+// Zahlen in der eigenen Schreibweise (14,6 statt 14.6), sehr große bleiben als 2.9e+15
+const local = (s) => s.replace(/(-?\d+(?:\.\d+)?)(e[+-]?\d+)?/gi, (m, n, exp) => (exp ? m : fmt(Number(n), (n.split('.')[1] ?? '').length)));
+let out, timer = 0, ask = 0;
+export function hoverEarth(lat, lon, xFrac) {
+  out ??= (() => { const s = h('span', { id: 'earth-value' }); $('credits').before(s); return s; })();
+  clearTimeout(timer);
+  const l = earth.layer;
+  if (lat == null || !l || !stackFor(l, dayOf(l)).some((s) => s.part.cm)) { out.textContent = ''; return; }
+  timer = setTimeout(async () => {
+    const n = ++ask;
+    const v = await valueAt(lat, lon, xFrac);
+    if (n !== ask) return;
+    out.textContent = v ? `${t(v.title)}: ${local(v.value)}${v.units ? ` ${v.units}` : ''} · ${v.time.length > 10 ? niceTime(v.time) : nice(v.time)}` : t('{name}: no value here', { name: t(l.name) });
+  }, 300);
+}
+
+export function initEarthUI() {
+  onEarth(() => {
+    btn?.setAttribute('aria-pressed', String(!!earth.layer));
+    fill();
+    paintLine();
+    if (out && !earth.layer) out.textContent = '';
+  });
+  addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop) pop.hidden = true; });
+}

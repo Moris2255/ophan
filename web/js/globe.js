@@ -102,6 +102,10 @@ function paintLabels() { // passende Beschriftung zum Kartenbild
   labels.alpha = 0.9;
   viewer.imageryLayers.add(labels);
 }
+// Erd-Daten (earth.js) liegen über dem Kartenbild, aber unter Namen und Grenzen.
+export function addOverlay(layer) {
+  viewer.imageryLayers.add(layer, labels ? viewer.imageryLayers.indexOf(labels) : viewer.imageryLayers.length);
+}
 export function setLabels(on) {
   labelsOn = on;
   store.set('labels', on);

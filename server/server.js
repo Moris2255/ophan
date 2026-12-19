@@ -15,6 +15,7 @@ import { news } from './sources/news.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
 import * as sea from './sources/sea.js';
+import * as earth from './sources/earth.js';
 import * as programs from './programs.js';
 import * as research from './research.js';
 import * as lock from './lock.js';
@@ -112,6 +113,9 @@ const API = {
   '/api/programs': (u, req) => ({ list: programs.list(req.socket.localPort), app: !!hooks.open }),
   '/api/vision/state': (u) => vision.modelState(u.searchParams.get('start') === '1'),
   '/api/vision/limit': (u) => vision.speedLimit(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon')), String(u.searchParams.get('name') ?? '').slice(0, 120)),
+  '/api/earth/layers': () => earth.layers(),
+  '/api/earth/legend': (u) => earth.legend(u.searchParams.get('cm')),
+  '/api/earth/value': (u) => earth.value(u.searchParams.get('l'), u.searchParams.get('t'), num(u, 'lat'), num(u, 'lon')),
   '/api/programs/fetch': (u) => programs.fetchFor(word(u, 'id'), u.searchParams.get('url')),
 };
 
@@ -216,6 +220,7 @@ async function handle(req, res) {
       return send(res, 404, { error: 'not found' });
     }
     if (url.pathname === '/api/vision/model') return serveFile(res, path.dirname(vision.MODEL.file), path.basename(vision.MODEL.file), 'max-age=86400');
+    if (url.pathname.startsWith('/api/earth/tile/')) return await earth.tile(res, url.pathname);
     if (url.pathname === '/api/vision/frame') return await vision.frame(req, res, url.searchParams.get('url'));
     const fn = API[url.pathname];
     if (!fn) return send(res, 404, { error: 'not found' });

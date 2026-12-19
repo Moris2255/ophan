@@ -33,7 +33,8 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/css/theme.css` | **alle** Farben, Größen, Abstände. Nur hier ändern, nicht im restlichen CSS |
 | `web/css/app.css` | Aufbau der Leisten |
 | `web/js/config.js` | Symbolfarben, Startposition, Kamerasteuerung, Ladeabstände |
-| `web/js/globe.js` | die Weltkugel (Cesium) |
+| `web/js/globe.js` | die Weltkugel (Cesium), `addOverlay()` legt Erd-Daten zwischen Karte und Namen |
+| `web/js/earth.js`, `web/js/ui/earth.js`, `server/sources/earth.js` | Erd-Daten (NASA-Satellitenbilder): Zustand und Bildebenen, Fenster am Weltkugel-Knopf mit Wert unter der Maus, Katalog + Kachel-Durchreiche + Legenden |
 | `web/js/control.js` | Maus, Zoom, Kameraflüge, Verfolgen |
 | `web/js/selection.js` | Anklicken, Hinfliegen, Verfolgen |
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
@@ -41,7 +42,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
 | `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern, `speed.js` schätzt das Tempo |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
-| `test/ophan.test.js`, `test/ki.test.js` | Tests, laufen mit `npm test` |
+| `test/*.test.js` | Tests, laufen mit `npm test` |
 | `vorlagen/` | Vorlagen für eigene Programme |
 
 ## Was willst du einbauen?
@@ -105,6 +106,10 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 ### Sperre
 
 Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die Sperr-Seite und Dateien wie Skripte und Bilder durch, jede andere `/api/`-Anfrage bekommt 401 und die Oberfläche springt zum Sperrbildschirm (`util.js`). Schlüssel und Windows Hello laufen über WebAuthn, das nur unter einem Namen wie `localhost` geht, darum hat die Sperr-Seite ihre eigene Adresse. Nach dem Entsperren gibt es einen Einmal-Code, `/api/lock-enter` tauscht ihn gegen ein Sitzungs-Cookie für `127.0.0.1`. Auto-Sperre (Leerlauf, Windows gesperrt) steuert `electron.js` über `powerMonitor`. Neue Einträge im Protokoll: `log(was, womit)` und den Text in `WHAT` (`sperre.js`). Gespeichert wird in `daten/sperre.json` (nur öffentliche Schlüssel und ein scrypt-Hash, nie das Passwort). Falsche Versuche: nach je 5 Fehlern wächst die Wartezeit (`WAITS`: 30 s, 2 min, 10 min, 30 min, 1 h) und steht in `sperre.json`, ein Neustart setzt sie also nicht zurück. In der fertigen EXE sind Test-Schalter (`OPHAN_TEST`, eigene Datenpfade) und Debug-Wege (`--inspect`, `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`) abgeschaltet (`electronFuses` in `package.json`, Anfang von `electron.js`). Test: `test/sperre.test.js` mit nachgebautem Schlüssel.
+
+### Erd-Daten (NASA GIBS)
+
+Alle Ebenen stehen in `LAYERS` in `server/sources/earth.js`. Neue Ebene: Eintrag mit `id`, `name`, `icon`, `what`, `res`, `every` und `parts` (neuester Satellit zuerst, je `{ id: GIBS-Name, by, ext oder wms, max: höchste Zoomstufe, cm: Farbskala }`). Namen und Zoomstufen stehen in der GIBS-Liste `WMTSCapabilities.xml` (epsg3857/best). `stack: n` legt die n letzten Tage übereinander (füllt Lücken), `live: true` holt immer das neueste Bild, `black: true` macht Schwarz durchsichtig. Nur-Vektor-Ebenen (Brände) laufen über `wms: true`. Die Oberfläche fragt GIBS nie selbst, alles geht über `/api/earth/tile/…` (Zwischenspeicher, alte Tage ein Jahr lang). Den Wert unter der Maus liest der Server aus der Farbe der Kachel (`value()`, Farbskala aus `colormaps/v1.3`). Neue Texte in `i18n.js` eintragen. Test: `test/earth.test.js`.
 
 ### 6. Aussehen ändern
 
