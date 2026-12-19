@@ -171,14 +171,26 @@ function filterBox(l, kids) {
 }
 
 function buildOwn() {
-  const list = $('own-list');
-  const setOpen = (v) => { list.hidden = !v; head.setAttribute('aria-expanded', String(v)); store.set('own.open', v); };
+  const list = $('own-list'), grip = $('own-grip');
+  const size = (px) => { list.style.height = px ? `${px}px` : ''; };
+  const setOpen = (v) => { list.hidden = grip.hidden = !v; head.setAttribute('aria-expanded', String(v)); store.set('own.open', v); };
   const head = h('button', { class: 'box-head', type: 'button', onclick: () => setOpen(list.hidden) },
-    h('span', { class: 'caret' }, icon('chevron-right', 14)), h('span', {}, t('Custom add-ons')));
+    h('span', { class: 'caret' }, icon('chevron-right', 14)), h('span', {}, t('Add-ons')));
   const hint = h('p', { class: 'empty' }, t('What the AI builds for you shows up here.'));
   $('own-all').append(h('div', { class: 'list-head' }, head));
   list.append(hint);
   new MutationObserver(() => { hint.hidden = list.children.length > 1; }).observe(list, { childList: true });
+  grip.title = t('Drag to resize, double-click to fit');
+  grip.addEventListener('pointerdown', (e) => {
+    const from = e.clientY, start = list.offsetHeight;
+    grip.setPointerCapture(e.pointerId);
+    const move = (m) => size(Math.max(40, Math.min(innerHeight * 0.6, start + m.clientY - from)));
+    const end = () => { grip.removeEventListener('pointermove', move); if (list.style.height) store.set('own.height', parseInt(list.style.height, 10)); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('lostpointercapture', end, { once: true });
+  });
+  grip.addEventListener('dblclick', () => { size(0); store.set('own.height', 0); });
+  size(store.get('own.height', 0));
   setOpen(store.get('own.open', true));
 }
 

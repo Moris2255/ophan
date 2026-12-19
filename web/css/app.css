@@ -100,7 +100,10 @@ body.side-left #details { border-right: 0; border-left: 1px solid var(--bg); }
 .box-head[aria-expanded="true"] .caret { transform: rotate(90deg); }
 #layers-box { flex: none; max-height: 48%; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
 #layer-list, #own-list { overflow-y: auto; padding-bottom: 6px; }
-#own-list { flex: none; max-height: 30%; }
+#own-list { flex: none; max-height: 60vh; }
+#own-grip { flex: none; height: 8px; cursor: ns-resize; touch-action: none; display: grid; place-items: center; }
+#own-grip::after { content: ""; width: 28px; height: 2px; border-radius: 2px; background: var(--line); }
+#own-grip:hover::after { background: var(--accent); }
 #own-all { border-top: 1px solid var(--bg); }
 #panel-analyst { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #settings-btn, #lock-btn { -webkit-app-region: no-drag; }

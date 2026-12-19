@@ -1,6 +1,6 @@
 {
   "name": "ophan",
-  "version": "0.9.25",
+  "version": "0.9.26",
   "private": true,
   "description": "Live 3D globe for Windows: flights, ships, trains, satellites, weather and public cameras, with on-device vehicle detection and a local AI analyst",
   "main": "electron.js",
