@@ -109,15 +109,23 @@ export function initAlerts() {
   let list = [], error = '';
   const seen = new Set(store.get('alerts.seen', []));
   const popups = () => store.get('alerts.popups', true);
+  // „Alle löschen“ merkt sich die IDs, gelöschte Meldungen kommen nicht wieder (auch nicht nach Neustart)
+  const cleared = new Set(store.get('alerts.cleared', []));
+  const clearAll = () => {
+    for (const a of list) cleared.add(a.id);
+    store.set('alerts.cleared', [...cleared].slice(-600));
+    list = []; toasts.replaceChildren(); paintBadge(); paint();
+  };
 
   const paint = () => {
     const mute = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(popups()), title: t('Show new alerts as pop-ups'), onclick: (e) => { e.stopPropagation(); store.set('alerts.popups', !popups()); paint(); } },
       icon(popups() ? 'bell' : 'bell-off', 14), t('Pop-ups'));
     pop.replaceChildren(
-      h('div', { class: 'ap-head' }, h('strong', {}, t('Alerts')), mute),
+      h('div', { class: 'ap-head' }, h('strong', {}, t('Alerts')), h('div', { class: 'ap-tools' },
+        list.length > 0 && h('button', { class: 'chip', type: 'button', onclick: (e) => { e.stopPropagation(); clearAll(); } }, icon('trash-2', 14), t('Clear all')), mute)),
       ...(list.length ? list.map((a) => row(a, () => { pop.hidden = true; open(a); }))
         : [h('div', { class: 'empty' }, error ? t('No alerts right now ({e})', { e: error }) : t('Nothing happening right now'))]),
-      h('div', { class: 'muted ap-src' }, t('Emergency squawks: adsb.fi · Earthquakes: USGS · Disasters: GDACS')));
+    );
   };
   bell.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -137,19 +145,22 @@ export function initAlerts() {
     setTimeout(() => el.remove(), 12_000);
   };
 
-  const check = async () => {
-    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
-    list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].sort((x, y) => y.t - x.t);
-    const fresh = list.filter((a) => !seen.has(a.id));
-    for (const a of fresh) seen.add(a.id);
-    store.set('alerts.seen', [...seen].slice(-400));
-    const show = fresh.filter((a) => Date.now() - a.t < RECENT);
-    if (popups() && show.length) { show.slice(0, 3).forEach((a, i) => toast(a, i === 2 ? show.length - 3 : 0)); }
+  const paintBadge = () => {
     const top = list.some((a) => a.level === 'red') ? 'red' : list.some((a) => a.level === 'orange') ? 'orange' : 'yellow';
     badge.textContent = list.length > 99 ? '99+' : String(list.length);
     badge.hidden = !list.length;
     badge.className = `alert-badge lvl-${top}`;
     bell.title = list.length ? t('{n} alerts', { n: list.length }) : t('Alerts');
+  };
+  const check = async () => {
+    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
+    list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id)).sort((x, y) => y.t - x.t);
+    const fresh = list.filter((a) => !seen.has(a.id));
+    for (const a of fresh) seen.add(a.id);
+    store.set('alerts.seen', [...seen].slice(-400));
+    const show = fresh.filter((a) => Date.now() - a.t < RECENT);
+    if (popups() && show.length) { show.slice(0, 3).forEach((a, i) => toast(a, i === 2 ? show.length - 3 : 0)); }
+    paintBadge();
     if (!pop.hidden) paint();
   };
   recheck = check;

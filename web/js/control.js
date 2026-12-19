@@ -38,7 +38,7 @@ const steepest = (range) => {
 };
 function limit(p) {
   p.range = clamp(p.range, set.minDistance, set.maxDistance);
-  p.lat = clamp(p.lat, -86, 86);
+  p.lat = clamp(p.lat, -89.9, 89.9);
   p.lon = ((p.lon + 540) % 360) - 180;
   p.pitch = clamp(p.pitch, DOWN, target ? -8 * RAD : steepest(p.range));
   return p;
@@ -71,14 +71,20 @@ function zoomBy(amount) { // amount > 0 = weiter weg
   apply();
 }
 
+// Ziehen bewegt den Blickpunkt auf dem kürzesten Weg über die Kugel, auch über die Pole hinweg.
+// In Polnähe dreht sich die Blickrichtung mit (wie bei einem Ball), sonst bliebe man am Pol hängen
+// oder die Karte würde dort wild herumwirbeln. Weiter im Süden bleibt Norden oben.
 function pan(dx, dy) { // Pixel -> Meter am Boden, in der Bildmitte genau 1:1
   const m = (2 * s.range * Math.tan(camera.frustum.fovy / 2)) / scene.canvas.clientHeight;
   const right = -dx * m, ahead = (dy * m) / Math.max(0.35, Math.sin(-s.pitch));
-  const sh = Math.sin(s.heading), ch = Math.cos(s.heading);
-  const east = right * ch + ahead * sh, north = ahead * ch - right * sh;
-  const narrow = Math.max(Math.cos(s.lat * RAD), s.range > 3e6 ? 0.5 : 0.05); // nahe den Polen nicht durchdrehen
-  s.lat += clamp(north / EARTH / RAD, -20, 20);
-  s.lon += clamp(east / EARTH / narrow / RAD, -20, 20);
+  const way = Math.min(Math.hypot(right, ahead), EARTH * 0.35);
+  if (way < 0.01) return;
+  const go = s.heading / RAD + Math.atan2(right, ahead) / RAD;
+  const [lat, lon] = advance(s.lat, s.lon, go, way);
+  const arrive = bearing(lat, lon, s.lat, s.lon) + 180; // Richtung am Ziel
+  const polar = smooth(65, 82, Math.max(Math.abs(s.lat), Math.abs(lat)));
+  s.heading += C.Math.negativePiToPi((arrive - go) * RAD) * polar;
+  s.lat = lat; s.lon = lon;
   limit(s);
   apply();
 }

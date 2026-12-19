@@ -25,7 +25,10 @@ export function initResize() {
       grip.setPointerCapture(e.pointerId);
       const x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
       document.body.classList.add('resizing');
-      const move = (m) => set(side === 'left' ? w0 + m.clientX - x0 : w0 - (m.clientX - x0));
+      // Seitenleiste ('left') liegt normal rechts, die Auswahl ('right') gegenüber. In Einstellungen tauschbar.
+      // Ein Panel am rechten Rand wird breiter, wenn man nach links zieht.
+      const atRight = (side === 'left') !== document.body.classList.contains('side-left');
+      const move = (m) => set(atRight ? w0 - (m.clientX - x0) : w0 + m.clientX - x0);
       const up = () => { grip.removeEventListener('pointermove', move); document.body.classList.remove('resizing'); };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('pointerup', up, { once: true });

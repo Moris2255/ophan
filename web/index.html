@@ -25,21 +25,12 @@
     <div id="clock"><span id="time"></span><span id="utc"></span></div>
   </header>
 
-  <aside id="sidebar" aria-label="Layers and data sources" data-t-label>
-    <div class="tabs" role="tablist">
-      <button id="tab-layers" role="tab" type="button" aria-selected="true" data-t>Layers</button>
-      <button id="tab-sources" role="tab" type="button" aria-selected="false" data-t>Sources</button>
-      <button id="tab-programs" role="tab" type="button" aria-selected="false" data-t>Programs</button>
-      <button id="tab-analyst" role="tab" type="button" aria-selected="false" data-t>Analyst</button>
-    </div>
-    <div id="panel-layers" class="panel" role="tabpanel"><div id="layer-all"></div><div id="layer-list"></div></div>
-    <div id="panel-sources" class="panel" role="tabpanel" hidden><div id="source-list"></div></div>
-    <div id="panel-programs" class="panel" role="tabpanel" hidden><div id="program-actions"></div><div id="program-list"></div></div>
-    <div id="panel-analyst" class="panel analyst" role="tabpanel" hidden></div>
-    <div id="basemap">
-      <div id="basemap-menu" role="menu" hidden></div>
-      <button id="basemap-btn" type="button" aria-haspopup="menu" aria-expanded="false"><img id="basemap-thumb" alt=""><span id="basemap-name"></span><span class="muted" data-t>Base map</span></button>
-    </div>
+  <aside id="sidebar" aria-label="Layers and analyst" data-t-label>
+    <section id="layers-box">
+      <div id="layer-all"></div>
+      <div id="layer-list"></div>
+    </section>
+    <div id="panel-analyst" class="analyst"></div>
   </aside>
 
   <main id="map">
@@ -66,5 +57,27 @@
       <section id="sec-props"><button class="sec-head" type="button" data-icon="list"><span data-t>Details</span></button><div class="sec-body"><dl id="d-rows"></dl></div></section>
     </div>
   </aside>
+  <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+    <div class="set-card">
+      <nav class="set-nav" role="tablist">
+        <strong id="settings-title" data-t>Settings</strong>
+        <button type="button" role="tab" data-sec="general" data-t>General</button>
+        <button type="button" role="tab" data-sec="ai" data-t>AI</button>
+        <button type="button" role="tab" data-sec="programs" data-t>Programs</button>
+        <button type="button" role="tab" data-sec="sources" data-t>Sources</button>
+        <button type="button" role="tab" data-sec="lock" data-t>Lock</button>
+      </nav>
+      <div class="set-main">
+        <div class="set-top"><h2 id="set-heading"></h2><button id="settings-close" class="icon-btn" type="button" title="Close" aria-label="Close" data-t-title data-t-label></button></div>
+        <div class="set-scroll">
+          <section data-sec="general"><div id="settings-list"></div><div id="basemap-list" class="basemaps"></div></section>
+          <section data-sec="ai"><div id="ai-settings-slot"></div></section>
+          <section data-sec="programs"><div id="program-actions"></div><div id="program-list"></div></section>
+          <section data-sec="sources"><div id="source-list"></div><div id="credit-list" class="credit-list"></div></section>
+          <section data-sec="lock"><div id="lock-slot"></div></section>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

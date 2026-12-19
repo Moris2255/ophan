@@ -43,16 +43,19 @@ export const CONFIG = {
       name: t('Satellite'), maxZoom: 19, tone: { brightness: 0.75, contrast: 1.05, saturation: 0.85 },
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       credit: t('Imagery: Esri, Maxar, Earthstar Geographics'),
+      poles: ['#0f4f60', '#f5f8fe'], // Farbe am Rand des Bildes (Nord, Süd), füllt die Polkappen
     },
     dark: {
       name: t('Dark'), maxZoom: 16, tone: { brightness: 0.75, contrast: 1.1, saturation: 1 }, labels: 'dark',
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
       credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
+      poles: ['#232227', '#3d3d3f'],
     },
     streets: {
       name: t('Streets'), maxZoom: 19, tone: { brightness: 0.85, contrast: 1, saturation: 0.8 }, labels: null, // Namen sind schon im Bild
       url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
       credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
+      poles: ['#a8dff4', '#fdfefe'],
     },
   },
   // Beschriftung (Orte, Grenzen) als eigene Schicht darüber

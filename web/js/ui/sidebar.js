@@ -1,4 +1,5 @@
-// Linke Leiste: Ebenen, Datenquellen, Kartenbild.
+// Seitenleiste: oben die Ebenen (klappbar), darunter der Analyst (analyst.js).
+// Einstellungen: eigenes Fenster über das Zahnrad oben (Allgemein, KI, Programme, Quellen, Sperre).
 import { CONFIG } from '../config.js';
 import { basemap, setBasemap } from '../globe.js';
 import { icon } from '../icons.js';
@@ -9,14 +10,6 @@ import { LANGS, lang, setLang, t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
-
-// ---------- Reiter ----------
-function showTab(name) {
-  for (const t of ['layers', 'sources', 'programs', 'analyst']) {
-    $(`tab-${t}`).setAttribute('aria-selected', t === name);
-    $(`panel-${t}`).hidden = t !== name;
-  }
-}
 
 // ---------- Ebenen ----------
 const rows = [];
@@ -85,32 +78,84 @@ export function addLayerRow(l) {
 
 function buildLayers() {
   const all = (on) => { for (const l of layers) l.showAll(on); paintLayers(); };
-  const modes = [['off', t('Off'), t('Never show names')], ['near', t('Near'), t('Names only when zoomed in')], ['always', t('Always'), t('Names at any distance, where there is room')]];
-  const chips = modes.map(([id, name, title]) => h('button', { class: 'chip', type: 'button', title, onclick: () => { setNames(id); paintNames(); } }, name));
-  const paintNames = () => chips.forEach((c, i) => c.setAttribute('aria-pressed', modes[i][0] === names.mode));
-  $('layer-all').append(
-    h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('All layers')),
-      h('button', { class: 'chip', type: 'button', onclick: () => all(true) }, t('Show')), h('button', { class: 'chip', type: 'button', onclick: () => all(false) }, t('Hide'))),
-    h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Names')), ...chips),
-    h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Language')),
-      ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
-    lockRow());
-  paintNames();
+  const setOpen = (v) => { $('layer-list').hidden = !v; head.setAttribute('aria-expanded', String(v)); store.set('layers.open', v); };
+  const head = h('button', { class: 'box-head', type: 'button', onclick: () => setOpen($('layer-list').hidden) },
+    h('span', { class: 'caret' }, icon('chevron-right', 14)), h('span', {}, t('Layers')));
+  $('layer-all').append(h('div', { class: 'list-head' }, head,
+    iconButton('eye', t('Show all'), () => all(true)), iconButton('eye-off', t('Hide all'), () => all(false))));
   for (const l of layers) addLayerRow(l);
+  setOpen(store.get('layers.open', true));
+}
+
+// ---------- Einstellungen (Fenster) ----------
+const SECTIONS = { general: 'General', ai: 'AI', programs: 'Programs', sources: 'Sources', lock: 'Lock' };
+export function openSettings(sec = store.get('settings.sec', 'general')) {
+  if (!SECTIONS[sec]) sec = 'general';
+  store.set('settings.sec', sec);
+  $('settings').hidden = false;
+  for (const b of document.querySelectorAll('.set-nav [data-sec]')) b.setAttribute('aria-selected', String(b.dataset.sec === sec));
+  for (const el of document.querySelectorAll('.set-scroll > [data-sec]')) el.hidden = el.dataset.sec !== sec;
+  $('set-heading').textContent = t(SECTIONS[sec]);
+  if (sec === 'sources') { paintSources(true); paintCredits(); }
+  document.dispatchEvent(new CustomEvent('ophan:settings', { detail: sec }));
+}
+const closeSettings = () => { $('settings').hidden = true; };
+const settingsBtn = iconButton('settings', t('Settings'), () => ($('settings').hidden ? openSettings() : closeSettings()));
+settingsBtn.id = 'settings-btn';
+
+const row = (name, ...rest) => h('div', { class: 'set-row' }, h('span', { class: 'name' }, name), h('div', { class: 'set-ctl' }, ...rest));
+function segmented(options, get, set) {
+  const chips = options.map(([id, name, title]) => h('button', { class: 'chip', type: 'button', title: title ?? '', onclick: () => { set(id); paint(); } }, name));
+  const paint = () => chips.forEach((c, i) => c.setAttribute('aria-pressed', String(options[i][0] === get())));
+  paint();
+  return chips;
+}
+export const side = () => store.get('side', 'right');
+const applySide = () => document.body.classList.toggle('side-left', side() === 'left');
+function buildSettings() {
+  const modes = [['off', t('Off'), t('Never show names')], ['near', t('Near'), t('Names only when zoomed in')], ['always', t('Always'), t('Names at any distance, where there is room')]];
+  $('settings-list').append(
+    row(t('Names on the map'), ...segmented(modes, () => names.mode, setNames)),
+    row(t('Language'), ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
+    row(t('Sidebar'), ...segmented([['left', t('Left')], ['right', t('Right')]], side, (v) => { store.set('side', v); applySide(); dispatchEvent(new Event('resize')); })),
+    h('div', { class: 'set-label' }, t('Base map')));
+  buildBasemaps();
+  $('lock-slot').append(lockRow());
+  $('settings-close').append(icon('x', 16));
+  $('settings-close').addEventListener('click', closeSettings);
+  for (const b of document.querySelectorAll('.set-nav [data-sec]')) b.addEventListener('click', () => openSettings(b.dataset.sec));
+  $('settings').addEventListener('mousedown', (e) => { if (e.target === $('settings')) closeSettings(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
+  $('clock').before(settingsBtn);
+  $('credits').after(h('button', { id: 'credit-short', type: 'button', title: t('Map credits'), onclick: () => openSettings('sources') }, '© Esri'));
+}
+
+// Quellenangaben der Karte (Esri, Cesium …): ausführlich hier, auf der Karte nur ganz klein
+function paintCredits() {
+  const lines = [...document.querySelectorAll('#credits .cesium-credit-textContainer > *, #credits .cesium-credit-expand-link ~ *')]
+    .map((el) => el.textContent.trim()).filter(Boolean);
+  const text = [...new Set(lines.length ? lines : [$('credits')?.textContent.trim()].filter(Boolean))];
+  $('credit-list').replaceChildren(h('div', { class: 'set-label' }, t('Map credits')), ...text.map((x) => h('div', { class: 'muted' }, x)),
+    h('div', { class: 'muted' }, 'CesiumJS · Cesium ion'));
 }
 export const paintLayers = () => { for (const p of rows) p(); };
 
-// Sperre (server/lock.js): einrichten auf der eigenen Sperr-Seite, sperren sofort oder mit Strg+L.
+// Sperre (server/lock.js): einrichten auf der eigenen Sperr-Seite. Sperren: Schloss oben in der Kopfleiste oder Strg+L.
+const lockSetup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };
+const lockNow = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {}); // schon gesperrt: post() leitet selbst um
+let lockOn = false;
 function lockRow() {
-  const row = h('div', { class: 'all-row' }, h('span', { class: 'name' }, t('Lock')));
-  const setup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };
-  const now = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {}); // schon gesperrt: post() leitet selbst um
-  api('/api/lock/state').then((s) => {
-    row.append(...[h('button', { class: 'chip', type: 'button', title: t('Password, security key, Windows Hello, log'), onclick: setup }, t(s.enabled ? 'Settings' : 'Set up')),
-      s.enabled && h('button', { class: 'chip', type: 'button', title: `${t('Lock now')} (Ctrl+L)`, onclick: now }, icon('lock', 12), t('Lock now'))].filter(Boolean));
-    if (s.enabled) addEventListener('keydown', (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); now(); } });
-  }).catch(() => {});
-  return row;
+  const state = h('span', { class: 'muted' });
+  const btn = h('button', { class: 'chip', type: 'button', title: t('Password, security key, Windows Hello, log'), onclick: lockSetup }, t('Set up'));
+  api('/api/lock/state').then((s) => { lockOn = s.enabled; state.textContent = t(s.enabled ? 'On' : 'Off'); btn.textContent = t(s.enabled ? 'Change' : 'Set up'); paintLockButton(); }).catch(() => {});
+  return row(t('Lock'), state, btn);
+}
+const lockBtn = iconButton('lock', '', () => (lockOn ? lockNow() : lockSetup()));
+lockBtn.id = 'lock-btn';
+function paintLockButton() {
+  const title = lockOn ? `${t('Lock Ophan')} (Ctrl+L)` : t('Set up the lock');
+  lockBtn.title = title; lockBtn.setAttribute('aria-label', title);
+  lockBtn.classList.toggle('off', !lockOn);
 }
 
 // ---------- Datenquellen ----------
@@ -129,7 +174,7 @@ function keyForm() {
 
 const cards = new Map();
 function paintSources(rebuild = false) {
-  if ($('panel-sources').hidden && !rebuild) return;
+  if (($('settings').hidden || !store.get('settings.sec', '').startsWith('sources')) && !rebuild) return;
   if (rebuild || !cards.size) { cards.clear(); $('source-list').replaceChildren(); }
   for (const [id, s] of Object.entries(status.sources)) {
     let c = cards.get(id);
@@ -151,42 +196,33 @@ async function refreshStatus() {
   try { status = await api('/api/status'); } catch { /* Server startet noch */ }
 }
 
-// ---------- Kartenbild ----------
+// ---------- Kartenbild (Kacheln in den Einstellungen) ----------
 function buildBasemaps() {
-  const menu = $('basemap-menu'), btn = $('basemap-btn');
-  const thumb = (id) => `/img/${id}.jpg`;
-  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  const paint = () => {
-    $('basemap-name').textContent = CONFIG.basemaps[basemap].name;
-    $('basemap-thumb').src = thumb(basemap);
-    for (const b of menu.children) b.setAttribute('aria-checked', b.dataset.id === basemap);
-  };
+  const list = $('basemap-list');
+  const paint = () => { for (const b of list.children) b.setAttribute('aria-pressed', String(b.dataset.id === basemap)); };
   for (const [id, m] of Object.entries(CONFIG.basemaps)) {
-    menu.append(h('button', { class: 'menu-item', type: 'button', role: 'menuitemradio', 'data-id': id, onclick: () => { setBasemap(id); paint(); close(); } },
-      h('img', { src: thumb(id), alt: '' }), m.name));
+    list.append(h('button', { class: 'basemap', type: 'button', 'data-id': id, onclick: () => { setBasemap(id); paint(); } },
+      h('img', { src: `/img/${id}.jpg`, alt: '' }), h('span', {}, m.name)));
   }
-  btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   paint();
 }
 
 export function initSidebar() {
-  $('tab-layers').addEventListener('click', () => showTab('layers'));
-  $('tab-programs').addEventListener('click', () => showTab('programs'));
-  $('tab-analyst').addEventListener('click', () => showTab('analyst'));
+  applySide();
+  buildLayers();
+  buildSettings();
+  $('clock').before(lockBtn);
+  paintLockButton();
+  addEventListener('keydown', (e) => { if (lockOn && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); lockNow(); } });
   document.addEventListener('keydown', (e) => { // Strg+I wie der Chat in VS Code
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'i') return;
-    e.preventDefault(); setFold(false); showTab('analyst'); document.querySelector('.ai-input')?.focus();
+    e.preventDefault(); setFold(false); document.querySelector('.ai-input')?.focus();
   });
-  $('tab-sources').addEventListener('click', () => { showTab('sources'); paintSources(true); });
-  const fold = iconButton('chevron-left', t('Show or hide the sidebar'), () => setFold(!document.body.classList.contains('folded')));
+  const fold = iconButton('chevron-right', t('Show or hide the sidebar'), () => setFold(!document.body.classList.contains('folded')));
   fold.id = 'fold';
   const setFold = (v) => { document.body.classList.toggle('folded', v); store.set('folded', v); };
   $('map').append(fold);
   setFold(store.get('folded', false));
-  buildLayers();
-  buildBasemaps();
   const loop = async () => { await refreshStatus(); paintLayers(); paintSources(); };
   loop();
   setInterval(() => { if (!document.hidden) loop(); }, 2000);

@@ -27,7 +27,21 @@ if (scene.moon) scene.moon.show = false;
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
 // ---------- Kartenbilder ----------
+// Die Kartenbilder reichen nur bis 85° Breite. Darüber zieht Cesium den letzten Bildrand bis zum Pol,
+// das gibt einen Fächer aus Streifen. Deshalb liegt auf beiden Polkappen eine glatte Fläche
+// in der Farbe des Bildrands (poles in config.js).
+const CAP = 85.05;
 const imagery = ({ url, maxZoom, credit }) => new C.ImageryLayer(new C.UrlTemplateImageryProvider({ url, maximumLevel: maxZoom, credit: new C.Credit(credit, true) }));
+// Zum Bildrand hin läuft die Fläche weich aus, damit kein harter Kreis entsteht.
+function flat(color, north) {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+  const g = c.getContext('2d'), fade = g.createLinearGradient(0, north ? 64 : 0, 0, north ? 0 : 64), solid = C.Color.fromCssColorString(color);
+  fade.addColorStop(0, solid.withAlpha(0).toCssColorString()); fade.addColorStop(0.35, color); fade.addColorStop(1, color);
+  g.fillStyle = fade; g.fillRect(0, 0, 4, 64);
+  return c.toDataURL();
+}
+const cap = (color, south, north) => new C.ImageryLayer(new C.SingleTileImageryProvider({ url: flat(color, south > 0), tileWidth: 4, tileHeight: 64, rectangle: C.Rectangle.fromDegrees(-180, south, 180, north) }));
+let caps = [];
 let base = null;
 let labels = null, labelsOn = store.get('labels', true);
 export let basemap = store.get('basemap', 'satellite');
@@ -40,6 +54,10 @@ export function setBasemap(id) {
   viewer.imageryLayers.add(next, 0);
   if (base) viewer.imageryLayers.remove(base);
   base = next;
+  for (const c of caps) viewer.imageryLayers.remove(c);
+  const [n = '#0B1A2B', s = n] = def.poles ?? [];
+  caps = [cap(n, CAP, 90), cap(s, -90, -CAP)];
+  caps.forEach((c, i) => { Object.assign(c, def.tone); viewer.imageryLayers.add(c, 1 + i); });
   basemap = id;
   store.set('basemap', id);
   paintLabels();

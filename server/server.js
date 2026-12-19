@@ -41,14 +41,46 @@ function num(url, k) {
 }
 const word = (url, k) => (url.searchParams.get(k) || '').replace(/[^\w-]/g, '');
 
+// Ortssuche: zuerst Photon. Antwortet es nicht, Nominatim (beides OpenStreetMap), zuletzt Open-Meteo (nur Städte).
+// Ein ausgefallener Dienst wird zwei Minuten lang übersprungen, damit viele Suchen hintereinander nicht jedes Mal warten.
+const down = new Map();
+let nominatimNext = 0; // Nominatim erlaubt höchstens eine Anfrage pro Sekunde
+const GEOCODERS = [
+  ['photon', (q, lang) => get(`https://photon.komoot.io/api/?lang=${lang}&limit=6&q=${q}`, { timeout: 5000 }).then((d) => d.features.filter((f) => f.properties.name).map(({ properties: p, geometry: g }) => ({
+    name: p.name, info: [p.state, p.country].filter(Boolean).join(', '), lon: g.coordinates[0], lat: g.coordinates[1], extent: p.extent,
+  })))],
+  ['nominatim', async (q, lang) => {
+    const wait = nominatimNext - Date.now();
+    nominatimNext = Math.max(Date.now(), nominatimNext) + 1100;
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    const d = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=${lang}&q=${q}`, { timeout: 6000 });
+    return d.map((p) => ({
+      name: p.name || p.display_name.split(',')[0], info: [p.address?.state, p.address?.country].filter(Boolean).join(', '), lat: +p.lat, lon: +p.lon,
+      extent: p.boundingbox && [+p.boundingbox[2], +p.boundingbox[1], +p.boundingbox[3], +p.boundingbox[0]], // wie Photon: W, N, O, S
+    }));
+  }],
+  ['openmeteo', (q, lang) => get(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=${lang}&name=${q}`, { timeout: 5000 }).then((d) => (d.results ?? []).map((p) => ({
+    name: p.name, info: [p.admin1, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude,
+  })))],
+];
+async function geocode(term, lang) {
+  let error;
+  for (const [id, find] of GEOCODERS) {
+    if (down.get(id) > Date.now()) continue;
+    try {
+      const list = await find(encodeURIComponent(term), lang);
+      if (list.length || id === GEOCODERS.at(-1)[0]) return list;
+    } catch (err) { error = err; down.set(id, Date.now() + 120e3); }
+  }
+  if (error) throw error;
+  return [];
+}
 async function places(url) {
   const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
   if (!term) return [];
   const lang = url.searchParams.get('lang') === 'de' ? 'de' : 'en';
-  const e = await cached(`place-${lang}-${term.toLowerCase()}`, 24 * 3600e3, () => get(`https://photon.komoot.io/api/?lang=${lang}&limit=6&q=${encodeURIComponent(term)}`, { timeout: 8000 }));
-  return e.value.features.filter((f) => f.properties.name).map(({ properties: p, geometry: g }) => ({
-    name: p.name, info: [p.state, p.country].filter(Boolean).join(', '), lon: g.coordinates[0], lat: g.coordinates[1], extent: p.extent,
-  }));
+  const e = await cached(`places-${lang}-${term.toLowerCase()}`, 24 * 3600e3, () => geocode(term, lang));
+  return e.value;
 }
 
 const API = {

@@ -63,14 +63,20 @@ export async function install(kind) {
 // Groß (über 30 GB), darum: abgebrochene Downloads laufen weiter (.part), Prüfsumme am Ende.
 const HF = 'https://huggingface.co/';
 export const CATALOG = [
-  { id: 'qwen4', name: 'Qwen4 35B A3B', by: 'Qwen (official)', repo: 'lmstudio-community/Qwen4-35B-A3B-GGUF',
+  { id: 'qwen4', name: 'Qwen 4', by: 'Qwen (official)', repo: 'lmstudio-community/Qwen4-35B-A3B-GGUF',
     files: [['Qwen4-35B-A3B-Q4_K_M.gguf', 36078191840, 'f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b']] },
-  { id: 'qwen4-uncensored', name: 'Qwen4 35B A3B Uncensored', by: 'AtomicChat', repo: 'AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF',
+  { id: 'qwen4-uncensored', name: 'Qwen 4 uncensored', by: 'AtomicChat', repo: 'AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF',
     files: [['Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf', 24496398624, '0348b2cef11d8364a3c24da4ff85bcedda56e1d2bf32a8c6920f3045b107eb82'],
       ['Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00002-of-00002.gguf', 14080315584, '4efe6316660dd33f098820555c7f94b5c4d8c895421185b228314be08c8fd651']] },
 ];
 const baseName = (f) => f.replace(/\.gguf$/i, '').replace(/-\d{5}-of-\d{5}$/, '').toLowerCase();
 const onDisk = (m) => models().find((x) => baseName(path.basename(x.path)) === baseName(m.files[0][0]));
+// Zur Auswahl stehen nur die beiden Qwen-4-Modelle, egal was sonst noch auf dem PC liegt (LM Studio, Ollama …).
+const choices = () => CATALOG.map((m) => ({ m, file: onDisk(m) })).filter((x) => x.file);
+function engineModel() {
+  const list = choices();
+  return (list.find((x) => x.file.path === settings.aiEngineModel) ?? list[0])?.file;
+}
 const mjob = { id: null, done: 0, total: 0, error: null };
 async function hashFile(file, hash) {
   for await (const chunk of fs.createReadStream(file, { highWaterMark: 8 << 20 })) { hash.update(chunk); mjob.done += chunk.length; }
@@ -187,7 +193,7 @@ async function ensureEngine() {
   lastUse = Date.now();
   const kind = engineKind();
   if (!installed(kind)) throw Object.assign(new Error('The built-in engine is not installed yet'), { code: 400 });
-  const model = models().find((m) => m.path === settings.aiEngineModel);
+  const model = engineModel();
   if (!model) throw Object.assign(new Error('Pick a model first'), { code: 400 });
   const want = `${kind}|${model.path}`;
   if (proc && loaded === want) return starting ?? `http://127.0.0.1:${port}/v1`;
@@ -247,14 +253,14 @@ export async function state() {
     engine: {
       kind: engineKind(), nvidia: hasNvidia(), installed: { vulkan: installed('vulkan'), cuda: installed('cuda') }, sizes: { vulkan: ENGINES.vulkan.size, cuda: ENGINES.cuda.size },
       download: job.kind ? { kind: job.kind, done: job.done, total: job.total } : null, downloadError: job.error,
-      running: !!proc && !starting, starting: !!starting, error: engineError, model: settings.aiEngineModel || '',
+      running: !!proc && !starting, starting: !!starting, error: engineError, model: engineModel()?.path || '',
     },
     models: [], error: null,
     catalog: CATALOG.map((m) => ({ id: m.id, name: m.name, by: m.by, gb: Math.round(m.files.reduce((a, f) => a + f[1], 0) / 1e8) / 10, have: !!onDisk(m) })),
     modelDownload: mjob.id ? { id: mjob.id, done: mjob.done, total: mjob.total } : null, modelError: mjob.error,
   };
   try {
-    if (provider === 'builtin') out.models = models().map((m) => ({ id: m.path, name: m.name, from: m.from, gb: Math.round(m.size / 1e8) / 10 }));
+    if (provider === 'builtin') out.models = choices().map(({ m, file }) => ({ id: file.path, name: m.name, catalog: m.id, gb: Math.round(file.size / 1e8) / 10 }));
     else out.models = (await remoteModels(target())).map((id) => ({ id, name: id }));
   } catch (err) { out.error = provider === 'local' ? 'Nothing answers at this address. Start LM Studio or Ollama.' : err.message; }
   return out;
@@ -265,7 +271,7 @@ export function change(patch) {
   for (const k of ['aiProvider', 'aiModel', 'aiLocalUrl', 'nvidiaKey', 'aiEngine', 'aiEngineModel', 'aiBriefing']) if (typeof patch[k] === 'string') allowed[k] = patch[k];
   if (allowed.aiProvider && !['builtin', 'local', 'nvidia'].includes(allowed.aiProvider)) throw Object.assign(new Error('unknown provider'), { code: 400 });
   if (allowed.aiProvider && allowed.aiProvider !== settings.aiProvider && !('aiModel' in allowed)) allowed.aiModel = '';
-  if ('aiEngineModel' in allowed && !models().some((m) => m.path === allowed.aiEngineModel)) throw Object.assign(new Error('model not found'), { code: 400 });
+  if ('aiEngineModel' in allowed && !choices().some((x) => x.file.path === allowed.aiEngineModel)) throw Object.assign(new Error('model not found'), { code: 400 });
   saveSettings(allowed);
   if (('aiEngine' in allowed || 'aiEngineModel' in allowed) && proc) stopEngine();
   return { ok: true };

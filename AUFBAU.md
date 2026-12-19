@@ -36,7 +36,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/control.js` | Maus, Zoom, Kameraflüge, Verfolgen |
 | `web/js/selection.js` | Anklicken, Hinfliegen, Verfolgen |
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
-| `web/js/ui/` | linke Leiste, Suche, Werkzeuge, rechte Leiste, Kamerabild, Wetter, Meldungen (Glocke), KI-Analyst (`analyst.js`: Chat, Werkzeuge der KI, Wachen, Einstellungen) |
+| `web/js/ui/` | Seitenleiste (`sidebar.js`: Ebenen oben, Einstellungs-Fenster hinter dem Zahnrad, Schloss), Suche, Werkzeuge, Auswahl-Leiste, Kamerabild, Wetter, Meldungen (Glocke), KI-Analyst (`analyst.js`: Chat unter den Ebenen, Werkzeuge der KI, Wachen, KI-Einstellungen) |
 | `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
 | `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
@@ -54,7 +54,7 @@ Wenn es sich bewährt hat, kann man es später fest einbauen (Punkt 2).
 
 1. **Quelle** `server/sources/<name>.js` anlegen. Vorlage: `ships.js`. Die Datei
    - holt mit `get(url)` und speichert mit `cached(schlüssel, gültigkeit, laden)`, damit die Quelle nicht überlastet wird,
-   - meldet sich mit `report(id, { name, what, every, link })` im Reiter „Sources“,
+   - meldet sich mit `report(id, { name, what, every, link })` unter Einstellungen → Quellen,
    - gibt nur einfache Objekte zurück: `{ id, g, name, lat, lon, ... }`. `g` ist die Gruppe (für Ein/Aus).
 2. **Adresse** in `server/server.js` bei `API` eintragen, z. B. `'/api/wetter': () => wetter.list()`.
 3. **Ebene** `web/js/layers/<name>.js` anlegen. Vorlage: `cameras.js` für Dinge, die stillstehen, `ships.js` für Dinge, die sich bewegen. Pflicht sind
@@ -103,7 +103,7 @@ Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die 
 ## Regeln, damit es gut funktioniert
 
 1. **Texte in der App auf Englisch geschrieben und in `t('…')` gepackt**, kurz und einfach. Die deutsche Fassung kommt in die Liste `DE` in `web/js/i18n.js` (Platzhalter wie `{name}` in beiden gleich, `npm test` prüft das). Feste Texte in `index.html` bekommen `data-t`. Doku und Kommentare bleiben deutsch.
-2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter „Sources“ eingetragen.
+2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter Einstellungen → Quellen eingetragen.
 3. **Nur offene, öffentliche Daten.** Keine Live-Verfolgung von Militär (öffentliche Nachrichten und Berichte über Konflikte darf die KI zusammenfassen und einzeichnen), keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.
 5. **Die Oberfläche fragt nie direkt fremde Server**, sondern immer den eigenen Server (`/api/...`). Ausnahme: Kartenbilder.

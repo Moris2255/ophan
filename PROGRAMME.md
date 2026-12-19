@@ -1,6 +1,6 @@
 # Eigene Programme in Ophan
 
-Links gibt es den Reiter **Programme**. Jedes Programm ist ein Unterordner von `C:\Users\<dein Name>\Ophan\Programme`.
+Die Programme stehen unter Einstellungen (Zahnrad oben) → **Programme**. Jedes Programm ist ein Unterordner von `C:\Users\<dein Name>\Ophan\Programme`.
 
 ## Drei Arten
 
@@ -76,4 +76,4 @@ Die Ebene ist automatisch in der Liste, in der Suche und rechts in der Auswahl.
 | `ophan.viewer`, `ophan.Cesium` | voller Zugriff auf die Karte ([Cesium-Anleitung](https://cesium.com/learn/cesiumjs/ref-doc/)) |
 
 Ein fertiges Beispiel ist das Programm „Erdbeben“, das beim ersten Start angelegt wird.
-Programme mit `"madeBy": "Ophan AI"` in `programm.json` hat der Ideenbauer im Reiter „Analyst“ gebaut. Ändert man sie von Hand, besser die Zeile löschen, sonst kann die KI sie beim nächsten Nachbessern überschreiben.
+Programme mit `"madeBy": "Ophan AI"` in `programm.json` hat der Ideenbauer im KI-Chat gebaut. Ändert man sie von Hand, besser die Zeile löschen, sonst kann die KI sie beim nächsten Nachbessern überschreiben.

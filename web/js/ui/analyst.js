@@ -1,6 +1,6 @@
-// KI-ANALYST: vierter Reiter links. Man fragt die Karte in normaler Sprache („Was fliegt gerade über Berlin?“),
+// KI-ANALYST: unterer Teil der Seitenleiste, Einstellungen im Einstellungsfenster (Abschnitt KI). Man fragt die Karte in normaler Sprache („Was fliegt gerade über Berlin?“),
 // die KI benutzt dafür Werkzeuge (Karte bewegen, Objekte suchen, Ebenen schalten, Wachen anlegen …).
-// Das Modell läuft über den Server (server/ai.js): eingebaute Engine, LM Studio/Ollama oder NVIDIA-Cloud.
+// Das Modell läuft über den Server (server/ai.js) in der eingebauten Engine: Qwen 4 oder Qwen 4 uncensored.
 // Wachen (server/watch.js) werden jede Minute geprüft, Treffer kommen in die Glocke.
 // Ideenbauer: Ideen werden zu Mods (Karten-Skripte im Programme-Ordner). Die KI baut, testet und bessert nach,
 // bis der Mod läuft (Dranbleiben). Modus oben im Eingabefeld: nur Analyst, beides, nur Ideen.
@@ -16,7 +16,7 @@ import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js'
 import { lang, t } from '../i18n.js';
 import { findObjects } from './search.js';
 import { describe, refreshAlerts } from './alerts.js';
-import { paintLayers } from './sidebar.js';
+import { openSettings, paintLayers } from './sidebar.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_STEPS = 20, MAX_BUILD_STEPS = 20;
@@ -233,6 +233,27 @@ ${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}Now: ${new Date().
 // ---------- Ablauf einer Frage ----------
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
 
+// Manchmal schickt die Engine Werkzeug-Aufrufe als Rohtext (vor allem mehrere auf einmal):
+// <tool_call><function=name><parameter=x>wert</parameter></function></tool_call> oder <tool_call>{"name":…,"arguments":{…}}</tool_call>.
+// Die werden hier selbst gelesen, statt den Rohtext als Antwort zu zeigen.
+const value = (v) => { v = v.replace(/^\n|\n$/g, ''); try { const j = JSON.parse(v); return typeof j === 'object' || typeof j === 'number' || typeof j === 'boolean' ? j : v; } catch { return v; } };
+export function rawCalls(content) {
+  const calls = [];
+  for (const [, body] of (content || '').matchAll(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g)) {
+    const fn = body.match(/<function=([\w-]+)>([\s\S]*?)(?:<\/function>|$)/);
+    let name, args;
+    if (fn) {
+      name = fn[1]; args = {};
+      for (const [, k, v] of fn[2].matchAll(/<parameter=([\w-]+)>([\s\S]*?)<\/parameter>/g)) args[k] = value(v);
+      if (!fn[0].endsWith('</function>') && !Object.keys(args).length) continue; // abgeschnitten
+    } else {
+      try { const j = JSON.parse(body.trim()); name = j.name; args = j.arguments ?? j.parameters ?? {}; } catch { continue; }
+    }
+    if (name) calls.push({ id: `raw${Date.now().toString(36)}${calls.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+  }
+  return calls;
+}
+
 async function ask(text) {
   if (busy || !text.trim()) return;
   history.push({ role: 'user', content: text.trim() });
@@ -250,6 +271,10 @@ async function ask(text) {
       // Dreht sich das Modell im Kreis (gleicher Aufruf immer wieder), muss es jetzt ohne Werkzeuge antworten.
       const last = repeats >= 3 || i === max - 1;
       const { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], ...(last ? {} : { tools }) }, ctl.signal);
+      if (!message.tool_calls?.length && !last && /<tool_call>/.test(message.content || '')) {
+        const calls = rawCalls(message.content);
+        if (calls.length) { message.tool_calls = calls; message.content = clean(message.content.replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '')); }
+      }
       history.push(message);
       if (!message.tool_calls?.length) { status.remove(); addBubble('ai', clean(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
@@ -260,8 +285,8 @@ async function ask(text) {
         step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
         const sig = `${name} ${JSON.stringify(args)}`;
         if (done.has(sig) && name !== 'build_mod') { repeats++; result = { error: 'You already made exactly this call, the result is above. Do not repeat it: use what you have, try different words, or answer now.' }; } else {
-          done.add(sig);
           try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
+          if (!result?.error) done.add(sig); // ein Aufruf, der fehlschlug (z. B. Zeitüberschreitung), darf nochmal
         }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
       }
@@ -288,8 +313,7 @@ const scroll = () => { log.scrollTop = log.scrollHeight; };
 const rich = (text) => text.replace(/^#{1,6}\s+/gm, '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('strong', {}, part) : part));
 function addBubble(kind, text) {
   const el = h('div', { class: `msg msg-${kind}` }, ...(kind === 'ai' ? rich(text) : [text]));
-  log.querySelector('.ai-hello')?.remove();
-  log.append(el); scroll();
+  log.append(el); scroll(); paintClear();
   return el;
 }
 const MODES = [['analyst', 'Analyst'], ['both', 'Analyst + ideas'], ['ideas', 'Ideas']];
@@ -304,16 +328,17 @@ function paintInput() {
   sendBtn.replaceChildren(icon(busy ? 'square' : 'send-horizontal', 16));
   sendBtn.title = busy ? t('Stop') : t('Send');
   input.disabled = !!busy;
+  paintClear();
 }
 
 async function paintWatches() {
   let list = [];
   try { ({ list } = await api('/api/watches')); } catch { /* Server startet noch */ }
+  watchBox.hidden = !list.length;
   watchBox.replaceChildren(h('div', { class: 'ai-sub' }, icon('eye', 14), t('Watches')),
-    ...(list.length ? list.map((w) => h('div', { class: 'watch' },
+    ...list.map((w) => h('div', { class: 'watch' },
       h('div', { class: 'watch-text' }, h('strong', {}, w.title), h('div', { class: 'muted' }, watchLine(w))),
-      h('button', { class: 'icon-btn', type: 'button', title: t('Delete watch'), 'aria-label': t('Delete watch'), onclick: async () => { await post('/api/watches/remove', { id: w.id }); paintWatches(); refreshAlerts(); } }, icon('trash-2', 14))))
-      : [h('div', { class: 'muted watch-empty' }, t('None yet. Ask for one, e.g. "Tell me when a helicopter circles over Frankfurt."'))]));
+      h('button', { class: 'icon-btn', type: 'button', title: t('Delete watch'), 'aria-label': t('Delete watch'), onclick: async () => { await post('/api/watches/remove', { id: w.id }); paintWatches(); refreshAlerts(); } }, icon('trash-2', 14)))));
 }
 function paintNotes(list) {
   noteBox.hidden = !list.length;
@@ -329,98 +354,83 @@ function watchLine(w) {
   return [t(w.minLevel === 'red' ? 'Red disasters' : 'Disasters'), where].join(' · ');
 }
 
-const PROVIDERS = [['builtin', 'Built-in'], ['local', 'LM Studio / Ollama'], ['nvidia', 'NVIDIA cloud']];
+// Einstellungen (Fenster, Abschnitt KI): eingebaute Engine mit genau zwei Modellen.
 function paintSettings() {
-  if (!state) return;
+  if (!state || !setBox) return;
   const s = state, e = s.engine, rows = [];
   const save = async (patch) => { try { await post('/api/ai/settings', patch); } catch (err) { alertLine(err.message); } await refresh(); };
-  rows.push(h('div', { class: 'chips' }, ...PROVIDERS.map(([id, name]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(s.provider === id), onclick: () => s.provider !== id && save({ aiProvider: id }) }, t(name)))));
-  if (s.provider === 'builtin') {
-    const kind = e.kind;
-    rows.push(h('p', { class: 'muted' }, t('Runs inside Ophan with llama.cpp, the engine Ollama and LM Studio are built on. Nothing leaves your PC.')));
-    if (!e.installed[kind]) {
-      const dl = e.download;
-      rows.push(dl ? h('div', { class: 'ai-progress' }, h('div', { style: `width:${Math.round((dl.done / dl.total) * 100)}%` }), h('span', {}, t('Downloading engine… {p} %', { p: Math.min(99, Math.round((dl.done / dl.total) * 100)) })))
-        : h('button', { class: 'btn primary wide', type: 'button', onclick: () => post('/api/ai/install', { kind }).then(refresh) }, icon('download', 14),
-          t('Download engine ({mb} MB)', { mb: e.sizes[kind] })));
-      if (e.downloadError) rows.push(h('div', { class: 'error' }, t(e.downloadError)));
-    }
-    rows.push(h('label', { class: 'ai-label' }, t('Model')), modelSelect(s.models.map((m) => [m.id, `${m.name} · ${fmt(m.gb, 1)} GB`]), e.model, (v) => save({ aiEngineModel: v }),
-      s.models.length ? null : t('No model yet. Download one below.')));
-    const md = s.modelDownload, missing = s.catalog.filter((m) => !m.have);
-    if (md) {
-      const pc = Math.min(99, Math.floor((md.done / md.total) * 100));
-      rows.push(h('div', { class: 'ai-progress' }, h('div', { style: `width:${pc}%` }), h('span', {}, t('Downloading model… {p} % of {gb} GB', { p: pc, gb: fmt(md.total / 1e9, 0) }))));
-    } else if (missing.length) {
-      rows.push(h('div', { class: 'ai-get' }, ...missing.map((m) => h('button', { class: 'btn wide', type: 'button', title: m.by,
-        onclick: () => post('/api/ai/model', { id: m.id }).then(refresh, (err) => alertLine(err.message)) }, icon('download', 14), t('{name} ({gb} GB)', { name: m.name, gb: fmt(m.gb, 0) })))));
-    }
-    if (s.modelError) rows.push(h('div', { class: 'error' }, t(s.modelError)));
-    rows.push(h('div', { class: 'ai-engine muted' }, icon('cpu', 14), e.running ? t('Engine running ({kind})', { kind: kind.toUpperCase() }) : e.starting ? t('Engine starting…') : t('Engine starts with your first question ({kind})', { kind: kind.toUpperCase() }),
-      e.running && h('button', { class: 'chip', type: 'button', onclick: () => post('/api/ai/stop').then(refresh) }, t('Stop'))));
-    if (e.error) rows.push(h('div', { class: 'error' }, e.error));
+  if (s.provider !== 'builtin' && !switched) { switched = true; save({ aiProvider: 'builtin' }); return; }
+  const kind = e.kind, md = s.modelDownload;
+  rows.push(h('div', { class: 'set-label' }, t('Model')));
+  for (const m of s.catalog) {
+    const file = s.models.find((x) => x.catalog === m.id), on = !!file && file.id === e.model;
+    const pc = md?.id === m.id ? Math.min(99, Math.floor((md.done / md.total) * 100)) : null;
+    rows.push(h('div', { class: `model-row${on ? ' on' : ''}` },
+      h('div', { class: 'model-text' }, h('strong', {}, m.name), h('span', { class: 'muted' }, t('{gb} GB', { gb: fmt(m.gb, 0) }))),
+      pc != null ? h('div', { class: 'ai-progress small' }, h('div', { style: `width:${pc}%` }), h('span', {}, `${pc} %`))
+        : file ? h('button', { class: 'chip', type: 'button', 'aria-pressed': String(on), onclick: () => !on && save({ aiEngineModel: file.id }) }, on ? t('In use') : t('Use'))
+          : h('button', { class: 'chip', type: 'button', disabled: !!md, onclick: () => post('/api/ai/model', { id: m.id }).then(refresh, (err) => alertLine(err.message)) }, icon('download', 12), t('Download'))));
   }
-  if (s.provider === 'local') {
-    const url = h('input', { class: 'field', value: s.localUrl, 'aria-label': t('Server address'), onchange: () => save({ aiLocalUrl: url.value }) });
-    rows.push(h('label', { class: 'ai-label' }, t('Server address')), h('div', { class: 'key-form' }, url),
-      h('div', { class: 'chips' }, h('button', { class: 'chip', type: 'button', onclick: () => save({ aiLocalUrl: 'http://127.0.0.1:1234/v1' }) }, 'LM Studio'),
-        h('button', { class: 'chip', type: 'button', onclick: () => save({ aiLocalUrl: 'http://127.0.0.1:11434/v1' }) }, 'Ollama')));
+  if (s.modelError) rows.push(h('div', { class: 'error' }, t(s.modelError)));
+  rows.push(h('div', { class: 'set-label' }, t('Engine')));
+  if (!e.installed[kind]) {
+    const dl = e.download;
+    rows.push(dl ? h('div', { class: 'ai-progress' }, h('div', { style: `width:${Math.round((dl.done / dl.total) * 100)}%` }), h('span', {}, t('Downloading engine… {p} %', { p: Math.min(99, Math.round((dl.done / dl.total) * 100)) })))
+      : h('button', { class: 'btn primary', type: 'button', onclick: () => post('/api/ai/install', { kind }).then(refresh) }, icon('download', 14), t('Download engine ({mb} MB)', { mb: e.sizes[kind] })));
+    if (e.downloadError) rows.push(h('div', { class: 'error' }, t(e.downloadError)));
+  } else {
+    rows.push(h('div', { class: 'set-row' }, h('span', { class: 'name' }, e.running ? t('Running ({kind})', { kind: kind.toUpperCase() }) : e.starting ? t('Starting…') : t('Starts with your first question')),
+      h('div', { class: 'set-ctl' }, e.running && h('button', { class: 'chip', type: 'button', onclick: () => post('/api/ai/stop').then(refresh) }, t('Stop')))));
   }
-  if (s.provider === 'nvidia') {
-    const key = h('input', { type: 'password', class: 'field', placeholder: s.hasNvidiaKey ? t('Key is saved') : 'nvapi-…', autocomplete: 'off', 'aria-label': t('NVIDIA key') });
-    rows.push(h('p', { class: 'muted' }, t('Free key: sign in at build.nvidia.com, open a model and click "Get API Key". Your questions and the map data the AI looks at are sent to NVIDIA.')),
-      h('form', { class: 'key-form', onsubmit: (ev) => { ev.preventDefault(); if (key.value.trim()) save({ nvidiaKey: key.value }); } }, key,
-        h('button', { class: 'btn primary', type: 'submit' }, t('Save')), s.hasNvidiaKey && h('button', { class: 'btn', type: 'button', onclick: () => save({ nvidiaKey: '' }) }, t('Remove'))));
-  }
-  if (s.provider !== 'builtin' && (s.provider === 'local' || s.hasNvidiaKey)) {
-    const opts = s.models.map((m) => [m.id, m.name]);
-    rows.push(h('label', { class: 'ai-label' }, t('Model')), modelSelect(opts, s.model, (v) => save({ aiModel: v }), s.error && t(s.error)));
-  }
-  rows.push(h('label', { class: 'ai-toggle' }, h('input', { type: 'checkbox', checked: s.briefing, onchange: (ev) => save({ aiBriefing: ev.target.checked ? '1' : '' }) }),
-    h('span', {}, t('Short briefing when Ophan starts'))));
+  if (e.error) rows.push(h('div', { class: 'error' }, e.error));
+  rows.push(h('div', { class: 'set-label' }, t('On start')),
+    h('label', { class: 'ai-toggle' }, h('input', { type: 'checkbox', checked: s.briefing, onchange: (ev) => save({ aiBriefing: ev.target.checked ? '1' : '' }) }),
+      h('span', {}, t('Short briefing when Ophan starts'))));
   setBox.replaceChildren(...rows);
 }
-function modelSelect(options, value, onchange, hint) {
-  if (!options.length) return h('div', { class: hint ? 'error' : 'muted' }, hint || t('No models'));
-  const sel = h('select', { class: 'field', 'aria-label': t('Model'), onchange: () => onchange(sel.value) },
-    ...(options.some(([id]) => id === value) ? [] : [h('option', { value: '' }, t('Pick a model'))]),
-    ...options.map(([id, name]) => h('option', { value: id, selected: id === value }, name)));
-  return sel;
-}
+let switched = false;
 const alertLine = (msg) => { setBox.prepend(h('div', { class: 'error' }, t(msg))); };
 
 async function refresh() {
   try { state = await api('/api/ai'); } catch { return; }
-  if (!setBox.hidden) paintSettings();
+  if (!$('settings').hidden && store.get('settings.sec') === 'ai') paintSettings();
   const e = state.engine, waiting = e.download || e.starting || state.modelDownload;
   if (waiting && !poll) poll = setInterval(refresh, 1000);
   if (!waiting && poll) { clearInterval(poll); poll = null; }
-  const ready = state.provider === 'builtin' ? e.installed[e.kind] && e.model : state.provider === 'nvidia' ? state.hasNvidiaKey : true;
+  const ready = e.installed[e.kind] && e.model;
   $('ai-setup-hint').hidden = !!ready;
+}
+
+// Chat leeren: kleines Symbol im Eingabefeld, nur sichtbar, wenn etwas im Chat steht
+let clearBtn;
+const paintClear = () => { if (clearBtn) clearBtn.hidden = !log.children.length || !!busy; };
+function clearChat() {
+  if (busy) return;
+  history = [];
+  log.replaceChildren();
+  paintClear();
+  input.focus();
 }
 
 export function initAnalyst() {
   const panel = $('panel-analyst');
-  log = h('div', { class: 'ai-log', 'aria-live': 'polite' },
-    h('div', { class: 'ai-hello muted' }, h('p', {}, t('Ask the map, for example:')),
-      ...['What is flying over Berlin right now?', 'Show me the strongest earthquake today.', 'Tell me when a helicopter circles over Frankfurt.'].map((q) =>
-        h('button', { class: 'chip ai-example', type: 'button', onclick: () => ask(t(q)) }, t(q)))));
+  log = h('div', { class: 'ai-log', 'aria-live': 'polite' });
   input = h('textarea', { class: 'field ai-input', rows: 2, placeholder: placeholder(), 'aria-label': t('Question'),
     onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = input.value; input.value = ''; ask(v); } } });
   sendBtn = h('button', { class: 'icon-btn ai-send', type: 'button', onclick: () => { if (busy) busy.abort(); else { const v = input.value; input.value = ''; ask(v); } } });
-  watchBox = h('div', { class: 'ai-watches' });
-  setBox = h('div', { class: 'ai-settings', hidden: true });
-  const gear = h('button', { class: 'icon-btn', type: 'button', title: t('AI settings'), 'aria-label': t('AI settings'), 'aria-expanded': 'false',
-    onclick: () => { setBox.hidden = !setBox.hidden; gear.setAttribute('aria-expanded', String(!setBox.hidden)); paintSettings(); } }, icon('settings', 16));
-  const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => { setBox.hidden = false; paintSettings(); } }, icon('sparkles', 14), t('Set up the AI first'));
-  panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 16), h('strong', {}, t('Analyst')), gear), setBox, hint, log,
-    noteBox = h('div', { class: 'ai-watches', hidden: true }),
-    h('div', { class: 'ai-ask' }, input, h('div', { class: 'ai-ask-side' }, modeSelect(), sendBtn)), watchBox);
+  clearBtn = h('button', { class: 'icon-btn ai-clear', type: 'button', title: t('Clear chat'), 'aria-label': t('Clear chat'), hidden: true, onclick: clearChat }, icon('trash-2', 14));
+  watchBox = h('div', { class: 'ai-watches', hidden: true });
+  setBox = $('ai-settings-slot');
+  const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => openSettings('ai') }, icon('sparkles', 14), t('Set up the AI first'));
+  panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 14), h('span', {}, t('Analyst'))), hint, log,
+    noteBox = h('div', { class: 'ai-watches', hidden: true }), watchBox,
+    h('div', { class: 'ai-ask' }, h('div', { class: 'ai-box' }, input, h('div', { class: 'ai-bar' }, modeSelect(), h('span', { class: 'gap' }), clearBtn, sendBtn))));
+  document.addEventListener('ophan:settings', (e) => { if (e.detail === 'ai') { paintSettings(); refresh(); } });
   paintInput();
   paintWatches();
   onDrawings(paintNotes); paintNotes(drawings());
   refresh().then(() => { // Lagebild nur, wenn eingeschaltet (Standard: aus)
     if (state?.briefing) setTimeout(() => ask(t('Give me a short briefing: the most important alerts right now, in three sentences.')), 15_000);
   });
-  setInterval(() => { if (!panel.hidden) paintWatches(); }, 60_000);
+  setInterval(() => { if (!document.hidden) paintWatches(); }, 60_000);
 }
