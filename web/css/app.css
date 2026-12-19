@@ -337,3 +337,32 @@ body.folded #toasts, body.side-left #toasts { right: 64px; }
 .ai-progress.small { width: 120px; height: 22px; font-size: var(--small); }
 #ai-settings-slot { display: flex; flex-direction: column; }
 #ai-settings-slot .ai-toggle { min-height: 36px; }
+
+/* Filter unter den Gruppen einer Ebene (sidebar.js filterBox) */
+.f-box { padding: 4px 8px 6px 38px; display: grid; gap: 4px; }
+.f-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.f-line > svg { color: var(--muted); flex: none; }
+.f-pick, .f-input { height: 24px; border: 0; border-radius: var(--radius); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--small); color: var(--text); }
+.f-pick { flex: none; max-width: 110px; padding: 0 4px; }
+.f-pick option { background: var(--panel); color: var(--text); }
+.f-input { flex: 1; min-width: 60px; padding: 0 8px; user-select: text; }
+.f-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.f-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--accent-bg); box-shadow: none; }
+.f-chips:empty + .count:empty { display: none; }
+
+/* Live-Nachrichten (ui/news.js): Fenster unten links über der Karte */
+.news { position: absolute; left: 64px; bottom: 40px; z-index: 6; width: min(440px, calc(100vw - 140px)); max-height: calc(100vh - 120px); display: flex; flex-direction: column;
+  background: var(--panel); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .45), inset 0 0 0 1px var(--line); overflow: hidden; }
+body.has-details:not(.side-left) .news { left: calc(var(--right) + 64px); }
+.news-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; }
+.news-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.news-player { aspect-ratio: 16 / 9; background: #000; flex: none; display: grid; place-items: center; }
+.news-player iframe { width: 100%; height: 100%; border: 0; }
+.news-player .empty { color: var(--muted); font-size: var(--small); }
+.news-search { padding: 8px; }
+.news-list { overflow-y: auto; padding: 0 8px 8px; display: grid; gap: 2px; min-height: 0; }
+.news-item { display: grid; gap: 1px; text-align: left; padding: 5px 8px; border-radius: var(--radius); }
+.news-item:hover { background: var(--panel-2); }
+.news-what { display: flex; gap: 6px; align-items: baseline; }
+.news-live { flex: none; font-size: 10px; font-weight: 600; color: #fff; background: #e5484d; border-radius: 3px; padding: 0 4px; }
+.news-hint { padding: 4px 8px; }

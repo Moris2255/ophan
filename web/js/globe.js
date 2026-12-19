@@ -64,11 +64,41 @@ export function setBasemap(id) {
   render();
 }
 
+// Grenzen: 'all' = alle Verwaltungsgrenzen aus dem Esri-Bild, 'countries' = nur Staatsgrenzen (eigene Linien, Natural Earth),
+// 'none' = gar keine. Ohne Esri-Grenzen kommen die Ortsnamen von CARTO (nur Schrift).
+export let borders = store.get('borders', 'all');
+let borderLines = null, borderData = null;
+async function paintBorders() {
+  const want = labelsOn && borders === 'countries' && CONFIG.basemaps[basemap].labels !== null;
+  if (!want) { if (borderLines) borderLines.show = false; render(); return; }
+  borderData ??= await fetch('/data/borders.json').then((r) => r.json()).catch(() => null);
+  if (!borderData) return;
+  if (!borderLines) {
+    borderLines = scene.primitives.add(new C.PolylineCollection());
+    const line = C.Material.fromType('Color', { color: C.Color.WHITE.withAlpha(0.75) });
+    const disputed = C.Material.fromType('PolylineDash', { color: C.Color.fromCssColorString('#F2C14E').withAlpha(0.85), dashLength: 10 });
+    for (const [kind, , flat] of borderData.lines) {
+      const ll = [];
+      for (let i = 0; i < flat.length; i += 2) ll.push(flat[i], flat[i + 1], 300); // etwas über dem Boden, sonst schneidet die Kugel lange Stücke ab
+      borderLines.add({ positions: C.Cartesian3.fromDegreesArrayHeights(ll), width: kind === 'disputed' ? 1.6 : 1.4, material: kind === 'disputed' ? disputed : line });
+    }
+  }
+  borderLines.show = true;
+  render();
+}
+export function setBorders(mode) {
+  borders = ['all', 'countries', 'none'].includes(mode) ? mode : 'all';
+  store.set('borders', borders);
+  paintLabels();
+  render();
+}
+
 function paintLabels() { // passende Beschriftung zum Kartenbild
   if (labels) { viewer.imageryLayers.remove(labels); labels = null; }
   const { labels: kind = 'standard' } = CONFIG.basemaps[basemap];
+  paintBorders();
   if (!labelsOn || !kind) return;
-  labels = imagery(CONFIG.labels[kind]);
+  labels = imagery(CONFIG.labels[borders === 'all' ? kind : `${kind}Plain`]);
   labels.alpha = 0.9;
   viewer.imageryLayers.add(labels);
 }

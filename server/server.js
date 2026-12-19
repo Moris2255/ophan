@@ -10,6 +10,8 @@ import * as ships from './sources/ships.js';
 import { satellites } from './sources/satellites.js';
 import * as trains from './sources/trains.js';
 import { weather } from './sources/weather.js';
+import { severe } from './sources/severe.js';
+import { news } from './sources/news.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
 import * as sea from './sources/sea.js';
@@ -98,6 +100,8 @@ const API = {
   // pts=lat,lon;lat,lon …
   '/api/elevation': (u) => sea.elevation((u.searchParams.get('pts') || '').split(';').map((p) => p.split(',').map(Number))),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
+  '/api/severe': () => severe(),
+  '/api/news': (u) => news({ q: (u.searchParams.get('q') || '').slice(0, 100), lang: /^[a-z]{2}$/.test(u.searchParams.get('lang') || '') ? u.searchParams.get('lang') : '' }),
   '/api/alerts': () => alerts(),
   '/api/ai': () => ai.state(),
   '/api/watches': () => ({ list: watch.list() }),

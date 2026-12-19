@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, DATA_DIR, get, report, ROOT } from '../util.js';
+import { enrich } from './satinfo.js';
 
 report('celestrak', { name: 'CelesTrak', what: 'Satellite orbits', every: 'every 6 h', link: 'https://celestrak.org' });
 
@@ -39,5 +40,5 @@ export async function satellites() {
     return list;
   }, { disk: true, retry: 2 * 3600e3 }).catch((err) => { report('celestrak', { ok: false, error: err.message }); throw err; });
   report('celestrak', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
-  return { time: e.time, list: e.value };
+  return { time: e.time, list: enrich(e.value) };
 }

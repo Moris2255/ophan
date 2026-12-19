@@ -169,12 +169,12 @@ async function windy() {
     const out = [];
     try {
       for (let off = 0; off < 10000; off += 50) {
-        const d = await windyGet(`/webcams?limit=50&offset=${off}&countries=${c.code}&include=location`);
+        const d = await windyGet(`/webcams?limit=50&offset=${off}&countries=${c.code}&include=location,categories`);
         for (const w of d.webcams ?? []) {
           if (w.status && w.status !== 'active') continue;
           const l = w.location ?? {};
           out.push(cam('windy', w.webcamId, w.title, l.latitude, l.longitude, {
-            place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true,
+            place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true, cats: (w.categories ?? []).map((x) => x.id ?? x).filter(Boolean),
           }));
         }
         if (off + 50 >= (d.total ?? 0)) break;

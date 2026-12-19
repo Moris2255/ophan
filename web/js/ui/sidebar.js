@@ -1,7 +1,7 @@
 // Seitenleiste: oben die Ebenen (klappbar), darunter der Analyst (analyst.js).
 // Einstellungen: eigenes Fenster über das Zahnrad oben (Allgemein, KI, Programme, Quellen, Sperre).
 import { CONFIG } from '../config.js';
-import { basemap, setBasemap } from '../globe.js';
+import { basemap, borders, setBasemap, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { names, setNames } from '../layers/layer.js';
@@ -50,6 +50,7 @@ export function addLayerRow(l) {
     kids.append(r);
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
+  const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
   $('layer-list').append(row, kids);
   // Dieselbe Ebene als Zähler in der oberen Leiste
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
@@ -70,10 +71,48 @@ export function addLayerRow(l) {
     tally.setAttribute('aria-pressed', l.on);
     tally.classList.toggle('trouble', l.on && !!(bad.length || l.error));
     for (const p of groupPaint) p();
+    paintFilter();
   };
   rows.push(paintRow);
   paintRow();
   return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); tally.remove(); };
+}
+
+// Filter unter den Gruppen: Eigenschaft wählen, Wert tippen (Vorschläge mit Anzahl), aktive Werte als Chips.
+function filterBox(l, kids) {
+  const pick = h('select', { class: 'f-pick', 'aria-label': t('Filter by') }, ...l.facets.map((f) => h('option', { value: f.id }, f.name)));
+  pick.value = store.get(`filter.pick.${l.id}`, l.facets[0].id);
+  if (!l.facets.some((f) => f.id === pick.value)) pick.value = l.facets[0].id;
+  const list = h('datalist', { id: `fl-${l.id}` });
+  const input = h('input', { class: 'f-input', type: 'search', list: list.id, placeholder: t('Type to filter …'), 'aria-label': t('Filter value') });
+  const chips = h('div', { class: 'f-chips' }), note = h('span', { class: 'count' });
+  const add = () => {
+    const v = input.value.trim();
+    if (!v) return;
+    const known = l.facetValues(pick.value).map(([x]) => x);
+    const hit = known.find((x) => x.toLowerCase() === v.toLowerCase()) ?? known.find((x) => x.toLowerCase().includes(v.toLowerCase())) ?? v;
+    l.setFilter(pick.value, [...(l.filter[pick.value] ?? []), hit]);
+    input.value = '';
+    paintLayers();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  input.addEventListener('change', add);
+  input.addEventListener('focus', () => { // Vorschläge erst beim Hineinklicken, die Liste kann lang sein
+    list.replaceChildren(...l.facetValues(pick.value).slice(0, 300).map(([v, n]) => h('option', { value: v, label: `${fmt(n)}` })));
+  });
+  pick.addEventListener('change', () => { store.set(`filter.pick.${l.id}`, pick.value); input.value = ''; });
+  kids.append(h('div', { class: 'f-box' }, h('div', { class: 'f-line' }, icon('list', 14), pick, input, list), h('div', { class: 'f-line' }, chips, note)));
+  let key = '';
+  return () => {
+    const active = l.facets.flatMap((f) => [...(l.filter[f.id] ?? [])].map((v) => [f, v]));
+    note.textContent = l.filtered && l.loaded ? t('{n} shown', { n: fmt(l.shown()) }) : '';
+    const k = active.map(([f, v]) => `${f.id}=${v}`).join('|');
+    if (k === key) return;
+    key = k;
+    chips.replaceChildren(...active.map(([f, v]) => h('button', { class: 'chip f-chip', type: 'button', title: t('Remove filter'), onclick: () => {
+      l.setFilter(f.id, [...l.filter[f.id]].filter((x) => x !== v)); paintLayers();
+    } }, `${f.name}: ${f.show?.(v) ?? v}`, icon('x', 12))), ...(active.length > 1 ? [h('button', { class: 'chip f-chip', type: 'button', onclick: () => { l.clearFilter(); paintLayers(); } }, t('Clear all'))] : []));
+  };
 }
 
 function buildLayers() {
@@ -117,6 +156,7 @@ function buildSettings() {
   $('settings-list').append(
     row(t('Names on the map'), ...segmented(modes, () => names.mode, setNames)),
     row(t('Language'), ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
+    row(t('Borders'), ...segmented([['all', t('All'), t('Countries, states and regions')], ['countries', t('Countries only'), t('Only borders between countries, disputed ones dashed')], ['none', t('None')]], () => borders, setBorders)),
     row(t('Sidebar'), ...segmented([['left', t('Left')], ['right', t('Right')]], side, (v) => { store.set('side', v); applySide(); dispatchEvent(new Event('resize')); })),
     h('div', { class: 'set-label' }, t('Base map')));
   buildBasemaps();

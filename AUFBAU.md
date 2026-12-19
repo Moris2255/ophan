@@ -65,6 +65,10 @@ Wenn es sich bewährt hat, kann man es später fest einbauen (Punkt 2).
 5. Farbe der Gruppe in `web/js/config.js` bei `colors` festlegen.
 6. Einen Test in `test/ophan.test.js` ergänzen, wenn die Quelle etwas umrechnet (wie `parseNz` bei den Kameras).
 
+### Filter an einer Ebene
+
+Im Konstruktor `facets: [{ id, name: t('…'), get: (it) => Wert oder Liste, order?, show? }]` angeben, optional `filter: { id: ['Wert'] }` als Standard. Den Rest (Filterkasten, Chips, Speichern, KI-Werkzeug `filter_layer`) macht `Layer` (`passes()`, `setFilter()`, `facetValues()`) und `filterBox()` in `ui/sidebar.js`. Neue Eigenschaften kommen am besten schon vom Server (z. B. `enrich()` in `server/sources/aircraftdb.js` und `satinfo.js`).
+
 ### 3. Neue Kamera-Quelle
 
 In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(gruppe, id, name, lat, lon, { place, refresh, by, images, video, stream })` liefert, und sie unten in `SOURCES` eintragen. Gruppe in `web/js/layers/cameras.js` ergänzen.
@@ -92,6 +96,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 - **Benachrichtigungen:** Mods melden sich mit `ophan.notify(titel, text, { key, lat, lon })` (landet über `pushAlert()` in `web/js/ui/alerts.js` in der Glocke und als Windows-Benachrichtigung, je `key` höchstens alle 30 Minuten). Regelmäßig prüfen mit `ophan.every(sekunden, fn)`.
 - **Modell zum Herunterladen:** Eintrag in `CATALOG` (`server/ai.js`) mit Hugging-Face-Repo, Dateien, Größe und sha256.
 - **Andere Engine-Version:** `TAG` und die Prüfsummen in `ENGINES` (`server/ai.js`), aus den Releases von ggml-org/llama.cpp.
+- **Live-Ebenen für die KI:** `find_severe` (Unwetter + Luftraum), `filter_layer` / `list_filter_values` / `clear_filters` (alle Ebenen mit `facets`), `set_group`, `set_borders`, `nearest_camera`, `find_live_news` + `play_news` (`web/js/ui/news.js`, Server `server/sources/news.js`).
 - **Grenze:** Überblick über öffentliche Ereignisse ja, einzelne Menschen verfolgen oder erkennen nein. Das steht auch in der Anweisung an das Modell (`system()`).
 
 ### Sperre

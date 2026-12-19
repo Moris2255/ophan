@@ -45,12 +45,13 @@ export async function gps() {
 const MODE = {
   HIGHSPEED_RAIL: 'long', LONG_DISTANCE: 'long', NIGHT_RAIL: 'long',
   REGIONAL_RAIL: 'regio', REGIONAL_FAST_RAIL: 'regio', RAIL: 'regio',
-  METRO: 'city', SUBURBAN: 'city', SUBWAY: 'city', TRAM: 'city',
+  SUBURBAN: 'suburban', METRO: 'subway', SUBWAY: 'subway', TRAM: 'tram',
+  BUS: 'bus', COACH: 'coach', FERRY: 'ferry', // Fernbusse heißen bei Transitous COACH
 };
 
 // Manche Fahrpläne haben kaputte Streckenlinien (z. B. 22 km Linie zwischen zwei Nachbarhaltestellen der Tram).
 // Darauf würde der Zug mit 600 km/h durch die Stadt rasen. Dann lieber gerade von Halt zu Halt.
-const FASTEST = { long: 360, regio: 230, city: 130 }; // km/h, mehr fährt so ein Zug nicht
+const FASTEST = { long: 360, regio: 230, suburban: 160, subway: 130, tram: 100, bus: 130, coach: 130, ferry: 90, city: 130 }; // km/h, mehr fährt so ein Zug nicht
 const RAD = Math.PI / 180;
 const meters = (a1, o1, a2, o2) => {
   const x = Math.sin(((a2 - a1) * RAD) / 2) ** 2 + Math.cos(a1 * RAD) * Math.cos(a2 * RAD) * Math.sin(((o2 - o1) * RAD) / 2) ** 2;
@@ -127,7 +128,7 @@ export function mergeTrips(segments) {
 
 // Manche Verbünde melden Busse und U-Bahnen als Straßenbahn (z. B. VGN Nürnberg: Bus 36, 55, U2, U3 als TRAM).
 // Erkennen an der Haltestellen-Beschriftung („Bus“, „U-Bahn“) und daran, dass echte Straßenbahnen im
-// selben Landkreis eine Linienfarbe haben, die falschen aber nicht. Busse zeigen wir (noch) nicht.
+// selben Landkreis eine Linienfarbe haben, die falschen aber nicht. Solche Busse bekommen dann die Art BUS.
 export function fixModes(list) {
   const colored = new Set(list.filter((t) => t.mode === 'TRAM' && t.hint.color && t.hint.area).map((t) => t.hint.area));
   const out = [];
@@ -137,7 +138,8 @@ export function fixModes(list) {
       const d = [...hint.desc].join(' | ');
       const tram = /tram|straßenbahn|strassenbahn/i.test(d), bus = /(^|\| )bus\b/i.test(d);
       if (/u-bahn|metro|subway/i.test(d) || /^U\d+$/.test(t.name)) rest.mode = 'SUBWAY';
-      else if ((!hint.color && colored.has(hint.area)) || (bus && !tram)) continue; // ist ein Bus (einzelne Haltestellen heißen trotzdem mal „Tram“)
+      else if ((!hint.color && colored.has(hint.area)) || (bus && !tram)) rest.mode = 'BUS'; // einzelne Haltestellen heißen trotzdem mal „Tram“
+      rest.g = MODE[rest.mode];
     }
     out.push(rest);
   }
@@ -202,7 +204,7 @@ export function tripFromLeg(leg) {
 
 // Der Planer macht bei Startzeit in der Vergangenheit manchmal Schleifen (erst weg, dann zurück zum Start).
 // Deshalb: nur Züge (U-Bahn, Tram, Bus als Zubringer vorne und hinten weg), ab dem letzten Zug, der in Startnähe losfährt.
-const FEEDER = new Set(['SUBWAY', 'METRO', 'TRAM']);
+const FEEDER = new Set(['SUBWAY', 'METRO', 'TRAM', 'BUS', 'COACH', 'FERRY']);
 function trim(it, from) {
   let legs = it.legs.filter((l) => MODE[l.mode] && l.tripId);
   while (legs.length > 1 && FEEDER.has(legs[0].mode)) legs = legs.slice(1);

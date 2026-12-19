@@ -65,17 +65,29 @@ export async function frame(req, res, raw) {
   try { url = new URL(raw); } catch { throw Object.assign(new Error('Address missing'), { code: 400 }); }
   if (url.protocol !== 'https:' || !(await allowed(url))) throw Object.assign(new Error('not allowed'), { code: 403 });
   const range = req.headers.range;
-  const up = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.9', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
+  // Eigener Abbruch statt AbortSignal.timeout: 30 s bis zur Antwort, danach darf der Inhalt laufen, solange Daten kommen.
+  // Bricht der Betrachter ab (Fenster zu), wird auch der Abruf beendet. So landet nie ein Abbruch ungefangen im Hauptprozess.
+  const ac = new AbortController(), stop = () => ac.abort();
+  let timer = setTimeout(stop, 30000);
+  res.once('close', stop);
+  let up;
+  try {
+    up = await fetch(url, { signal: ac.signal, headers: { 'User-Agent': 'Ophan/0.9', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
+  } catch (err) { clearTimeout(timer); throw Object.assign(new Error(ac.signal.aborted ? 'Camera: no answer' : `Camera: ${err.message}`), { code: 504 }); }
   const type = up.headers.get('content-type') || '';
   if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Camera: HTTP ${up.status}`), { code: 502 });
   const head = { 'Content-Type': type, 'Cache-Control': 'no-store' };
   if (/mpegurl/i.test(type)) { // Playlist: alle Adressen darin zeigen ebenfalls auf diesen Server
-    const text = rewritePlaylist(await up.text(), url);
+    const text = rewritePlaylist(await up.text().finally(() => clearTimeout(timer)), url);
     res.writeHead(200, { ...head, 'Content-Length': Buffer.byteLength(text) });
     return res.end(text);
   }
   // ungepackt anfordern, sonst passt die weitergereichte Länge nicht zum entpackten Inhalt
   for (const k of ['content-length', 'content-range', 'accept-ranges']) if (up.headers.get(k) && !up.headers.get('content-encoding')) head[k] = up.headers.get(k);
   res.writeHead(up.status, head);
-  await pipeline(Readable.fromWeb(up.body), res);
+  const idle = () => { clearTimeout(timer); timer = setTimeout(stop, 30000); }; // 30 s ohne neue Daten = hängt
+  const body = Readable.fromWeb(up.body);
+  body.on('data', idle);
+  idle();
+  await pipeline(body, res).catch(() => { /* Betrachter weg oder Kamera hängt: nichts mehr zu tun */ }).finally(() => clearTimeout(timer));
 }

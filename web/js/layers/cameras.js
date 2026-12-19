@@ -1,7 +1,7 @@
 // EBENE: ÖFFENTLICHE KAMERAS (nur offiziell von Behörden veröffentlichte)
 import { CONFIG } from '../config.js';
 import { tile } from '../symbols.js';
-import { api, coord } from '../util.js';
+import { api, coord, distance } from '../util.js';
 import { Layer, poll } from './layer.js';
 import { t } from '../i18n.js';
 
@@ -18,13 +18,33 @@ class Cameras extends Layer {
   details(it) {
     return {
       title: it.name, subtitle: it.place,
-      head: [[t('Operator'), it.by], [t('Location'), coord(it.lat, it.lon)]],
+      head: [[t('Operator'), it.by], [t('Kind'), kindsOf(it).join(', ')], [t('Location'), coord(it.lat, it.lon)]],
       rows: [],
       media: it.images.length || it.stream || it.video ? { ...it, analyse: true } : null,
       mediaTitle: it.stream ? t('Live video') : t('Camera image'),
     };
   }
 }
+
+// Art der Kamera: bei Windy aus den Kategorien, sonst aus Quelle und Namen. Alle Behörden-Quellen sind Verkehrskameras.
+const WINDY_KIND = { traffic: 'Road / traffic', city: 'City', square: 'City', building: 'City', beach: 'Beach', coast: 'Beach', mountain: 'Mountain', forest: 'Landscape', landscape: 'Landscape', meteo: 'Weather', airport: 'Airport', harbor: 'Harbor / port', marina: 'Harbor / port', lake: 'Lake / river', river: 'Lake / river', sportArea: 'Sports', resort: 'Resort', camping: 'Resort', island: 'Beach', golf: 'Sports', village: 'City', park: 'Landscape', water: 'Lake / river', indoor: 'Indoor', underwater: 'Underwater', animals: 'Animals', bridge: 'Bridge', observatory: 'Weather', pool: 'Sports' };
+export function kindsOf(it) {
+  if (it.cats?.length) return [...new Set(it.cats.map((c) => WINDY_KIND[c]).filter(Boolean))].map((k) => t(k));
+  const n = `${it.name} ${it.place}`;
+  const out = [];
+  if (/bridge|brücke|bro\b/i.test(n)) out.push(t('Bridge'));
+  if (/tunnel/i.test(n)) out.push(t('Tunnel'));
+  if (/border|grenz|port of entry|crossing/i.test(n)) out.push(t('Border crossing'));
+  if (/pass\b|summit|mountain|mt\.?\s/i.test(n)) out.push(t('Mountain'));
+  if (/ferry|harbou?r|port\b/i.test(n)) out.push(t('Harbor / port'));
+  out.push(it.g === 'london' || it.g === 'seattle' ? t('City') : /\b(I-|US-?\d|SR-?\d|Hwy|Highway|Route|A\d|M\d|E\d|Autobahn|motorway|freeway|interstate)/i.test(n) ? t('Highway') : t('Road / traffic'));
+  return out;
+}
+export const CAMERA_FACETS = [
+  { id: 'kind', name: t('Kind'), get: kindsOf },
+  { id: 'video', name: t('Picture'), get: (it) => (it.stream ? t('Live video') : it.video ? t('Short clips') : t('Still images')) },
+  { id: 'place', name: t('Place'), get: (it) => it.place?.split(', ').filter(Boolean) },
+];
 
 const image = tile('cctv', CONFIG.colors.cameras);
 // Eine Gruppe je Quelle (gleiche ids wie in server/sources/cameras.js). Quellen mit Schlüssel bleiben leer, bis einer da ist.
@@ -39,8 +59,24 @@ const GROUPS = [
   ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'],
 ];
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
-export default new Cameras({
-  id: 'cameras', name: t('Public cameras'), icon: 'cctv', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
+// Nächste Kamera zu einem Ort (für „Kamera in der Nähe“ bei Zügen, Bussen, Schiffen, tief fliegenden Flugzeugen).
+// Es wird nur der Ort verglichen, niemand wird erkannt oder über Kameras hinweg verfolgt.
+export function nearestCamera(lat, lon, maxKm = 3) {
+  const layer = cameras;
+  let best = null, bestD = maxKm * 1000;
+  const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
+  for (const c of layer.items.values()) {
+    if (Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
+    if (!layer.groups.get(c.g).on || !(c.images.length || c.stream || c.video || c.lookup)) continue;
+    const d = distance(lat, lon, c.lat, c.lon);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best && { cam: best, m: Math.round(bestD) };
+}
+
+const cameras = new Cameras({
+  id: 'cameras', name: t('Public cameras'), icon: 'cctv', facets: CAMERA_FACETS, moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
   sources: GROUPS.map(([id]) => `cam-${id}`),
   groups: GROUPS.map(([id, name]) => group(id, name)),
 });
+export default cameras;

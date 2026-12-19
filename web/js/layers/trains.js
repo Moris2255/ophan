@@ -106,12 +106,20 @@ class Trains extends Layer {
 }
 
 const { colors } = CONFIG;
-const group = (id, name, color) => ({ id, name, color, image: tile('train-front', color) });
+const group = (id, name, color, sym = 'train-front') => ({ id, name, color, image: tile(sym, color) });
 export default new Trains({
-  id: 'trains', name: t('Trains'), icon: 'train-front', sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
+  id: 'trains', name: t('Trains & public transport'), icon: 'train-front', facets: [
+    { id: 'line', name: t('Line'), get: (it) => it.name },
+    { id: 'operator', name: t('Operator'), get: (it) => it.op },
+  ], sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,
   groups: [
     group('long', t('Long distance'), colors.trains),
     group('regio', t('Regional'), colors.trainsRegio),
-    group('city', t('Metro, suburban, tram'), colors.trainsCity),
+    group('suburban', t('Suburban (S-Bahn)'), colors.trainsSuburban),
+    group('subway', t('Subway / metro'), colors.trainsSubway, 'train-front-tunnel'),
+    group('tram', t('Tram'), colors.trainsTram, 'tram-front'),
+    group('bus', t('Bus'), colors.bus, 'bus'),
+    group('coach', t('Long-distance bus'), colors.coach, 'bus'),
+    group('ferry', t('Ferry'), colors.ferry, 'ship'),
   ],
 });

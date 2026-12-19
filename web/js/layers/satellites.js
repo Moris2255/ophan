@@ -42,7 +42,7 @@ class Satellites extends Layer {
       const ids = new Set(d.list.map((s) => s.id));
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       this.frame = null;
-      d.list.forEach((s, index) => this.put(s.id, { id: s.id, name: s.name, g: s.g, index, year: s.l1.slice(9, 11) }));
+      d.list.forEach((s, index) => { const { l1, l2, ...rest } = s; this.put(s.id, { ...rest, index, year: l1.slice(9, 11) }); });
       worker.postMessage({ type: 'load', list: d.list });
       this.ask();
     });
@@ -92,6 +92,13 @@ class Satellites extends Layer {
         [t('Orbital period'), it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
         [t('Inclination'), it.incl != null ? `${fmt(it.incl, 1)}°` : null],
         [t('Launched'), String(year < 57 ? 2000 + year : 1900 + year)],
+        [t('Owner'), it.owner],
+        [t('Operator'), it.operator],
+        [t('Purpose'), [it.purpose, it.detail].filter(Boolean).join(' · ')],
+        [t('Users'), it.users],
+        [t('Manufacturer'), [it.maker, it.makerCountry && `(${it.makerCountry})`].filter(Boolean).join(' ')],
+        [t('Orbit'), it.orbit],
+        [t('Launch vehicle'), it.rocket],
         [t('NORAD ID'), it.id],
       ],
     };
@@ -105,8 +112,20 @@ class Satellites extends Layer {
 }
 
 const { colors } = CONFIG;
+// Zweck „Earth Observation/Navigation“ zählt bei beiden
+const split = (v) => (v ? v.split('/').map((x) => x.trim()).filter(Boolean) : []);
+export const SAT_FACETS = [
+  { id: 'owner', name: t('Owner (country)'), get: (it) => it.owner },
+  { id: 'operator', name: t('Operator'), get: (it) => it.operator },
+  { id: 'purpose', name: t('Purpose'), get: (it) => split(it.purpose) },
+  { id: 'users', name: t('Users'), get: (it) => split(it.users) },
+  { id: 'maker', name: t('Manufacturer'), get: (it) => it.maker },
+  { id: 'orbit', name: t('Orbit'), get: (it) => it.orbit },
+  { id: 'rocket', name: t('Launch vehicle'), get: (it) => it.rocket },
+  { id: 'year', name: t('Launch year'), get: (it) => { const y = Number(it.year); return String(y < 57 ? 2000 + y : 1900 + y); } },
+];
 const layer = new Satellites({
-  id: 'satellites', name: t('Satellites'), icon: 'satellite', sources: ['celestrak'], size: 8, labelDistance: 1, focus: 0,
+  id: 'satellites', name: t('Satellites'), icon: 'satellite', sources: ['celestrak', 'satcat'], facets: SAT_FACETS, size: 8, labelDistance: 1, focus: 0,
   groups: [
     { id: 'station', name: t('Space stations and capsules'), color: colors.station },
     { id: 'nav', name: 'Navigation (GPS, Galileo …)', color: colors.nav },

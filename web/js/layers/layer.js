@@ -18,9 +18,11 @@ export function setNames(mode) { names.mode = mode; store.set('names', mode); }
 
 export class Layer {
   // groups: [{ id, name, color, image?, on? }]
-  constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000 }) {
-    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt });
+  // facets: Filter nach Eigenschaften [{ id, name, get(it) → Wert oder Liste }]. Innerhalb einer Eigenschaft ODER, zwischen ihnen UND.
+  constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {} }) {
+    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets });
     const saved = store.get(`layer.${id}`, {});
+    this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(v)]));
     this.on = saved.on ?? CONFIG.layersOn[id] ?? true;
     this.groups = new Map(groups.map((g) => [g.id, { on: true, ...g, ...(g.id in (saved.groups ?? {}) && { on: saved.groups[g.id] }), count: 0 }]));
     this.items = new Map();
@@ -31,7 +33,34 @@ export class Layer {
   }
 
   get count() { return this.items.size; }
-  visible(it) { return this.on && this.groups.get(it.g).on; }
+  visible(it) { return this.on && this.groups.get(it.g).on && this.passes(it); }
+  passes(it) {
+    for (const f of this.facets) {
+      const want = this.filter[f.id];
+      if (!want?.size) continue;
+      const v = f.get(it), list = Array.isArray(v) ? v : [v];
+      if (!list.some((x) => x != null && x !== '' && want.has(String(x)))) return false;
+    }
+    return true;
+  }
+  get filtered() { return Object.values(this.filter).some((s) => s.size); }
+  shown() { let n = 0; for (const it of this.items.values()) if (this.groups.get(it.g).on && this.passes(it)) n++; return n; }
+  setFilter(id, values) {
+    const list = (values ?? []).map(String).filter(Boolean);
+    if (list.length) this.filter[id] = new Set(list); else delete this.filter[id];
+    this.refresh();
+  }
+  clearFilter() { this.filter = {}; this.refresh(); }
+  // Alle Werte einer Eigenschaft mit Anzahl, häufigste zuerst
+  facetValues(id) {
+    const f = this.facets.find((x) => x.id === id), count = new Map();
+    if (!f) return [];
+    for (const it of this.items.values()) {
+      const v = f.get(it);
+      for (const x of Array.isArray(v) ? v : [v]) if (x != null && x !== '') count.set(String(x), (count.get(String(x)) ?? 0) + 1);
+    }
+    return [...count].sort((a, b) => (f.order ? f.order(a[0], b[0]) : 0) || b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
 
   // ---------- Ein- und Ausschalten ----------
   setOn(on) { this.on = on; this.refresh(); }
@@ -41,7 +70,7 @@ export class Layer {
   }
   setGroup(id, on) { this.groups.get(id).on = on; this.refresh(); }
   refresh() {
-    store.set(`layer.${this.id}`, { on: this.on, groups: Object.fromEntries([...this.groups.values()].map((g) => [g.id, g.on])) });
+    store.set(`layer.${this.id}`, { on: this.on, groups: Object.fromEntries([...this.groups.values()].map((g) => [g.id, g.on])), filter: Object.fromEntries(Object.entries(this.filter).map(([k, v]) => [k, [...v]])) });
     this.symbols.show = this.on;
     if (this.labels) this.labels.show = this.on;
     for (const it of this.items.values()) if (it.mark) it.mark.show = this.visible(it);
@@ -54,6 +83,7 @@ export class Layer {
     if (this.visible(it)) return;
     this.on = true;
     this.groups.get(it.g).on = true;
+    if (!this.passes(it)) this.filter = {}; // ein Filter darf das Gesuchte nicht verstecken
     this.refresh();
   }
 

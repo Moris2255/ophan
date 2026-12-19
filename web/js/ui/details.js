@@ -3,6 +3,7 @@ import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
 import { createMedia } from './media.js';
+import cameras, { nearestCamera } from '../layers/cameras.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ function paint() {
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
   const d = layer.details(it);
+  if (!d.media) nearby(layer, it, d);
   $('d-title').textContent = d.title;
   $('d-sub').textContent = d.subtitle ?? '';
   if ($('d-icon').dataset.icon !== layer.icon) { $('d-icon').dataset.icon = layer.icon; $('d-icon').replaceChildren(icon(layer.icon, 28)); }
@@ -38,7 +40,7 @@ function paint() {
   if (!$('d-link').hidden) $('d-link').href = d.link;
   $('sec-media').hidden = !d.media;
   $('media-title').textContent = d.mediaTitle ?? t('Image');
-  const key = d.media ? `${layer.id}/${it.id}/${d.media.images?.[0]?.url ?? ''}` : null;
+  const key = d.media ? `${layer.id}/${it.id}/${d.media.id ?? ''}/${d.media.images?.[0]?.url ?? ''}` : null;
   if (key !== mediaKey) {
     media?.stop();
     mediaKey = key;
@@ -46,6 +48,25 @@ function paint() {
     $('media-slot').replaceChildren(...(media ? [media.el] : []));
   }
 }
+
+// Kamera in der Nähe (bis 3 km) für alles, was sich am Boden oder tief bewegt. Nur alle 5 s neu suchen.
+let near = { key: '', at: 0, hit: null };
+function nearby(layer, it, d) {
+  const low = layer.id === 'flights' ? it.ground || it.alt < 1500 : ['trains', 'ships'].includes(layer.id);
+  if (!low || !cameras.on) return;
+  const key = `${layer.id}/${it.id}`, now = Date.now();
+  if (near.key !== key || now - near.at > 5000) {
+    const lat = it.lat2 ?? it.lat, lon = it.lon2 ?? it.lon;
+    near = { key, at: now, hit: lat != null ? nearestCamera(lat, lon, 3) : null };
+    const c = near.hit?.cam;
+    if (c?.lookup && !c.images.length && !c.looking) { c.looking = true; cameras.load(c).catch(() => {}).finally(() => { c.looking = false; }); }
+  }
+  const h = near.hit;
+  if (!h || !(h.cam.images.length || h.cam.stream || h.cam.video)) return;
+  d.media = { ...h.cam, analyse: true };
+  d.mediaTitle = t('Nearest camera: {name} ({m} m)', { name: h.cam.name, m: h.m });
+}
+export const nearestShown = () => near.hit; // für Tests und die KI
 
 function section(id) { // auf- und zuklappbar, merkt sich den Zustand
   const sec = $(id), btn = sec.querySelector('.sec-head'), body = sec.querySelector('.sec-body');

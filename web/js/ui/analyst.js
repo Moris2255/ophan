@@ -5,7 +5,7 @@
 // Ideenbauer: Ideen werden zu Mods (Karten-Skripte im Programme-Ordner). Die KI baut, testet und bessert nach,
 // bis der Mod läuft (Dranbleiben). Modus oben im Eingabefeld: nur Analyst, beides, nur Ideen.
 import { flyTo } from '../control.js';
-import { getView } from '../globe.js';
+import { borders, getView, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select, selection } from '../selection.js';
@@ -17,6 +17,8 @@ import { lang, t } from '../i18n.js';
 import { findObjects } from './search.js';
 import { describe, refreshAlerts } from './alerts.js';
 import { openSettings, paintLayers } from './sidebar.js';
+import { kindsOf, nearestCamera } from '../layers/cameras.js';
+import { openNews, play as playNews, searchNews } from './news.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_STEPS = 20, MAX_BUILD_STEPS = 20;
@@ -30,15 +32,26 @@ const layerById = (id) => layers.find((l) => l.id === id);
 const brief = (layer, it) => {
   const [lat, lon] = pos(it), out = { layer: layer.id, id: it.id, name: layer.resultName?.(it) ?? layer.label(it) ?? String(it.id) };
   if (lat != null) Object.assign(out, { lat: +lat.toFixed(3), lon: +lon.toFixed(3) });
-  if (layer.id === 'flights') Object.assign(out, { type: it.desc || it.type || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
+  if (layer.id === 'flights') Object.assign(out, { type: it.model || it.desc || it.type || undefined, maker: it.maker || undefined, airline: it.airline?.[0] || it.airline || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
+  if (layer.id === 'satellites') Object.assign(out, { owner: it.owner || undefined, operator: it.operator || undefined, purpose: it.purpose || undefined, maker: it.maker || undefined, orbit: it.orbit || undefined });
+  if (layer.id === 'severe') Object.assign(out, { kind: it.g, severity: it.sev, area: it.area?.slice(0, 120), from: it.from ? new Date(it.from).toISOString().slice(0, 16) : undefined, until: it.to ? new Date(it.to).toISOString().slice(0, 16) : undefined, source: it.src });
   if (layer.id === 'ships') Object.assign(out, { speed_kn: it.sog, type_code: it.type });
-  if (layer.id === 'cameras') Object.assign(out, { place: it.place });
+  if (layer.id === 'cameras') Object.assign(out, { place: it.place, kind: kindsOf(it).join(', ') || undefined });
   if (layer.id === 'trains' && !it.gps) {
     const s = it.segs?.findLast((x) => x.dep <= Date.now()) ?? it.segs?.[0];
     Object.assign(out, { kind: it.mode?.toLowerCase(), next_stop: s?.to, delay_min: it.live && s ? Math.round((s.arr - s.sArr) / 60e3) : 'no live data' });
   }
   return out;
 };
+
+const FACET_TEXT = () => layers.filter((l) => l.facets.length).map((l) => `${l.id}: ${l.facets.map((f) => f.id).join(', ')}`).join('; ');
+const RANK = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
+const facetOf = (l, id) => l?.facets.find((f) => f.id === id || f.name.toLowerCase() === String(id).toLowerCase());
+// Werte unscharf zuordnen: genau, sonst ohne Groß/klein, sonst „enthält“
+function fuzzy(l, f, v) {
+  const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase();
+  return all.find((x) => x === v) ?? all.find((x) => x.toLowerCase() === low) ?? all.filter((x) => x.toLowerCase().includes(low));
+}
 
 const TOOLS = [
   ['view_summary', 'What is on screen right now: map center, visible radius, and per layer how many objects are visible with a few examples.', {}],
@@ -58,6 +71,18 @@ const TOOLS = [
   ['select_object', 'Open the info panel of one object and move the camera to it.', { layer: { type: 'string', enum: layers.map((l) => l.id) }, id: { type: 'string' } }, ['layer', 'id']],
   ['get_selection', 'Details of the object the user has selected right now.', {}],
   ['set_layer', 'Show or hide a whole layer.', { layer: { type: 'string', enum: layers.map((l) => l.id) }, on: { type: 'boolean' } }, ['layer', 'on']],
+  ['find_severe', 'Live severe weather and official warnings (layer "severe"): tornadoes and tornado warnings, hurricanes, thunderstorms, floods, storms, snow, heat, volcanoes, droughts, and restricted airspace areas (FAA TFR, e.g. military exercises, VIP visits, rocket launches). Sources NWS/SPC/NHC (USA), DWD (Germany), GDACS (world), FAA. Returns the strongest first; select_object shows one on the map.', {
+    kind: { type: 'string', enum: ['tornado', 'tropical', 'thunder', 'flood', 'wind', 'winter', 'heat', 'volcano', 'drought', 'fog', 'airspace', 'other'] },
+    min_severity: { type: 'string', enum: ['Extreme', 'Severe', 'Moderate', 'Minor'], description: 'default Minor (all)' }, query: { type: 'string', description: 'words in title, area or country, e.g. Oklahoma or Bayern' } }],
+  ['filter_layer', 'Filter a layer by its properties so only matching objects stay on the map, e.g. flights by airline/maker/model, satellites by owner/purpose (kinds like trains vs. buses: use set_group). Several values of one property = any of them. Empty values removes that property filter. Call list_filter_values first if unsure about the exact spelling.', {
+    layer: { type: 'string', enum: layers.filter((l) => l.facets.length).map((l) => l.id) }, property: { type: 'string', description: FACET_TEXT() }, values: { type: 'array', items: { type: 'string' } } }, ['layer', 'property']],
+  ['list_filter_values', 'Most common values of a layer property among the loaded objects, with counts (also answers "how many Lufthansa planes are in the air").', { layer: { type: 'string' }, property: { type: 'string' }, contains: { type: 'string', description: 'only values containing this text' } }, ['layer', 'property']],
+  ['clear_filters', 'Remove all property filters of a layer.', { layer: { type: 'string' } }, ['layer']],
+  ['set_group', 'Show or hide one group of a layer, e.g. trains: long, regio, suburban, subway, tram, bus, coach, ferry; severe: tornado, airspace, radar (rain radar) …', { layer: { type: 'string' }, group: { type: 'string' }, on: { type: 'boolean' } }, ['layer', 'group', 'on']],
+  ['set_borders', 'Which borders the map shows: all (countries, states, regions), countries (only borders between countries, disputed ones dashed), none.', { mode: { type: 'string', enum: ['all', 'countries', 'none'] } }, ['mode']],
+  ['nearest_camera', 'Closest public webcam to a place, coordinates or the selected object (within max_km, default 5). Opens it when found.', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, max_km: { type: 'number' } }],
+  ['find_live_news', 'Live news channels and the latest reports of official news broadcasters on YouTube (DW, BBC, Al Jazeera, France 24, tagesschau, NHK …, many languages). With a topic it finds matching recent reports and, if the user has a YouTube key, live streams on that topic. Opens the news window.', { topic: { type: 'string' }, lang: { type: 'string', enum: ['', 'en', 'de', 'fr', 'es', 'ar', 'ja'] } }],
+  ['play_news', 'Play one result of find_live_news in the news window: give video (id) for a report or live stream, or channel_id for the channel\'s current live stream.', { video: { type: 'string' }, channel_id: { type: 'string' }, title: { type: 'string' } }],
   ['list_alerts', 'Current alerts under the bell: emergency squawks, strong earthquakes, disasters, and hits of the user\'s watches.', {}],
   ['add_watch', 'Create a watch that is checked every minute; hits appear under the bell. aircraft needs lat/lon (use find_place first). quake/disaster can be worldwide or limited by lat/lon/radius_km.', {
     type: { type: 'string', enum: ['aircraft', 'quake', 'disaster'] }, title: { type: 'string', description: 'short name shown to the user' }, place: { type: 'string', description: 'name of the place, always set it when lat/lon are given' },
@@ -142,6 +167,70 @@ const RUN = {
     if (!l) return { error: 'unknown layer' };
     l.setOn(!!on); paintLayers();
     return { ok: true };
+  },
+  find_severe({ kind, min_severity = 'Minor', query }) {
+    const l = layerById('severe'), max = RANK[min_severity] ?? 3, q = query?.toLowerCase();
+    if (!l.on) { l.setOn(true); paintLayers(); }
+    const list = [...l.items.values()].filter((it) => (!kind || it.g === kind) && (RANK[it.sev] ?? 4) <= max
+      && (!q || `${it.title} ${it.area} ${it.country} ${it.head ?? ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => (RANK[a.sev] ?? 4) - (RANK[b.sev] ?? 4) || (b.from ?? 0) - (a.from ?? 0));
+    // Was gefunden wird, soll auch auf der Karte zu sehen sein
+    if (kind) { l.groups.get(kind).on = true; }
+    const want = l.filter.severity;
+    if (want && list.some((it) => !want.has(it.sev))) l.setFilter('severity', Object.keys(RANK).filter((k) => RANK[k] <= max));
+    else l.refresh();
+    paintLayers();
+    if (!l.count) return { error: 'warnings not loaded yet, try again in a few seconds' };
+    return { found: list.length, list: list.slice(0, 15).map((it) => brief(l, it)), note: list.length ? undefined : 'nothing like that is active right now' };
+  },
+  filter_layer({ layer, property, values = [] }) {
+    const l = layerById(layer), f = facetOf(l, property);
+    if (!f) return { error: `unknown property, use one of: ${l?.facets.map((x) => x.id).join(', ') || FACET_TEXT()}` };
+    const exact = [], unknown = [];
+    for (const v of [values].flat()) { const m = fuzzy(l, f, v); if (Array.isArray(m)) (m.length ? exact.push(...m.slice(0, 20)) : unknown.push(v)); else exact.push(m); }
+    if (values.length && !exact.length) return { error: 'no loaded object has these values', unknown, examples: l.facetValues(f.id).slice(0, 15).map(([v]) => v) };
+    if (!l.on) l.setOn(true);
+    l.setFilter(f.id, exact); paintLayers();
+    return { ok: true, filter: exact, unknown: unknown.length ? unknown : undefined, shown: l.shown(), loaded: l.count };
+  },
+  list_filter_values({ layer, property, contains }) {
+    const l = layerById(layer), f = facetOf(l, property);
+    if (!f) return { error: `unknown property, use one of: ${l?.facets.map((x) => x.id).join(', ') || FACET_TEXT()}` };
+    const c = contains?.toLowerCase();
+    return l.facetValues(f.id).filter(([v]) => !c || v.toLowerCase().includes(c)).slice(0, 30).map(([value, count]) => ({ value, count }));
+  },
+  clear_filters({ layer }) { const l = layerById(layer); if (!l) return { error: 'unknown layer' }; l.clearFilter(); paintLayers(); return { ok: true, shown: l.shown() }; },
+  set_group({ layer, group, on }) {
+    const l = layerById(layer), g = l?.groups.get(group);
+    if (!g) return { error: `unknown group, use one of: ${l ? [...l.groups.keys()].join(', ') : 'layer not found'}` };
+    g.on = !!on; if (on && !l.on) l.on = true;
+    l.refresh(); paintLayers();
+    return { ok: true };
+  },
+  set_borders({ mode }) { setBorders(mode); paintLayers(); return { ok: true, borders }; },
+  async nearest_camera({ place, lat, lon, max_km = 5 }) {
+    if (place && (lat == null || lon == null)) { const [p] = await findPlace(place); if (!p) return { error: 'place not found' }; ({ lat, lon } = p); }
+    if (lat == null || lon == null) { const { layer, it } = selection; if (!it) return { error: 'give place, lat/lon or select something' }; [lat, lon] = pos(it); void layer; }
+    const cams = layerById('cameras');
+    if (!cams.on) { cams.setOn(true); paintLayers(); }
+    const c = nearestCamera(lat, lon, max_km);
+    if (!c) return { found: false, note: `no public camera within ${max_km} km (cameras are loaded for the part of the world on screen)` };
+    await select(cams, c.cam); focus();
+    return { found: true, ...brief(cams, c.cam), distance_m: Math.round(c.m) };
+  },
+  async find_live_news({ topic = '', lang: l = '' }) {
+    const d = await searchNews(topic, l);
+    openNews({ q: topic, lang: l });
+    return {
+      live: d.live?.slice(0, 8).map((v) => ({ video: v.video, title: v.title, channel: v.channel })),
+      reports: d.videos.slice(0, 10).map((v) => ({ video: v.video, title: v.title, channel: v.channel, date: new Date(v.t).toISOString().slice(0, 10) })),
+      channels: topic ? undefined : d.channels.map((c) => ({ channel_id: c.id, name: c.name, lang: c.lang })),
+      live_search: d.hasKey ? 'on' : 'off (needs a free YouTube key in Settings → Sources; reports and channel live streams work without)',
+    };
+  },
+  play_news({ video, channel_id, title }) {
+    if (!video && !channel_id) return { error: 'give video or channel_id' };
+    return { ok: true, playing: playNews({ video, channelId: channel_id, title }) };
   },
   async list_alerts() {
     const { list } = await api('/api/alerts');
@@ -328,10 +417,12 @@ const BUILD_RULES = `Building a mod: write the code, call build_mod, read the te
 When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
 ${MOD_API}`;
 
-const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains, satellites, public webcams and alerts (emergency squawks, earthquakes, disasters).
+const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains and buses, satellites, severe weather warnings, public webcams, live news and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
+Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, webcams (kind: highway, city …), live news channels.
+For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For live TV news on a topic use find_live_news, then play_news.
 For a train or connection between two places ("the train from A to B") use find_trains, not web search.
 Ships move only over water. For any ship or fleet route (past, current or planned) use sea_route, never a draw_on_map line between ports. First get the ship's facts from sources (web_search kind wikipedia: displacement, draft, length, speed) and pass draft_m and speed_kn. In the answer name displacement and draft and say whether the water on the way is deep enough. For sea depth or terrain height use elevation.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
@@ -419,7 +510,7 @@ async function ask(text) {
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
   find_trains: 'Looking up trains…', sea_route: 'Planning the sea route…', elevation: 'Checking depth and height…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
-  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
+  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
 // ---------- Oberfläche ----------

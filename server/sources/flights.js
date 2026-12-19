@@ -2,6 +2,7 @@
 // Weltweit: OpenSky (ohne Konto ca. 100 Abrufe am Tag, darum nur alle 15 Minuten).
 // Rund um die Kamera: adsb.lol, Ersatz adsb.fi (alle paar Sekunden).
 import { cached, get, report } from '../util.js';
+import { enrich } from './aircraftdb.js';
 
 const FT = 0.3048, KT = 0.514444;
 report('opensky', { name: 'OpenSky Network', what: 'Flights worldwide', every: 'every 15 min', link: 'https://opensky-network.org' });
@@ -17,7 +18,7 @@ export async function world() {
   }, { disk: true, retry: 5 * 60e3 }).catch((err) => { report('opensky', { ok: false, error: err.message }); throw err; });
   const error = e.error && (e.error.message === 'HTTP 429' ? 'Daily limit reached, keeping the last data' : e.error.message);
   report('opensky', { ok: !error, last: e.time, count: e.value.length, error });
-  return { time: e.time, list: e.value };
+  return { time: e.time, list: enrich(e.value) };
 }
 
 export function normalize(d) {
@@ -45,7 +46,7 @@ export async function near(lat, lon, radiusNm) {
     throw error;
   }, { retry: 10000 }).catch((err) => { report('adsb', { ok: false, error: err.message }); throw err; });
   report('adsb', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
-  return { time: e.time, lat: +la, lon: +lo, r, list: e.value };
+  return { time: e.time, lat: +la, lon: +lo, r, list: enrich(e.value) };
 }
 
 // Zusatzinfos zum angeklickten Flugzeug: Strecke, Airline, Foto.

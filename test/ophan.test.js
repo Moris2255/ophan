@@ -46,11 +46,10 @@ test('Satelliten: Gruppen, schöne Namen, keine doppelten ISS-Module', () => {
   assert.deepEqual(list.map((s) => [s.name, s.g]), [['ISS', 'station'], ['ISS OBJECT YM', 'other'], ['STARLINK-1', 'starlink'], ['GPS BIIR-2', 'nav'], ['NOAA 19', 'earth']]);
 });
 
-test('Züge: Abschnitte einer Fahrt werden sortiert, Busse und GPS-Doppelte fliegen raus', () => {
+test('Züge: Abschnitte einer Fahrt werden sortiert, Busse bleiben als Bus, GPS-Doppelte und Fußwege fliegen raus', () => {
   const seg = (id, mode, dep, name) => ({ trips: [{ tripId: id, routeShortName: name }], mode, polyline: '_p~iF~ps|U_ulL', from: { name: 'A' }, to: { name: 'B' }, departure: dep, arrival: dep, scheduledArrival: dep });
-  const list = mergeTrips([seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T11:00Z', 'RB45 (29427)'), seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T10:00Z', 'RB45 (29427)'), seg('b', 'BUS', '2026-01-01T10:00Z', '7'), seg('x_us-Amtrak_2', 'LONG_DISTANCE', '2026-01-01T10:00Z', '2')]);
-  assert.equal(list.length, 1);
-  assert.equal(list[0].name, 'RB45');
+  const list = mergeTrips([seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T11:00Z', 'RB45 (29427)'), seg('x_de-DELFI_1', 'REGIONAL_RAIL', '2026-01-01T10:00Z', 'RB45 (29427)'), seg('b', 'BUS', '2026-01-01T10:00Z', '7'), seg('x_us-Amtrak_2', 'LONG_DISTANCE', '2026-01-01T10:00Z', '2'), seg('w', 'WALK', '2026-01-01T10:00Z', '')]);
+  assert.deepEqual(list.map((x) => `${x.name}:${x.g}`), ['RB45:regio', '7:bus']);
   assert.ok(list[0].segs[0].dep < list[0].segs[1].dep);
 });
 
@@ -74,7 +73,8 @@ test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () =>
   assert.equal(trip.name, 'RE19');
   assert.deepEqual(trip.segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'C']]);
   assert.equal(trip.segs[1].dep, Date.parse('2026-01-01T10:10:00Z'));
-  assert.equal(tripFromLeg({ mode: 'BUS', tripId: 'x' }), null);
+  assert.equal(tripFromLeg({ mode: 'WALK', tripId: 'x' }), null);
+  assert.equal(tripFromLeg({ mode: 'BUS', tripId: 'b', from: st('A', 49.4, null, '2026-01-01T10:00:00Z'), to: st('B', 49.5, '2026-01-01T10:09:00Z', null) }).g, 'bus');
 });
 
 test('Züge: Abschnitte werden nahtlos, Abschnitte ohne Fahrzeit angehängt', () => {
@@ -101,11 +101,11 @@ test('Seeweg: Träger nicht durch Panama, über die Datumsgrenze, nie über Land
   assert.ok(!deep.passages.includes('Suez Canal') && deep.passages.includes('Cape of Good Hope'), JSON.stringify(deep.passages));
 });
 
-test('Bahnen: als Straßenbahn gemeldete Busse und U-Bahnen werden richtig erkannt', async () => {
+test('Bahnen: als Straßenbahn gemeldete Busse und U-Bahnen werden richtig gekennzeichnet', async () => {
   const { fixModes } = await import('../server/sources/trains.js');
   const t = (name, color, desc, area = '09564') => ({ name, mode: 'TRAM', hint: { color, desc: new Set(desc), area } });
   const out = fixModes([t('4', true, ['Straßenbahn']), t('36', false, []), t('55', false, ['Bus']), t('U2', true, ['U-Bahn']), t('M10', false, [], '11000'), t('7', false, ['Bus', 'Tram'], '05315')]);
-  assert.deepEqual(out.map((x) => `${x.name}:${x.mode}`), ['4:TRAM', 'U2:SUBWAY', 'M10:TRAM', '7:TRAM']);
+  assert.deepEqual(out.map((x) => `${x.name}:${x.mode}:${x.g}`), ['4:TRAM:tram', '36:BUS:bus', '55:BUS:bus', 'U2:SUBWAY:subway', 'M10:TRAM:tram', '7:TRAM:tram']);
   assert.ok(out.every((x) => !('hint' in x)));
 });
 
@@ -272,4 +272,93 @@ test('Oberfläche: alle Skripte sind gültiges JavaScript', async () => {
   const files = fs.readdirSync('web/js', { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => path.join('web/js', f));
   assert.ok(files.length > 20);
   for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' });
+});
+
+// ---------- 0.9.5: Filter-Daten, Unwetter, Nachrichten, Bewegung ----------
+test('Flugzeug-Datenbank: Hersteller und Modell aus der Beschreibung, Suche nach Transponder', async () => {
+  const { splitDesc, parseDb, lookup, parseAirlines } = await import('../server/sources/aircraftdb.js');
+  assert.deepEqual(splitDesc('BOEING 737-800'), { maker: 'Boeing', model: 'Boeing 737-800' });
+  assert.equal(splitDesc('PILATUS PC-12').maker, 'Pilatus');
+  assert.equal(splitDesc('A320').maker, '');
+  const d = parseDb(['3C60D6;D-ABCD;B738;00;BOEING 737-800', '4B1805;HB-FXA;PC12;00;PILATUS PC-12', '3C0001;D-EFGH;B738;00;BOEING 737-8K5', 'kaputt'].join('\n'));
+  assert.equal(lookup(d, '3c60d6').model, 'Boeing 737-800');
+  assert.equal(lookup(d, '3C0001').model, 'Boeing 737-8K5'); // Untervariante bleibt
+  assert.equal(lookup(d, '4B1805').code, 'PC12');
+  assert.equal(lookup(d, 'ABCDEF'), null);
+  const al = parseAirlines('3,"Lufthansa",\\N,"LH","DLH","LUFTHANSA","Germany","Y"\n4,"Alt",\\N,"","DLH","","Germany","N"\n5,"Ohne Code",\\N,"","\\N","","X","Y"');
+  assert.deepEqual(al.DLH, ['Lufthansa', 'Germany']);
+  assert.equal(Object.keys(al).length, 1);
+});
+
+test('Satelliten: SATCAT nur aktive Nutzlasten, Bahn aus der Umlaufzeit', async () => {
+  const { parseSatcat, orbitClass } = await import('../server/sources/satinfo.js');
+  const csv = 'OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_CODE,OWNER,LAUNCH_DATE,DECAY_DATE\n'
+    + 'ISS (ZARYA),1998-067A,25544,PAY,+,ISS,1998-11-20,\n"SAT, MIT KOMMA",2000-001A,26000,PAY,+,US,2000-01-01,\nALT,1990-001A,20000,PAY,D,CIS,1990-01-01,1995-01-01\nROCKET,2000-001B,26001,R/B,,US,2000-01-01,';
+  assert.deepEqual(parseSatcat(csv), { 25544: 'ISS', 26000: 'US' });
+  assert.equal(orbitClass('2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537'), 'LEO');
+  assert.equal(orbitClass('2 41866   0.0170 268.2620 0000873 304.3990  60.2550  1.00271072 29581'), 'GEO');
+});
+
+test('Unwetter: Arten, Stärken und Umrisse aus NWS, SPC, GDACS, DWD und FAA', async () => {
+  const s = await import('../server/sources/severe.js');
+  assert.equal(s.kindOf('Tornado Warning'), 'tornado');
+  assert.equal(s.kindOf('Winter Storm Warning'), 'winter');
+  assert.equal(s.kindOf('Amtliche UNWETTERWARNUNG vor ORKANBÖEN'), 'wind');
+  assert.equal(s.kindOf('Special Statement'), 'other');
+  const ring = [[-97, 35], [-96, 35], [-96, 36], [-97, 35]];
+  const nws = s.nwsAlerts({ features: [
+    { id: 'https://api.weather.gov/alerts/urn1', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { id: 'urn1', event: 'Tornado Warning', severity: 'Extreme', areaDesc: 'Oklahoma County', onset: '2026-12-19T10:00:00Z', ends: '2026-12-19T11:00:00Z' } },
+    { id: 'https://api.weather.gov/alerts/urn2', geometry: null, properties: { id: 'urn2', event: 'Flood Watch', severity: 'Moderate', affectedZones: ['z1'] } },
+    { id: 'https://api.weather.gov/alerts/urn3', geometry: null, properties: { id: 'urn3', event: 'Wind Advisory', severity: 'Minor', affectedZones: ['unbekannt'] } },
+  ] }, { z1: [[-90, 30, -89, 30, -89, 31, -90, 30]] });
+  assert.deepEqual(nws.map((x) => `${x.g}:${x.sev}`), ['tornado:Extreme', 'flood:Moderate']); // ohne Umriss fällt raus
+  assert.ok(nws[0].lat > 35 && nws[0].lat < 36 && nws[0].poly[0].length === 8);
+  const spc = s.spcTornadoes('Time,F_Scale,Location,County,State,Lat,Lon,Comments\n2115,EF3,5 N Moore,Cleveland,OK,35.40,-97.49,"Large tornado"\n2200,UNK,Elk City,Beckham,OK,35.41,-99.40,Brief\n', 'today');
+  assert.deepEqual(spc.map((x) => x.sev), ['Extreme', 'Severe']);
+  assert.equal(spc[1].title, 'Tornado reported');
+  const now = Date.parse('2026-12-19T12:00:00Z');
+  const gd = s.gdacsEvents({ features: [
+    { geometry: { coordinates: [120, 15] }, properties: { eventtype: 'TC', eventid: 1, alertlevel: 'Red', name: 'Tropical Cyclone ABC-26', country: 'Philippines', fromdate: '2026-12-17T00:00:00', todate: '2026-12-19T06:00:00' } },
+    { geometry: { coordinates: [10, 10] }, properties: { eventtype: 'FL', eventid: 2, alertlevel: 'Orange', name: 'Nigeria', fromdate: '2026-12-01T00:00:00', todate: '2026-12-10T00:00:00' } },
+    { geometry: { coordinates: [30, 0] }, properties: { eventtype: 'DR', eventid: 3, alertlevel: 'Orange', name: 'Kenya', fromdate: '2026-10-01T00:00:00', todate: '2026-12-12T00:00:00' } },
+    { geometry: { coordinates: [0, 0] }, properties: { eventtype: 'EQ', eventid: 4, alertlevel: 'Red', name: 'Beben', fromdate: '2026-12-19T00:00:00', todate: '2026-12-19T00:00:00' } },
+  ] }, now);
+  assert.deepEqual(gd.map((x) => `${x.g}:${x.sev}:${x.title}`), ['tropical:Extreme:Tropical Cyclone ABC-26', 'drought:Severe:Drought Kenya']); // alte Flut weg, Dürre bleibt länger, Beben nicht hier
+  const dwd = s.dwdWarnings({ features: [{ id: 'w1', geometry: { type: 'MultiPolygon', coordinates: [[[[11, 49], [12, 49], [12, 50], [11, 49]]]] }, properties: { IDENTIFIER: 'x.123.0', EC_GROUP: 'WIND;GUST', SEVERITY: 'Severe', HEADLINE: 'Amtliche UNWETTERWARNUNG vor ORKANBÖEN', ONSET: '2026-12-19T10:00:00Z', EXPIRES: '2026-12-19T20:00:00Z' } }] });
+  assert.equal(dwd[0].g, 'wind');
+  assert.equal(dwd[0].title, 'ORKANBÖEN');
+  const tfr = s.tfrAreas([{ notam_id: '6/1234', type: 'SPACE OPERATIONS', description: 'Cape Canaveral', facility: 'ZJX', creation_date: '2026-12-18' }],
+    { features: [{ id: 'a', properties: { NOTAM_KEY: '6/1234-1-FDC-F', TITLE: 'Launch' }, geometry: { type: 'Polygon', coordinates: [[[-81, 28], [-80, 28], [-80, 29], [-81, 28]]] } },
+      { id: 'b', properties: { NOTAM_KEY: '6/9999-1-FDC-F' }, geometry: { type: 'Polygon', coordinates: [[[-81, 28], [-80, 28], [-80, 29], [-81, 28]]] } }] });
+  assert.equal(tfr.length, 1);
+  assert.equal(tfr[0].g, 'airspace');
+  assert.equal(tfr[0].sev, 'Severe');
+});
+
+test('Nachrichten: YouTube-Feed lesen und Berichte nach Thema finden', async () => {
+  const { parseFeed, match, CHANNELS } = await import('../server/sources/news.js');
+  assert.ok(CHANNELS.length >= 30 && CHANNELS.every((c) => /^UC[\w-]{22}$/.test(c.id)));
+  const v = parseFeed('<feed><entry><yt:videoId>abc</yt:videoId><title>Tornado hits Oklahoma &amp; Kansas</title><published>2026-12-19T10:00:00+00:00</published></entry><entry><yt:videoId>def</yt:videoId><title>Markets today</title><published>2026-12-18T10:00:00+00:00</published></entry></feed>');
+  assert.equal(v.length, 2);
+  assert.equal(v[0].title, 'Tornado hits Oklahoma & Kansas');
+  assert.deepEqual(match(v, 'tornado oklahoma').map((x) => x.video), ['abc']);
+  assert.deepEqual(match(v, 'Tornado in Texas').map((x) => x.video), ['abc']); // die Hälfte der Wörter reicht
+  assert.deepEqual(match(v, 'Wahl'), []);
+});
+
+test('Kamera-Bewegung: bewegter Fleck wird gefunden und verfolgt', async () => {
+  const { blobsOf, follow } = await import('../web/js/vision/vision.js');
+  const W = 64, H = 48;
+  const frame = (bx, by) => { const gray = new Uint8Array(W * H).fill(40); for (let y = by; y < by + 8; y++) for (let x = bx; x < bx + 8; x++) gray[y * W + x] = 220; return { gray, W, H }; };
+  const a = frame(10, 20), b = frame(14, 20);
+  const blobs = blobsOf(a, b);
+  assert.equal(blobs.length >= 1, true);
+  assert.ok(blobs[0].x * W >= 8 && blobs[0].x * W <= 16);
+  const tpl = new Float32Array(10 * 10);
+  for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) tpl[j * 10 + i] = a.gray[(19 + j) * W + 9 + i];
+  const t = { x: 9, y: 19, w: 10, h: 10, vx: 0, vy: 0, tpl, miss: 0, lost: false };
+  follow(t, b, 0);
+  assert.equal(t.x, 13);
+  assert.equal(t.y, 19);
+  assert.equal(t.lost, false);
 });

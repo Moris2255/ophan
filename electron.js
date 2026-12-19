@@ -18,6 +18,12 @@ if (app.isPackaged) {
   process.env.OPHAN_DATA ||= path.join(app.getPath('userData'), 'daten');
   process.env.OPHAN_SETTINGS ||= path.join(app.getPath('userData'), 'einstellungen.json');
 }
+// Sicherheitsnetz: ein hängender Abruf (Kamera, Datenquelle) darf nie ein Fehlerfenster auslösen oder die App anhalten.
+// Netzfehler werden nur notiert, die App läuft weiter.
+const NET = /abort|timeout|ECONNRESET|EPIPE|ETIMEDOUT|ENOTFOUND|ECONNREFUSED|premature close|socket|terminated|fetch failed/i;
+const note = (err) => { const m = `${err?.name ?? ''} ${err?.code ?? ''} ${err?.message ?? err}`; console.error(NET.test(m) ? '[net]' : '[error]', m); };
+process.on('unhandledRejection', note);
+process.on('uncaughtException', note);
 const { start } = await import('./server/server.js');
 const lock = await import('./server/lock.js');
 
