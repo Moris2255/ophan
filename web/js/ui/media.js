@@ -19,22 +19,29 @@ export function createMedia(m) {
   const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: t('Enlarge'), 'aria-label': t('Enlarge'), onclick: () => enlarge() }, icon('maximize-2'));
   const vision = m.analyse ? createVision(stage) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
-  let timer = null, hls = null, current = 0;
+  let timer = null, hls = null, current = 0, watch = null, again = null, tries = 0;
   const put = (node) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null); };
 
   function halt() {
-    clearInterval(timer);
+    clearInterval(timer); clearInterval(watch); clearTimeout(again);
     hls?.destroy();
     hls = null;
     stage.querySelector('video')?.pause();
   }
+  // Live-Video weg: erst ein paarmal neu verbinden, dann Standbild zeigen und in 45 s wieder Live probieren.
+  // Kurze Netz-Aussetzer machen so nicht dauerhaft ein Standbild aus einer Live-Kamera.
   function fail(v) {
+    const i = views.indexOf(v);
+    if (v.kind === 'stream' && tries < 3) { tries++; halt(); note.textContent = t('Reconnecting…'); again = setTimeout(() => show(i, true), 2500 * tries); return; }
     put(h('div', { class: 'empty' }, v.kind === 'image' ? t('No image available right now') : t('Video is not playing right now')));
     const next = views.findIndex((x) => x.kind === 'image');
     if (v.kind !== 'image' && next >= 0) show(next); // Standbild geht meistens noch
+    if (v.kind === 'stream' && next < 0) note.textContent = t('Trying again shortly');
+    if (v.kind === 'stream') { const retry = setTimeout(() => { if (current === next || next < 0) show(i, true); }, 45000); again = retry; }
   }
-  async function show(i) {
+  async function show(i, auto = false) {
     halt();
+    if (!auto) tries = 0;
     current = i;
     const v = views[i];
     [...tabs.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i));
@@ -64,6 +71,13 @@ export function createMedia(m) {
     hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; fail(v); } });
     hls.loadSource(via(m, v.url)); // Caltrans erlaubt das Abspielen nicht von fremden Seiten, darum über den eigenen Server
     hls.attachMedia(video);
+    // Wächter: läuft das Bild 20 s nicht weiter (Stream hängt still), neu verbinden
+    let last = -1, still = 0;
+    watch = setInterval(() => {
+      if (document.hidden || video.paused && video.readyState >= 2) return;
+      if (video.currentTime !== last) { last = video.currentTime; still = 0; if (last > 0) { tries = 0; if (note.textContent !== t('Live stream')) note.textContent = t('Live stream'); } return; }
+      if ((still += 5) >= 20) { console.warn('Live video: stalled'); hls?.destroy(); hls = null; fail(v); }
+    }, 5000);
   }
   // Großansicht: dasselbe Element in ein Fenster verschieben (Video läuft weiter).
   // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin.

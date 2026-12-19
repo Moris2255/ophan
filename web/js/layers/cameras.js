@@ -86,7 +86,10 @@ export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
     const m = distance(lat, lon, c.lat, c.lon);
     if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
   }
-  return out.sort((a, b) => a.m - b.m).slice(0, n);
+  out.sort((a, b) => a.m - b.m);
+  // Ist die Kamera selbst live, zuerst Live-Kameras nehmen (Standbilder nur, wenn es nicht genug gibt)
+  const live = out.filter(({ cam: c }) => c.stream || c.video);
+  return (not?.stream || not?.video) && live.length ? [...live, ...out.filter((x) => !live.includes(x))].slice(0, n) : out.slice(0, n);
 }
 
 const cameras = new Cameras({

@@ -218,6 +218,8 @@ const DE = {
   "{n} more without entries": "{n} weitere ohne Einträge",
   "No other camera nearby": "Keine andere Kamera in der Nähe",
   "Switch to this camera": "Zu dieser Kamera wechseln",
+  "Reconnecting…": "Verbinde neu…",
+  "Trying again shortly": "Gleich neuer Versuch",
   "Key missing": "Schlüssel fehlt",
   "loading…": "lädt…",
   "Language": "Sprache",
