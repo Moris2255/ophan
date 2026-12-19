@@ -49,7 +49,7 @@ export function earthRow() {
       return h('div', { class: `row kid${on ? '' : ' off'}` },
         h('button', { type: 'button', class: 'row-main', title: t(x.what), 'aria-pressed': String(on), onclick: () => setEarthLayer(on ? null : x.id) },
           icon(x.icon, 14), h('span', { class: 'name' }, t(x.name))),
-        on ? iconButton('settings', t('Day, compare and strength'), (e) => { e.stopPropagation(); toggle(); }) : h('span', { class: 'kid-pad' }));
+        on ? iconButton('settings', t('Day, compare and strength'), (e) => { e.stopPropagation(); toggle(); }, { 'data-earth-open': '1' }) : h('span', { class: 'kid-pad' }));
     }));
   }
   rowPaint = () => {
@@ -83,8 +83,9 @@ function paintChip() {
   chip.style.top = `${r.top + r.height / 2}px`;
 }
 
+const close = () => { if (pop && !pop.hidden) { pop.hidden = true; paintChip(); } };
 async function toggle() {
-  if (pop && !pop.hidden) { pop.hidden = true; paintChip(); return; }
+  if (pop && !pop.hidden) { close(); return; }
   pop ??= h('div', { id: 'earth-pop', role: 'dialog', hidden: true, onclick: (e) => e.stopPropagation() });
   if (!pop.isConnected) document.body.append(pop);
   pop.hidden = false;
@@ -103,7 +104,7 @@ function place() {
 }
 const head = () => h('div', { class: 'ep-head' },
   h('div', {}, h('strong', {}, t('Earth data')), h('div', { class: 'muted' }, t('Real images and measurements from weather and Earth satellites'))),
-  iconButton('x', t('Close'), () => { pop.hidden = true; paintChip(); }));
+  iconButton('x', t('Close'), close));
 
 function fill() {
   if (!pop || pop.hidden) return;
@@ -216,7 +217,11 @@ export function initEarthUI() {
     if (out && !earth.layer) out.textContent = '';
   });
   addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); paintChip(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pop && !pop.hidden) { pop.hidden = true; paintChip(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  // Klick irgendwo daneben, Welt drehen oder zoomen: Fenster zu. Die Knöpfe, die es öffnen, schließen es selbst (toggle).
+  const outside = (e) => { if (pop && !pop.hidden && !e.composedPath().some((x) => x === pop || x === btn || x.dataset?.earthOpen)) close(); };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('wheel', outside, { capture: true, passive: true });
   // Seitenleiste auf/zu verschiebt die Knöpfe: Schild mitnehmen
   new ResizeObserver(() => paintChip()).observe(document.body);
   setInterval(() => { if (chip && !chip.hidden) paintChip(); }, 1500);

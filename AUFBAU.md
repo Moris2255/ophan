@@ -34,7 +34,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/css/app.css` | Aufbau der Leisten |
 | `web/js/config.js` | Symbolfarben, Startposition, Kamerasteuerung, Ladeabstände |
 | `web/js/globe.js` | die Weltkugel (Cesium), `addOverlay()` legt Erd-Daten zwischen Karte und Namen |
-| `web/js/earth.js`, `web/js/ui/earth.js`, `server/sources/earth.js` | Erd-Daten (NASA-Satellitenbilder): Zustand und Bildebenen, Fenster am Weltkugel-Knopf mit Wert unter der Maus, Katalog + Kachel-Durchreiche + Legenden |
+| `web/js/earth.js`, `web/js/ui/earth.js`, `server/sources/earth.js` | Erd-Daten (NASA-Satellitenbilder): Zustand und Bildebenen, Fenster am Weltkugel-Knopf (geht bei jedem Klick daneben, beim Drehen und Zoomen zu; Knöpfe, die es öffnen, brauchen `data-earth-open`) mit Wert unter der Maus, Katalog + Kachel-Durchreiche + Legenden |
 | `web/js/control.js` | Maus, Zoom, Kameraflüge, Verfolgen |
 | `web/js/selection.js` | Anklicken, Hinfliegen, Verfolgen |
 | `web/js/model3d.js`, `web/models/*.glb`, `tools/modelle.mjs` | 3D-Flugzeug beim Verfolgen (Verkehrsflugzeug, Businessjet, Kleinflugzeug, Hubschrauber); Modelle selbst gebaut aus einfachen Formen, neu bauen mit `node tools/modelle.mjs` |

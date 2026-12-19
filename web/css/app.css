@@ -453,7 +453,6 @@ body.has-details:not(.side-left) .news { left: calc(var(--right) + 64px); }
 #earth-chip .ec-open { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px; background: none; border: 0; color: var(--text); cursor: pointer; font: inherit; white-space: nowrap; }
 #earth-chip .ec-open svg { color: var(--accent); }
 #earth-chip .ec-open:hover { background: var(--panel-3); }
-#tools button[aria-pressed="true"] svg { color: var(--accent); }
 #earth-row .count { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
 .kid-pad { width: 28px; flex: none; }
 .kids .kid button.row-main[aria-pressed="true"] svg, .kids .kid button.row-main[aria-pressed="true"] .name { color: var(--accent); }
