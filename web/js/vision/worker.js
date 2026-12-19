@@ -6,7 +6,7 @@ ort.env.wasm.wasmPaths = '/vendor/ort/';
 ort.env.wasm.numThreads = 1; // mehrere Threads gehen nur mit besonderen Server-Kopfzeilen
 ort.env.logLevel = 'error'; // keine Hinweise wie „nicht alle Knoten auf der GPU“
 
-const SIZE = 576; // das Modell (RF-DETR medium) rechnet mit 576 × 576
+const SIZE = 512; // das Modell (RF-DETR small) rechnet mit 512 × 512
 // Nur Verkehr und Menschen. Nummern = COCO-Klassen des Modells.
 const KEEP = { 1: ['person', 0.45], 2: ['bicycle', 0.4], 3: ['car', 0.4], 4: ['motorcycle', 0.4], 6: ['bus', 0.4], 8: ['truck', 0.4] };
 const canvas = new OffscreenCanvas(SIZE, SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -20,21 +20,41 @@ async function load() {
   for (const ep of navigator.gpu ? ['webgpu', 'wasm'] : ['wasm']) {
     try { session = await ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all' }); backend = ep; break; } catch (err) { if (ep === 'wasm') throw err; }
   }
-  await run(new ImageData(SIZE, SIZE)); // erster Lauf baut die Shader, danach geht es schnell
+  const blank = await createImageBitmap(new ImageData(SIZE, SIZE));
+  await pass(blank, 0, 0, SIZE, SIZE); // erster Lauf baut die Shader, danach geht es schnell
 }
 
 // Ganzes Bild und zusätzlich 4 überlappende Kacheln (je 60 % breit und hoch): kleine, weit entfernte Autos
 // werden so viel öfter gefunden (Test auf Highway-Bildern: 21 statt 9 Autos im selben Bild).
 const TILE = 0.6;
-// tiles: 'all' = alle 4 Kacheln (Standbilder), eine Zahl = nur diese eine Kachel (Video: reihum, damit es schnell bleibt).
-async function run(source, tiles = 'all') {
-  const img = source instanceof ImageData ? await createImageBitmap(source) : source;
-  const W = img.width, H = img.height, found = await pass(img, 0, 0, W, H);
-  if (W >= 160 && H >= 120 && tiles !== 'none') {
-    const tw = W * TILE, th = H * TILE, spots = [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]];
-    for (const [x, y] of tiles === 'all' ? spots : [spots[tiles % 4]]) found.push(...await pass(img, x, y, tw, th));
+// tiles: 'all' = zusätzlich alle 4 Kacheln (Standbilder), 'none' = nur das ganze Bild (Video, damit es schnell bleibt).
+function parts(W, H, tiles) {
+  const tw = W * TILE, th = H * TILE, spots = [[0, 0, W, H]];
+  if (tiles === 'all' && W >= 160 && H >= 120) spots.push([0, 0, tw, th], [W - tw, 0, tw, th], [0, H - th, tw, th], [W - tw, H - th, tw, th]);
+  return spots;
+}
+
+// Mehrere Kameras teilen sich die Grafikkarte: immer ein Durchlauf nach dem anderen, Videos vor Standbildern.
+const jobs = [];
+let running = false;
+async function work() {
+  if (running) return;
+  running = true;
+  while (jobs.length) {
+    const job = jobs.find((j) => j.tiles === 'none') ?? jobs[0];
+    try {
+      const t = performance.now();
+      job.found.push(...await pass(job.image, ...job.spots.shift()));
+      job.ms += performance.now() - t;
+      if (job.spots.length) continue;
+      postMessage({ type: 'result', id: job.id, found: dedupe(job.found), ms: job.ms });
+    } catch (err) {
+      postMessage({ type: 'error', id: job.id, message: err.message });
+    }
+    jobs.splice(jobs.indexOf(job), 1);
+    job.image.close?.();
   }
-  return dedupe(found);
+  running = false;
 }
 // Ein Durchlauf für den Ausschnitt (sx, sy, sw, sh); Rahmen kommen als Anteil vom ganzen Bild zurück.
 async function pass(img, sx, sy, sw, sh) {
@@ -68,12 +88,11 @@ function dedupe(list) {
 }
 
 onmessage = async ({ data }) => {
-  try {
-    if (data.type === 'load') { await load(); postMessage({ type: 'ready', backend }); return; }
-    const t = performance.now(), found = await run(data.image, data.tiles);
-    data.image.close?.();
-    postMessage({ type: 'result', id: data.id, found, ms: performance.now() - t });
-  } catch (err) {
-    postMessage({ type: 'error', id: data.id, message: err.message });
+  if (data.type === 'detect') {
+    const { id, image, tiles } = data;
+    jobs.push({ id, image, tiles, spots: parts(image.width, image.height, tiles), found: [], ms: 0 });
+    work();
+    return;
   }
+  try { await load(); postMessage({ type: 'ready', backend }); } catch (err) { postMessage({ type: 'error', message: err.message }); }
 };

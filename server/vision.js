@@ -1,5 +1,5 @@
 // KAMERA-ANALYSE: Erkennungsmodell bereitstellen und Kamerabilder durchreichen.
-// Das Modell (RF-DETR medium, Apache 2.0) wird beim ersten Einschalten einmal geladen
+// Das Modell (RF-DETR small, Apache 2.0) wird beim ersten Einschalten einmal geladen
 // und liegt dann bei den Daten. Die Erkennung selbst läuft in der Oberfläche auf der Grafikkarte.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -10,11 +10,11 @@ import { DATA_DIR } from './util.js';
 import { cameras, lookup, lookupHosts } from './sources/cameras.js';
 
 export const MODEL = {
-  // medium statt small (19.12.): auf echten Highway-Bildern genauer, kaum langsamer. large brachte kaum mehr, war 2,5× langsamer.
-  file: path.join(DATA_DIR, 'modelle', 'rfdetr-medium.onnx'),
-  url: 'https://huggingface.co/onnx-community/rfdetr_medium-ONNX/resolve/main/onnx/model.onnx',
-  size: 121_015_411,
-  sha256: '768928acf337ac86d069c9d55a929e11e563c1e1d272a3ffc9366248d66b2654',
+  // small statt medium (wieder seit 0.9.17): schneller, damit drei Kameras gleichzeitig laufen. medium findet etwas mehr weit entfernte Autos.
+  file: path.join(DATA_DIR, 'modelle', 'rfdetr-small.onnx'),
+  url: 'https://huggingface.co/onnx-community/rfdetr_small-ONNX/resolve/main/onnx/model.onnx',
+  size: 114_680_416,
+  sha256: '121cc1476a7b69d865ca4bdc2bca59a3239020d227e4c3f35a811bef81aeb7f1',
 };
 const state = { have: 0, error: null, pending: null };
 const ready = () => { try { return fs.statSync(MODEL.file).size === MODEL.size; } catch { return false; } };

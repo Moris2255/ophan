@@ -234,7 +234,7 @@ const DE = {
   "Live video": "Live-Video",
   "Live video:": "Live-Video:",
   "Loaded at {time}, refreshes every {s} s": "Geladen um {time}, alle {s} s neu",
-  "LOADING DETECTION · {p} % OF 121 MB (ONE TIME)": "ERKENNUNG WIRD GELADEN · {p} % VON 121 MB (EINMALIG)",
+  "LOADING DETECTION · {p} % OF 115 MB (ONE TIME)": "ERKENNUNG WIRD GELADEN · {p} % VON 115 MB (EINMALIG)",
   "Loading weather …": "Wetter wird geladen …",
   "loading …": "lädt …",
   "Local time": "Ortszeit",

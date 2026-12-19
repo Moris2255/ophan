@@ -17,7 +17,7 @@ export function createMedia(m) {
   const stage = h('div', { class: 'stage' }), note = h('span', { class: 'muted' });
   const tabs = h('div', { class: 'views' });
   const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: t('Enlarge'), 'aria-label': t('Enlarge'), onclick: () => enlarge() }, icon('maximize-2'));
-  const vision = m.analyse ? createVision(stage, m.where) : null;
+  const vision = m.analyse ? createVision(stage, m.where, { mini: !!m.mini }) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
   let timer = null, hls = null, current = 0, watch = null, again = null, tries = 0;
   const put = (node) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null); };
@@ -80,7 +80,7 @@ export function createMedia(m) {
     }, 5000);
   }
   // Großansicht: dasselbe Element in ein Fenster verschieben (Video läuft weiter).
-  // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin.
+  // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin. Die Erkennung läuft auf allen dreien.
   let dlg = null, minis = [];
   function enlarge() {
     if (dlg) return;
@@ -101,7 +101,7 @@ export function createMedia(m) {
     slots.forEach((slot, i) => {
       const n = list[i];
       if (!n) { slot.append(h('div', { class: 'lb-none muted' }, i ? '' : t('No other camera nearby'))); return; }
-      const mini = createMedia({ ...n.cam, analyse: false, proxy: true, mini: true });
+      const mini = createMedia({ ...n.cam, analyse: true, mini: true, where: { lat: n.cam.lat, lon: n.cam.lon, name: n.cam.name } });
       minis.push(mini);
       const km = n.m < 1000 ? `${n.m} m` : `${(n.m / 1000).toFixed(n.m < 10_000 ? 1 : 0)} km`;
       slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam) },
