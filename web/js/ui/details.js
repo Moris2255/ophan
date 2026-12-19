@@ -1,4 +1,4 @@
-// Rechte Leiste: alles über das ausgewählte Objekt.
+// Auswahl-Leiste: alles über das ausgewählte Objekt. Ist nichts ausgewählt, steht dort, was gerade los ist (#idle, gefüllt von alerts.js).
 import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, select, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
@@ -28,7 +28,9 @@ function fill(box, rows) {
 function paint() {
   const { layer, it } = selection;
   if (it !== last) { last = it; small = false; }
-  $('details').hidden = !it;
+  $('idle').hidden = !!it;
+  $('d-scroll').hidden = $('d-tools').hidden = !it;
+  $('d-what').textContent = t(it ? 'Selection' : 'Right now');
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
   const d = layer.details(it);
@@ -104,6 +106,7 @@ export function initDetails() {
   section('sec-props');
   section('sec-weather');
   onSelection(paint);
+  paint();
   addEventListener('ophan:again', () => { small = false; if (selection.layer?.id === 'cameras' && bigCams()) media?.enlarge(); }); // dieselbe Kamera nochmal angeklickt
   setInterval(() => { if (selection.it && !document.hidden) paint(); }, 1000);
 }

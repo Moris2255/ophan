@@ -23,8 +23,8 @@
   --radius: 3px;           /* runde Ecken */
   --row: 30px;             /* Höhe einer Zeile */
   --top: 46px;             /* Höhe der oberen Leiste */
-  --left: 328px;           /* Breite links */
-  --right: 320px;          /* Breite rechts */
+  --left: 220px;           /* Breite der Seitenleiste, fest */
+  --right: 240px;          /* Breite der Auswahl, fest */
   --shadow: 0 2px 10px rgb(0 0 0 / .45);
 }
 @font-face {

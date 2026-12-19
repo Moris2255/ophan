@@ -6,7 +6,7 @@ import { locale, t } from '../i18n.js';
 import { Speedometer, regionOf } from './speed.js';
 import { Delay, Tracker } from './tracker.js';
 import { Sight } from './heading.js';
-import { cropOf, panBy, place, zoomAt } from './zoom.js';
+import { chase, cropOf, panBy, place, zoomAt } from './zoom.js';
 import { upscale, upscaler } from './upscale.js';
 import { icon } from '../icons.js';
 
@@ -144,7 +144,12 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   const room = () => ({ w: stage.clientWidth, h: stage.clientHeight });
   const large = () => !mini && !!stage.closest('.lb-main'); // nur in der Großansicht, sonst würde das Mausrad die Leiste nicht mehr rollen
   const small = (name, label, onclick) => h('button', { type: 'button', class: 'icon-btn', title: label, 'aria-label': label, onclick }, icon(name, 16));
-  const by = (f) => { const b = el && plain(), r = room(); if (b) view = zoomAt(b, r, view, r.w / 2, r.h / 2, f); };
+  // Ist ein Fahrzeug angeklickt, zoomt man darauf und das Bild folgt ihm, nur in dieser Kamera und nur solange es zu sehen ist.
+  // Selbst verschieben beendet das Folgen, nochmal anklicken setzt es fort.
+  let chasing = false, chasedAt = 0;
+  const aim = () => { const d = chasing && picked != null && drawn.find((x) => x.id === picked); const v = d && isVideo() && tracker.tracks.find((x) => x.id === picked); return d ? { x: d.x + d.w / 2, y: d.y + d.h / 2, vx: v?.vx, vy: v?.vy } : null; };
+  const zoom = (b, mx, my, f) => { const p = aim(), a = p && place(b, room(), view); view = zoomAt(b, room(), view, p ? a.x + p.x * a.w : mx, p ? a.y + p.y * a.h : my, f); };
+  const by = (f) => { const b = el && plain(), r = room(); if (b) zoom(b, r.w / 2, r.h / 2, f); };
   const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => { view = START; } }, t('Whole picture'));
   const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); } }, t('Upscaler'));
   const bar = mini ? null : h('div', { class: 'zoom-bar' }, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
@@ -153,13 +158,13 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     const b = el && large() && plain();
     if (!b) return;
     e.preventDefault();
-    view = zoomAt(b, room(), view, e.offsetX, e.offsetY, Math.exp(-e.deltaY / 500));
+    zoom(b, e.offsetX, e.offsetY, Math.exp(-e.deltaY / 500));
   }, { passive: false });
   canvas.addEventListener('pointerdown', (e) => { dragged = false; if (e.button === 0 && view.z > 1) { drag = { x: e.clientX, y: e.clientY, view }; canvas.setPointerCapture(e.pointerId); } });
   canvas.addEventListener('pointermove', (e) => {
     const b = drag && el && plain(), dx = drag && e.clientX - drag.x, dy = drag && e.clientY - drag.y;
     if (!b || (!dragged && Math.hypot(dx, dy) < 4)) return;
-    dragged = true;
+    dragged = true; chasing = false;
     view = panBy(b, room(), drag.view, dx, dy);
   });
   for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { drag = null; });
@@ -167,12 +172,13 @@ export function createVision(stage, where = null, { mini = false } = {}) {
 
   // Ausschnitt schärfer rechnen. Gezeigt wird immer das letzte fertige Bild, die Rahmen richten sich nach dessen Moment.
   const blur = () => { sharp?.img.close(); sharp = null; };
+  const late = (T) => isVideo() && showing && showing.t - T > 500; // zu alt (z. B. das allererste), sonst springt das Bild zurück
   let reason = ''; // warum gerade nicht geschärft wird
   function better(a, pic, T, now) {
     reason = '';
     if (view.z <= 1 || !sharpOn) { blur(); return null; }
     if (upscaler.failed) { reason = 'failed'; blur(); return null; }
-    const W = pic.videoWidth || pic.naturalWidth || pic.width, H = pic.videoHeight || pic.naturalHeight || pic.height, c = cropOf(a, room(), W, H);
+    const W = pic.videoWidth || pic.naturalWidth || pic.width, H = pic.videoHeight || pic.naturalHeight || pic.height, c = cropOf(a, room(), W, H, chasing && picked != null ? 16 : 6); // beim Folgen mehr Rand, das Bild wandert ja weiter
     if (c.w * c.h > upscaler.maxPixels) { reason = 'closer'; blur(); return null; }
     const same = sharp && sharp.T === T && ['x', 'y', 'w', 'h'].every((k) => sharp.c[k] === c[k]);
     if (!same && !asking && !upscaler.busy) {
@@ -180,12 +186,12 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       asking = true;
       createImageBitmap(pic, c.x, c.y, c.w, c.h).then(upscale).then((img) => {
         if (!img) return;
-        if (!on || from !== el || view.z <= 1) { img.close(); return; }
+        if (!on || from !== el || view.z <= 1 || late(T)) { img.close(); return; }
         blur();
         sharp = { img, c, W, H, T, at: performance.now() };
       }).catch((err) => { upscaler.failed = err.message; }).finally(() => { asking = false; });
     }
-    return sharp && (!isVideo() || now - sharp.at < 1000) ? sharp : null;
+    return sharp && (!isVideo() || (now - sharp.at < 1000 && !late(sharp.T))) ? sharp : null;
   }
   const shows = []; // wann kam ein neues Bild auf den Schirm? (für FPS)
   let lastShown = null;
@@ -199,14 +205,16 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     const list = [isVideo() && `FPS ${fps(T, now)}`, new Date().toLocaleTimeString(locale), `ZOOM ${view.z.toFixed(1)}×`].filter(Boolean), gap = 18, { w, h: hh } = room();
     ctx.font = '600 13px "Noto Sans Variable", sans-serif';
     const sizes = list.map((s) => ctx.measureText(s).width), tw = sizes.reduce((s, v) => s + v, 0) + gap * (list.length - 1) + 24;
-    let x = (w - tw) / 2;
-    ctx.fillStyle = 'rgb(8 10 14 / .72)'; ctx.fillRect(x, hh - 34, tw, 24);
+    const free = w - (bar?.offsetWidth ?? 0) - 16, y = tw + 8 > free ? hh - 42 : hh; // kleines Fenster: nach links, zur Not über die Knöpfe
+    let x = Math.max(8, Math.min((w - tw) / 2, y < hh ? w : free - tw));
+    ctx.fillStyle = 'rgb(8 10 14 / .72)'; ctx.fillRect(x, y - 34, tw, 24);
     ctx.fillStyle = '#e8eef5'; x += 12;
-    list.forEach((s, i) => { ctx.fillText(s, x, hh - 17.5); x += sizes[i] + gap; });
+    list.forEach((s, i) => { ctx.fillText(s, x, y - 17.5); x += sizes[i] + gap; });
   }
   function controls() {
     canvas.classList.toggle('zoomed', view.z > 1);
-    full.hidden = sharpen.hidden = view.z <= 1;
+    full.hidden = view.z <= 1;
+    if (view.z <= 1) reason = '';
     sharpen.setAttribute('aria-pressed', String(sharpOn && !reason));
     const label = reason === 'failed' ? t('Upscaler not available') : reason === 'closer' ? t('Upscaler: zoom in further') : t('Upscaler');
     if (sharpen.textContent !== label) sharpen.textContent = label;
@@ -274,6 +282,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     // So sitzt jeder Rahmen genau auf seinem Auto, egal wie schnell es fährt oder wie beschäftigt die Grafikkarte ist.
     const big = large(), now = performance.now();
     if (!big && view.z > 1) view = START;
+    const to = big && view.z > 1 && !drag && aim(), b = to && el && plain();
+    if (b) view = chase(b, room(), view, to, Math.min(100, now - chasedAt));
+    chasedAt = now;
     const a = el && area();
     if (isVideo()) { analyse(); showing = reel.pick(now - delay.step(now)); }
     const pic = showing?.c ?? (view.z > 1 ? el : null);
@@ -367,7 +378,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!a) return;
     const r = stage.getBoundingClientRect(), mx = (e.clientX - r.left - a.x) / a.w, my = (e.clientY - r.top - a.y) / a.h;
     const hit = drawn.filter((d) => mx >= d.x && mx <= d.x + d.w && my >= d.y && my <= d.y + d.h).sort((p, q) => p.w * p.h - q.w * q.h)[0];
+    if (hit && hit.id === picked && !chasing && view.z > 1) { chasing = true; return; }
     picked = hit && hit.id !== picked ? hit.id : null;
+    chasing = picked != null;
   });
 
   const onLoad = () => analyse();
@@ -412,7 +425,8 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     speed: () => ({ unit, limit, region: regionOf(where?.lat, where?.lon), ready: meter.ready, progress: meter.progress, avg: meter.average(performance.now()), moves, kmh: tracker?.tracks.filter((x) => x.kmh != null).map((x) => [x.type, Math.round(x.kmh)]) }),
     lag: () => tracker?.lag ?? 0, // wie weit daneben die reine Vorhersage läge (in Rahmenbreiten)
     look: () => { const a = el && area(), d = a && [...drawn].sort((p, q) => q.w * q.h - p.w * p.h)[0]; return { box: d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null, on, el: el?.tagName, shown: shown.length, tracks: isVideo() ? drawn.length : 0, total: tracker?.total, picked, ms: Math.round(ms), failed, backend, delay: Math.round(delay.value), frames: reel.size }; },
-    pick: (id) => { picked = id; },
+    pick: (id) => { picked = id; chasing = id != null; },
+    target: () => ({ picked, chasing, at: aim(), path: tracker?.tracks.map((x) => [x.id, x.hits, x.vx, x.vy, x.x, x.y]) }),
     zoom: () => ({ ...view, fps: fps(lastShown, performance.now()), sharp: sharp && { ...sharp.c, age: Math.round(performance.now() - sharp.at), behind: Math.round((showing?.t ?? 0) - sharp.T) }, reason, ms: Math.round(upscaler.ms), max: Math.round(upscaler.maxPixels), failed: upscaler.failed }),
   });
   const test = { mini, stage, lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };

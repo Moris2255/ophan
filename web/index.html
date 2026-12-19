@@ -43,9 +43,10 @@
     <footer id="statusbar"><span id="height"></span><span id="coord"></span><span id="credits"></span></footer>
   </main>
 
-  <aside id="details" aria-label="Selection" data-t-label hidden>
-    <div class="details-head"><strong data-t>Selection</strong><div id="d-tools"></div></div>
-    <div class="details-scroll">
+  <aside id="details" aria-label="Selection" data-t-label>
+    <div class="details-head"><strong id="d-what"></strong><div id="d-tools"></div></div>
+    <div id="idle" class="details-scroll"><div id="idle-list"></div><p class="muted" data-t>Click something on the map and it shows up here.</p></div>
+    <div id="d-scroll" class="details-scroll" hidden>
       <div class="entity">
         <div class="entity-title"><span id="d-icon"></span><div><h2 id="d-title"></h2><div id="d-sub"></div></div></div>
         <dl id="d-head" class="head-list"></dl>

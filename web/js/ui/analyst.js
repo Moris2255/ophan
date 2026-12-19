@@ -18,10 +18,11 @@ import { findObjects } from './search.js';
 import { describe, refreshAlerts } from './alerts.js';
 import { openSettings, paintLayers } from './sidebar.js';
 import { kindsOf, nearestCamera } from '../layers/cameras.js';
+import { trim } from './chatlog.js';
 import { openNews, play as playNews, searchNews } from './news.js';
 
 const $ = (id) => document.getElementById(id);
-const MAX_STEPS = 20, MAX_BUILD_STEPS = 20;
+const MAX_STEPS = 20, MAX_BUILD_STEPS = 20, MAX_SEARCH = 4 * 60e3;
 let state = null, history = [], busy = null, poll = null;
 let mode = store.get('ai.mode', 'both'); // analyst | both | ideas
 export const lastRun = () => history; // für App-Tests: was die KI mit den Werkzeugen gemacht hat
@@ -32,7 +33,7 @@ const layerById = (id) => layers.find((l) => l.id === id);
 const brief = (layer, it) => {
   const [lat, lon] = pos(it), out = { layer: layer.id, id: it.id, name: layer.resultName?.(it) ?? layer.label(it) ?? String(it.id) };
   if (lat != null) Object.assign(out, { lat: +lat.toFixed(3), lon: +lon.toFixed(3) });
-  if (layer.id === 'flights') Object.assign(out, { type: it.model || it.desc || it.type || undefined, maker: it.maker || undefined, airline: it.airline?.[0] || it.airline || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
+  if (layer.id === 'flights') Object.assign(out, { type: it.model || it.desc || it.type || undefined, maker: it.maker || undefined, airline: it.airline || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
   if (layer.id === 'satellites') Object.assign(out, { owner: it.owner || undefined, operator: it.operator || undefined, purpose: it.purpose || undefined, maker: it.maker || undefined, orbit: it.orbit || undefined });
   if (layer.id === 'severe') Object.assign(out, { kind: it.g, severity: it.sev, area: it.area?.slice(0, 120), from: it.from ? new Date(it.from).toISOString().slice(0, 16) : undefined, until: it.to ? new Date(it.to).toISOString().slice(0, 16) : undefined, source: it.src });
   if (layer.id === 'ships') Object.assign(out, { speed_kn: it.sog, type_code: it.type });
@@ -130,7 +131,7 @@ const RUN = {
       if (!l.on) { out.layers[l.id] = 'hidden'; continue; }
       const seen = [];
       for (const it of l.items.values()) { const [lat, lon] = pos(it); if (lat != null && v.has(lat, lon)) seen.push(it); }
-      out.layers[l.id] = { visible: seen.length, loaded: l.count, examples: seen.slice(0, 8).map((it) => brief(l, it)) };
+      out.layers[l.id] = { visible: seen.length, loaded: l.count, examples: seen.slice(0, 3).map((it) => brief(l, it)) };
     }
     return out;
   },
@@ -417,6 +418,7 @@ const BUILD_RULES = `Building a mod: write the code, call build_mod, read the te
 When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
 ${MOD_API}`;
 
+// Hier darf nichts stehen, was sich von Frage zu Frage ändert (Uhrzeit, Zahlen …): Sonst liest die Engine bei jedem Schritt alles neu (75 s statt 3 s).
 const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains and buses, satellites, severe weather warnings, public webcams, live news and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
@@ -428,7 +430,7 @@ Ships move only over water. For any ship or fleet route (past, current or planne
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
 Public reporting about wars and conflicts is fine to summarize and draw. Do not invent places or dates that the sources do not give.
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
-${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}Now: ${new Date().toISOString().slice(0, 16)} UTC. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
+${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}The current time stands at the end of each question. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
 
 // ---------- Ablauf einer Frage ----------
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
@@ -459,29 +461,47 @@ export function rawCalls(content) {
 
 async function ask(text) {
   if (busy || !text.trim()) return;
-  history.push({ role: 'user', content: text.trim() });
+  history.push({ role: 'user', content: `${text.trim()}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
   addBubble('user', text.trim());
   const ctl = new AbortController(), status = addBubble('status', '');
   busy = ctl; paintInput();
-  const step = (s) => { status.textContent = s; scroll(); };
+  let now = '', since = Date.now(), asking = false;
+  const show = (s) => { if (status.textContent !== s) { status.textContent = s; scroll(); } };
+  const step = (s) => { now = s; since = Date.now(); show(s); };
+  const secs = (s) => { const n = Math.round((Date.now() - since) / 1000); return n < 5 ? s : `${s} · ${n} s`; };
+  // Einmal pro Sekunde nachsehen, was die Engine gerade macht: laden, lesen, schreiben
+  const ticker = setInterval(async () => {
+    const d = asking ? await api('/api/ai/live').catch(() => ({})) : {}, pct = d.part == null ? '' : ` ${Math.round(d.part * 100)} %`;
+    if (busy !== ctl) return;
+    if (!asking || !d.phase) show(secs(now));
+    else if (d.phase === 'load') show(secs(t('Loading the AI model…')));
+    else if (d.phase === 'learn') show(secs(t('Reading its instructions, only this once…') + pct));
+    else if (d.phase === 'read') show(secs(t('Reading…') + pct));
+    else show(noCalls(d.text) || secs(t('Writing…')));
+  }, 1000);
+  const talk = async (messages) => { asking = true; since = Date.now(); try { return await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...messages], tools }, ctl.signal); } finally { asking = false; } };
+  const tools = toolsFor(mode), begun = Date.now();
   try {
-    if (state?.provider === 'builtin' && !state.engine.running) step(t('Starting the built-in engine…'));
-    else step(t('Thinking…'));
-    const max = mode === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS, tools = toolsFor(mode);
+    step(t('Thinking…'));
+    const max = mode === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS;
     let builds = 0, repeats = 0;
     const done = new Set();
     for (let i = 0; i < max; i++) {
       // Dreht sich das Modell im Kreis (gleicher Aufruf immer wieder), muss es jetzt ohne Werkzeuge antworten.
-      const last = repeats >= 3 || i === max - 1;
-      let { message } = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history], ...(last ? {} : { tools }) }, ctl.signal);
+      // Auch nach 4 Minuten Suchen ist Schluss (außer beim Bauen). Die Werkzeugliste bleibt dabei stehen, sonst müsste die Engine alles neu lesen.
+      const last = repeats >= 3 || i === max - 1 || (!builds && Date.now() - begun > MAX_SEARCH);
+      history = trim(history);
+      let { message } = await talk(last ? [...history, { role: 'user', content: NO_TOOLS }] : history);
+      if (last) message = { ...message, tool_calls: undefined };
       if (!message.tool_calls?.length && /<tool_call>/.test(message.content || '')) {
         const calls = last ? [] : rawCalls(message.content), rest = noCalls(message.content);
         if (calls.length) message = { ...message, tool_calls: calls, content: rest };
         else if (!rest) { // will noch Werkzeuge, darf aber nicht mehr: einmal deutlich bitten, jetzt zu antworten
-          const again = await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...history, { role: 'user', content: NO_TOOLS }] }, ctl.signal);
+          const again = await talk([...history, { role: 'user', content: NO_TOOLS }]);
           message = { role: 'assistant', content: noCalls(again.message?.content) || t('I could not finish this. Please ask again in other words.') };
         } else message = { ...message, content: rest };
       }
+      if (last && !noCalls(message.content)) message = { role: 'assistant', content: t('I could not finish this. Please ask again in other words.') };
       history.push(message);
       if (!message.tool_calls?.length) { status.remove(); addBubble('ai', noCalls(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
@@ -496,7 +516,9 @@ async function ask(text) {
           if (!result?.error) done.add(sig); // ein Aufruf, der fehlschlug (z. B. Zeitüberschreitung), darf nochmal
         }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
+        ctl.signal.throwIfAborted();
       }
+      step(t('Thinking…'));
       if (i === max - 1) { status.remove(); addBubble('ai', t('I stopped after too many steps.')); } // nur falls auch ohne Werkzeuge nichts kam
     }
   } catch (err) {
@@ -504,7 +526,7 @@ async function ask(text) {
     if (err.name !== 'AbortError') addBubble('error', t(err.message));
     history = history.filter((m) => m.role !== 'tool' || history.some((x) => x.tool_calls?.some((c) => c.id === m.tool_call_id)));
   } finally {
-    busy = null; paintInput(); refresh();
+    clearInterval(ticker); busy = null; paintInput(); refresh();
   }
 }
 const TOOL_TEXT = {
@@ -619,10 +641,19 @@ function clearChat() {
   input.focus();
 }
 
+// Beim ersten getippten Zeichen schon laden, dann ist die Engine beim Abschicken bereit
+let warmed = 0;
+function warm() {
+  const e = state?.engine;
+  if (state?.provider !== 'builtin' || !e?.model || !e.installed[e.kind] || Date.now() - warmed < 5 * 60e3) return;
+  warmed = Date.now();
+  post('/api/ai/warm', { messages: [{ role: 'system', content: system() }], tools: toolsFor(mode) }).catch(() => {});
+}
+
 export function initAnalyst() {
   const panel = $('panel-analyst');
   log = h('div', { class: 'ai-log', 'aria-live': 'polite' });
-  input = h('textarea', { class: 'field ai-input', rows: 2, placeholder: placeholder(), 'aria-label': t('Question'),
+  input = h('textarea', { class: 'field ai-input', rows: 2, placeholder: placeholder(), 'aria-label': t('Question'), oninput: warm,
     onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = input.value; input.value = ''; ask(v); } } });
   sendBtn = h('button', { class: 'icon-btn ai-send', type: 'button', onclick: () => { if (busy) busy.abort(); else { const v = input.value; input.value = ''; ask(v); } } });
   clearBtn = h('button', { class: 'icon-btn ai-clear', type: 'button', title: t('Clear chat'), 'aria-label': t('Clear chat'), hidden: true, onclick: clearChat }, icon('trash-2', 14));

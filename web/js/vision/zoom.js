@@ -21,6 +21,13 @@ export function panBy(base, stage, view, dx, dy) {
   const a = place(base, stage, view);
   return settle(place(base, stage, settle({ ...a, x: a.x + dx, y: a.y + dy }, stage, view.z)), stage, view.z);
 }
+// Einem Fahrzeug folgen: Die Ansicht gleitet zu seiner Mitte (at = Bildpunkt 0…1), statt bei jedem Zittern des Rahmens zu springen.
+// Sein Tempo (at.vx, at.vy je ms) gleicht aus, dass das Gleiten sonst hinterherhinkt, bei 12-fach wäre ein schnelles Auto sonst weg.
+const GLIDE = 160;
+export function chase(base, stage, view, at, ms) {
+  const k = 1 - Math.exp(-Math.max(0, ms) / GLIDE), to = (p, v = 0) => p + v * GLIDE, v = { z: view.z, x: view.x + (to(at.x, at.vx) - view.x) * k, y: view.y + (to(at.y, at.vy) - view.y) * k };
+  return settle(place(base, stage, v), stage, v.z);
+}
 // Sichtbarer Ausschnitt in Bildpunkten der Kamera, mit etwas Rand (an der Kante rät das Modell schlechter).
 // Breite und Höhe in 16er-Schritten, damit die Grafikkarte nicht bei jedem Mausrad-Klick neu anfängt.
 export function cropOf(a, stage, W, H, rim = 6) {

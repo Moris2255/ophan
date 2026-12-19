@@ -1,5 +1,6 @@
 // Seitenleiste: oben die Ebenen (klappbar), darunter der Analyst (analyst.js).
 // Einstellungen: eigenes Fenster über das Zahnrad oben (Allgemein, KI, Programme, Quellen, Sperre).
+import { setFold } from './bars.js';
 import { CONFIG } from '../config.js';
 import { basemap, borders, setBasemap, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
@@ -327,13 +328,8 @@ export function initSidebar() {
   addEventListener('keydown', (e) => { if (lockOn && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); lockNow(); } });
   document.addEventListener('keydown', (e) => { // Strg+I wie der Chat in VS Code
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'i') return;
-    e.preventDefault(); setFold(false); document.querySelector('.ai-input')?.focus();
+    e.preventDefault(); setFold('sidebar', false); document.querySelector('.ai-input')?.focus();
   });
-  const fold = iconButton('chevron-right', t('Show or hide the sidebar'), () => setFold(!document.body.classList.contains('folded')));
-  fold.id = 'fold';
-  const setFold = (v) => { document.body.classList.toggle('folded', v); store.set('folded', v); };
-  $('map').append(fold);
-  setFold(store.get('folded', false));
   const loop = async () => { await refreshStatus(); paintLayers(); paintSources(); };
   loop();
   setInterval(() => { if (!document.hidden) loop(); }, 2000);

@@ -112,6 +112,7 @@ const API = {
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact, keys: Object.fromEntries(Object.keys(settings.keys ?? {}).map((k) => [k, true])) } }),
   '/api/places': places,
+  '/api/ai/live': () => ai.progress(),
   '/api/programs': (u, req) => ({ list: programs.list(req.socket.localPort), app: !!hooks.open }),
   '/api/vision/state': (u) => vision.modelState(u.searchParams.get('start') === '1'),
   '/api/vision/limit': (u) => vision.speedLimit(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon')), String(u.searchParams.get('name') ?? '').slice(0, 120)),
@@ -207,10 +208,12 @@ async function handle(req, res) {
     }
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
-      const body = await readBody(req, url.pathname === '/api/ai/chat' ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
+      const body = await readBody(req, ['/api/ai/chat', '/api/ai/warm'].includes(url.pathname) ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
+      const gone = new AbortController(); // „Stop“ im Chat bricht auch die Engine ab, sonst rechnet sie für niemanden weiter
+      res.on('close', () => { if (!res.writableEnded) gone.abort(); });
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));
       const post = {
-        '/api/ai/settings': () => ai.change(body), '/api/ai/chat': () => ai.chat(body), '/api/ai/install': () => ai.install(body.kind),
+        '/api/ai/settings': () => ai.change(body), '/api/ai/chat': () => ai.chat(body, gone.signal), '/api/ai/warm': () => ai.warm(body), '/api/ai/install': () => ai.install(body.kind),
         '/api/ai/stop': () => { ai.stopEngine(); return { ok: true }; },
         '/api/ai/model': () => ai.getModel(String(body.id ?? '')),
         '/api/research/search': () => research.search(body), '/api/research/read': () => research.read(body),

@@ -128,3 +128,37 @@ test('Recherche: RSS lesen, Seitentext, eigenes Netz gesperrt', async () => {
   await assert.rejects(research.read({ url: 'http://127.0.0.1:4173/api/ai' }), /not allowed/);
   await assert.rejects(research.read({ url: 'file:///C:/x' }), /only web pages/);
 });
+
+test('KI: Antwort in Häppchen wird richtig zusammengesetzt', () => {
+  const c = ai.collector();
+  for (const delta of [{ content: 'Hal' }, { content: 'lo' }, { tool_calls: [{ index: 0, id: 'a', function: { name: 'fly_to', arguments: '{"pla' } }] }, { tool_calls: [{ index: 0, function: { arguments: 'ce":"Rom"}' } }] }, { tool_calls: [{ index: 1, id: 'b', function: { name: 'view_summary', arguments: '{}' } }] }]) c.add({ choices: [{ delta }] });
+  c.add({ choices: [], usage: { completion_tokens: 7 } });
+  const { choices: [{ message }], usage } = c.result();
+  assert.equal(message.content, 'Hallo');
+  assert.deepEqual(message.tool_calls.map((x) => [x.id, x.function.name, JSON.parse(x.function.arguments)]), [['a', 'fly_to', { place: 'Rom' }], ['b', 'view_summary', {}]]);
+  assert.equal(usage.completion_tokens, 7);
+  assert.throws(() => c.add({ error: { message: 'kaputt' } }), /kaputt/);
+  assert.equal(ai.collector().result().choices[0].message.tool_calls, undefined);
+});
+
+test('KI: langer Chat wird gekürzt, die aktuelle Frage bleibt', async () => {
+  const { trim } = await import('../web/js/ui/chatlog.js');
+  const turn = (n, len) => [{ role: 'user', content: `Frage ${n}` }, { role: 'assistant', content: '', tool_calls: [{ id: `${n}` }] }, { role: 'tool', tool_call_id: `${n}`, content: 'x'.repeat(len) }, { role: 'assistant', content: `Antwort ${n}` }];
+  const short = [...turn(1, 100), ...turn(2, 100)];
+  assert.equal(trim(short), short);
+  const long = trim([...Array(12)].flatMap((_, i) => turn(i, 6000)));
+  assert.equal(long[0].role, 'user');
+  assert.equal(long.at(-1).content, 'Antwort 11');
+  assert.ok(JSON.stringify(long).length < 32_000);
+  const one = trim([{ role: 'user', content: 'lang' }, ...[...Array(15)].flatMap((_, i) => turn(i, 6000).slice(1, 3))]);
+  assert.equal(one[0].content, 'lang');
+  assert.equal(one.length, 31);
+  assert.equal(one.at(-1).content.length, 6000);
+  assert.ok(JSON.stringify(one).length < 40_000);
+});
+
+test('KI: in der Anleitung steht nichts, was sich ändert (sonst liest die Engine jedes Mal alles neu)', () => {
+  const code = fs.readFileSync(new URL('../web/js/ui/analyst.js', import.meta.url), 'utf8');
+  const text = code.slice(code.indexOf('const system = () =>'), code.indexOf('// ---------- Ablauf einer Frage'));
+  assert.ok(text.length > 500 && !/Date|toISOString|\.size|\.count/.test(text));
+});

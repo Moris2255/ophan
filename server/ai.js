@@ -15,7 +15,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DATA_DIR, settings, saveSettings } from './util.js';
 
-const KI = path.join(DATA_DIR, 'ki');
+const KI = path.join(DATA_DIR, 'ki'), MEMO = path.join(KI, 'gelesen');
 export const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1';
 
 // ---------- Engine (llama.cpp, offizielle Builds von GitHub, mit Prüfsumme) ----------
@@ -172,11 +172,13 @@ const freePort = () => new Promise((ok) => { const s = net.createServer().listen
 // anderes auf der Karte liegt. Bei Qwen4-35B-A3B auf 8 GB wandern so die Experten in den Arbeitsspeicher.
 // Ohne Nachdenk-Phase antwortet das Modell viel schneller, für Karten-Fragen reicht das.
 // Große Stapel (-b/-ub 2048) lesen lange Fragen samt Werkzeugliste gut 1,5-mal so schnell (gemessen mit Qwen4 auf 8 GB).
-export const engineArgs = (model, p) => ['-m', model.path, '--host', '127.0.0.1', '--port', String(p), '-c', '32768', '-b', '2048', '-ub', '2048', '--jinja', '--no-webui', '--reasoning-budget', '0'];
+// MEMO: hier merkt sich die Engine die fertig gelesene Anleitung, siehe prime()
+export const engineArgs = (model, p) => ['-m', model.path, '--host', '127.0.0.1', '--port', String(p), '-c', '32768', '-b', '2048', '-ub', '2048', '--jinja', '--no-webui', '--reasoning-budget', '0',
+  '-np', '1', '--cache-ram', '1024', '--slot-save-path', MEMO]; // ein Platz statt vier, wenig Arbeitsspeicher für alte Chats
 export function stopEngine() {
   if (proc) { proc.kill(); proc = null; }
   if (guard) { guard.kill(); guard = null; }
-  loaded = ''; starting = null;
+  loaded = ''; starting = null; primed = '';
 }
 // Wächter: endet Ophan (auch durch Absturz), beendet er die Engine. Sonst bliebe sie mit vielen GB im Speicher liegen.
 function watchdog(childPid) {
@@ -202,12 +204,13 @@ async function ensureEngine() {
   loaded = want;
   starting = (async () => {
     port = await freePort();
+    fs.mkdirSync(MEMO, { recursive: true });
     let log = '';
     const p = spawn(engineExe(kind), engineArgs(model, port), { cwd: engineDir(kind), windowsHide: true });
     proc = p;
     guard = watchdog(p.pid);
     p.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
-    p.on('exit', (code) => { if (proc === p) { proc = null; loaded = ''; engineError = code ? lastLine(log) || `engine stopped (${code})` : null; } });
+    p.on('exit', (code) => { if (proc === p) { proc = null; loaded = ''; primed = ''; engineError = code ? lastLine(log) || `engine stopped (${code})` : null; } });
     for (let i = 0; i < 600; i++) { // ein großes Modell braucht ein, zwei Minuten
       if (proc !== p) throw new Error(engineError || 'engine stopped');
       try { if ((await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) })).ok) return `http://127.0.0.1:${port}/v1`; } catch { /* lädt noch */ }
@@ -277,22 +280,125 @@ export function change(patch) {
   return { ok: true };
 }
 
-export async function chat(body) {
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-40) : [];
-  if (!messages.length) throw Object.assign(new Error('no messages'), { code: 400 });
-  let t = target();
-  if (!t) t = { url: await ensureEngine(), model: 'ophan' };
-  if (!t.model) {
+// Was die KI gerade tut, für die Anzeige im Chat: load (Modell laden), learn (Anleitung einmalig lesen), read, write
+let live = null;
+export const progress = () => live ?? {};
+const SILENT = 4 * 60e3; // so lange darf gar nichts kommen, danach Abbruch mit klarer Meldung
+
+// Anfrage mit laufender Rückmeldung (nur eigene Engine). Setzt Text und Werkzeug-Aufrufe aus den Häppchen wieder zusammen.
+export function collector() {
+  const msg = { role: 'assistant', content: '' }, calls = [];
+  let usage = null;
+  return {
+    add(d) {
+      if (d.error) throw new Error(d.error.message || String(d.error));
+      if (d.usage) usage = d.usage;
+      const x = d.choices?.[0]?.delta;
+      if (x?.content) msg.content += x.content;
+      for (const c of x?.tool_calls ?? []) {
+        const k = calls[c.index ?? 0] ??= { id: '', type: 'function', function: { name: '', arguments: '' } };
+        if (c.id) k.id = c.id;
+        if (c.function?.name) k.function.name += c.function.name;
+        if (c.function?.arguments) k.function.arguments += c.function.arguments;
+      }
+    },
+    get size() { return msg.content.length + calls.reduce((n, c) => n + (c?.function.arguments.length ?? 0), 0); },
+    get text() { return msg.content; },
+    result() { const list = calls.filter(Boolean); return { choices: [{ message: { ...msg, ...(list.length && { tool_calls: list }) } }], usage }; },
+  };
+}
+async function stream(url, body, signal, phase) {
+  const quiet = new AbortController(), got = collector(), stop = signal ? AbortSignal.any([signal, quiet.signal]) : quiet.signal;
+  let timer;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), SILENT); };
+  try {
+    alive();
+    const res = await fetch(url, { method: 'POST', signal: stop, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, stream: true, return_progress: true, stream_options: { include_usage: true } }) });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error?.message || `HTTP ${res.status}`); }
+    let rest = '';
+    const read = new TextDecoder();
+    for await (const chunk of res.body) {
+      alive(); lastUse = Date.now();
+      const lines = (rest + read.decode(chunk, { stream: true })).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        if (!/^(data|error): *\{/.test(line)) continue;
+        const d = JSON.parse(line.slice(line.indexOf('{')));
+        got.add(line.startsWith('error') && !d.error ? { error: d } : d);
+        const p = d.prompt_progress, todo = p && p.total - (p.cache ?? 0);
+        if (got.size) live = { phase: 'write', text: got.text, size: got.size };
+        else if (todo > 0) live = { phase, part: Math.min(1, Math.max(0, (p.processed - (p.cache ?? 0)) / todo)) };
+      }
+    }
+    return got.result();
+  } catch (err) {
+    if (quiet.signal.aborted && !signal?.aborted) throw new Error('The AI has not responded for 4 minutes. Please try again.');
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+
+// Anleitung + Werkzeugliste sind rund 5500 Wortstücke und bei jeder Frage gleich. Die Engine liest sie einmal (gut 30 s),
+// danach liegt der gelesene Stand als Datei da (rund 340 MB) und ist in unter einer Sekunde zurück.
+// Dafür darf im System-Text NICHTS stehen, was sich ändert (keine Uhrzeit!), sonst liest sie bei jedem Schritt alles neu.
+const KEEP_MEMO = 3;
+let primed = '', head; // welche Anleitung gerade in der Engine steht, und mit welcher ersten Frage es weiterging
+async function prime(base, body, signal) {
+  const system = body.messages[0];
+  if (system?.role !== 'system') return;
+  const key = crypto.createHash('sha256').update(JSON.stringify([loaded, TAG, system.content, body.tools ?? []])).digest('hex').slice(0, 24);
+  const first = body.messages[1]?.content, same = primed === key && (head === undefined || head === first);
+  head = first;
+  if (same) return;
+  // Neuer Chat: auf den gemerkten Stand zurück (dieses Modell kann im gelesenen Text nicht beliebig zurückspringen)
+  const root = base.replace(/\/v1$/, ''), filename = `${key}.bin`, file = path.join(MEMO, filename);
+  const ask = async (where, data) => {
+    const r = await fetch(root + where, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+  if (primed === key && !fs.existsSync(file)) return;
+  primed = '';
+  if (fs.existsSync(file)) {
+    try { await ask('/slots/0?action=restore', { filename }); fs.utimesSync(file, new Date(), new Date()); primed = key; return; } catch (err) { if (signal?.aborted) throw err; fs.rmSync(file, { force: true }); }
+  }
+  try {
+    live = { phase: 'learn', part: 0 };
+    const mark = '@@FRAGE@@', { prompt } = await ask('/apply-template', { messages: [system, { role: 'user', content: mark }], tools: body.tools?.length ? body.tools : undefined });
+    const cut = prompt.lastIndexOf(mark);
+    if (cut < 1) return;
+    await stream(`${root}/completion`, { prompt: prompt.slice(0, cut), n_predict: 0, cache_prompt: true, id_slot: 0 }, signal, 'learn');
+    primed = key;
+    if (fs.statfsSync(KI).bavail * fs.statfsSync(KI).bsize > 5e9) await ask('/slots/0?action=save', { filename });
+    const old = fs.readdirSync(MEMO).filter((f) => f.endsWith('.bin')).map((f) => [f, fs.statSync(path.join(MEMO, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(KEEP_MEMO);
+    for (const [f] of old) fs.rmSync(path.join(MEMO, f), { force: true });
+  } catch (err) { if (signal?.aborted) throw err; console.warn('KI-Anleitung merken:', err.message); } // geht auch ohne, nur langsamer
+}
+
+// Die Engine macht eins nach dem anderen (ein Platz, spart Speicher und der gelesene Stand bleibt erhalten).
+let line = Promise.resolve();
+const inLine = (fn) => { const p = line.then(fn); line = p.catch(() => {}); return p; };
+// Schon beim Tippen laden, dann ist sie beim Abschicken bereit.
+export async function warm(body) {
+  if (target() || !Array.isArray(body.messages)) return { ok: false };
+  await inLine(async () => { if (proc && primed) return; live = { phase: 'load' }; try { await prime(await ensureEngine(), body); } finally { live = null; } });
+  return { ok: true };
+}
+
+export async function chat(body, signal) {
+  const all = Array.isArray(body.messages) ? body.messages : [];
+  if (!all.length) throw Object.assign(new Error('no messages'), { code: 400 });
+  const t = target(), started = Date.now();
+  if (t && !t.model) {
     const list = await remoteModels(t).catch(() => []);
     t.model = list.find((id) => /qwen/i.test(id)) ?? list[0];
     if (!t.model) throw Object.assign(new Error('Pick a model first'), { code: 400 });
   }
-  const started = Date.now();
-  const send = async (msgs) => {
+  const tools = body.tools?.length ? body.tools : undefined, rest = { tools, temperature: 0.3, max_tokens: 4000 };
+  const remote = async (messages) => {
     const res = await fetch(`${t.url}/chat/completions`, {
-      method: 'POST', signal: AbortSignal.timeout(5 * 60e3),
+      method: 'POST', signal: AbortSignal.any([AbortSignal.timeout(5 * 60e3), ...(signal ? [signal] : [])]),
       headers: { 'Content-Type': 'application/json', ...(t.key && { Authorization: `Bearer ${t.key}` }) },
-      body: JSON.stringify({ model: t.model, messages: msgs, tools: body.tools?.length ? body.tools : undefined, temperature: 0.3, max_tokens: 4000 }),
+      body: JSON.stringify({ model: t.model, messages, ...rest }),
     });
     const text = await res.text();
     let d;
@@ -300,13 +406,24 @@ export async function chat(body) {
     if (!res.ok) throw new Error(d.error?.message || d.error || d.detail || `HTTP ${res.status}`);
     return d;
   };
+  const own = (messages) => inLine(async () => {
+    signal?.throwIfAborted();
+    try {
+      if (!proc || starting) live = { phase: 'load' };
+      const base = await ensureEngine();
+      await prime(base, { messages, tools }, signal);
+      live = { phase: 'read', part: 0 };
+      return await stream(`${base}/chat/completions`, { model: 'ophan', messages, ...rest, id_slot: 0 }, signal, 'read');
+    } finally { live = null; }
+  });
+  const send = t ? remote : own;
   let d;
-  try { d = await send(messages); } catch (err) {
+  try { d = await send(all); } catch (err) {
     // Werkzeug-Aufruf abgeschnitten oder kaputt (z. B. zu viele Koordinaten): einmal mit Hinweis neu fragen statt Fehler zeigen
-    if (!/tool call|parse|unexpected end|json/i.test(err.message)) throw err;
-    d = await send([...messages, { role: 'user', content: 'Your last tool call was cut off or was not valid JSON. Call it again, shorter: at most 25 points per line, round coordinates to 2 decimals, short names.' }]);
+    if (signal?.aborted || !/tool call|parse|unexpected end|json/i.test(err.message)) throw err;
+    d = await send([...all, { role: 'user', content: 'Your last tool call was cut off or was not valid JSON. Call it again, shorter: at most 25 points per line, round coordinates to 2 decimals, short names.' }]);
   }
   lastUse = Date.now();
   const msg = d.choices?.[0]?.message ?? { role: 'assistant', content: '' };
-  return { message: { role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls }, model: t.model, ms: Date.now() - started, tokens: d.usage?.completion_tokens };
+  return { message: { role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls }, model: t?.model ?? 'ophan', ms: Date.now() - started, tokens: d.usage?.completion_tokens };
 }

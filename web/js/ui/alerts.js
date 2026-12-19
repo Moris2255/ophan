@@ -5,7 +5,7 @@ import { viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
-import { select } from '../selection.js';
+import { onSelection, select, selection } from '../selection.js';
 import { ago, api, fmt, h, store } from '../util.js';
 import { t } from '../i18n.js';
 
@@ -114,9 +114,16 @@ export function initAlerts() {
   const clearAll = () => {
     for (const a of list) cleared.add(a.id);
     store.set('alerts.cleared', [...cleared].slice(-600));
-    list = []; toasts.replaceChildren(); paintBadge(); paint();
+    list = []; toasts.replaceChildren(); paintBadge(); paint(); paintIdle();
   };
 
+  // Dieselbe Liste in der Auswahl-Leiste, solange nichts angeklickt ist (details.js)
+  const paintIdle = () => {
+    if (selection.it) return;
+    $('idle-list').replaceChildren(...(list.length ? list.slice(0, 30).map((a) => row(a, () => open(a)))
+      : [h('div', { class: 'empty' }, error ? t('No alerts right now ({e})', { e: error }) : t('Nothing happening right now'))]));
+  };
+  onSelection(paintIdle);
   const paint = () => {
     const mute = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(popups()), title: t('Show new alerts as pop-ups'), onclick: (e) => { e.stopPropagation(); store.set('alerts.popups', !popups()); paint(); } },
       icon(popups() ? 'bell' : 'bell-off', 14), t('Pop-ups'));
@@ -153,14 +160,14 @@ export function initAlerts() {
     bell.title = list.length ? t('{n} alerts', { n: list.length }) : t('Alerts');
   };
   const check = async () => {
-    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
+    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; paintIdle(); return; }
     list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id)).sort((x, y) => y.t - x.t);
     const fresh = list.filter((a) => !seen.has(a.id));
     for (const a of fresh) seen.add(a.id);
     store.set('alerts.seen', [...seen].slice(-400));
     const show = fresh.filter((a) => Date.now() - a.t < RECENT);
     if (popups() && show.length) { show.slice(0, 3).forEach((a, i) => toast(a, i === 2 ? show.length - 3 : 0)); }
-    paintBadge();
+    paintBadge(); paintIdle();
     if (!pop.hidden) paint();
   };
   recheck = check;
