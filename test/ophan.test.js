@@ -178,7 +178,7 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   });
   const list = async () => (await call('/api/programs')).json().list;
 
-  assert.deepEqual((await list()).map((p) => p.id), ['erdbeben']);
+  assert.deepEqual(await list(), []);
   assert.equal((await call('/api/programs/new', { body: { name: 'Über "mich"' } })).code, 200);
   const neu = (await list()).find((p) => p.name === 'Über "mich"');
   assert.equal(neu.id, 'ueber-mich');
@@ -201,10 +201,11 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   assert.equal((await call('/api/programs/start', { origin: `http://${host}`, body: { id: 'mein-tool' } })).code, 403);
   assert.equal((await call('/api/programs/start', { host: 'boese.de', body: { id: 'mein-tool' } })).code, 403);
   assert.equal(opened.length, 1);
-  assert.equal((await call('/api/programs/fetch?id=erdbeben&url=http://127.0.0.1/geheim')).code, 400);
+  assert.equal((await call('/api/programs/fetch?id=ueber-mich&url=http://127.0.0.1/geheim')).code, 400);
 
-  fs.writeFileSync(path.join(programs.DIR, 'Erdbeben', 'programm.json'), '{ kaputt');
-  assert.match((await list()).find((p) => p.id === 'erdbeben').error, /broken/);
+  const neuDir = path.join(programs.DIR, 'Kaputt'); fs.mkdirSync(neuDir);
+  fs.writeFileSync(path.join(neuDir, 'programm.json'), '{ kaputt');
+  assert.match((await list()).find((p) => p.id === 'kaputt').error, /broken/);
 });
 
 test('Live-Stream-Playlist zeigt danach auf den eigenen Server', async () => {
