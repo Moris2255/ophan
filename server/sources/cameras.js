@@ -21,10 +21,10 @@ async function post(url, body, headers = {}) {
 }
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
-// Blickrichtung in Grad, wenn der Betreiber sie selbst nennt: „N“, „SW“, „East Facing“, „Facing North West“
+// Blickrichtung in Grad, wenn der Betreiber sie selbst nennt: „N“, „SW“, „East Facing“, „Facing North West“, „… - Looking West“
 const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export function facing(v) {
-  const s = String(v ?? '').trim().toUpperCase();
+  const s = String(v ?? '').trim().toUpperCase().replace(/^.*\bLOOKING\b/, 'FACING');
   const short = /FACING/.test(s) ? [['NORTH', 'N'], ['SOUTH', 'S'], ['EAST', 'E'], ['WEST', 'W']].filter(([w]) => s.includes(w)).map((x) => x[1]).join('') : s;
   const i = WINDS.indexOf(short);
   return i < 0 ? undefined : i * 45;
@@ -56,7 +56,7 @@ async function california() {
       if (c.inService !== 'true') return null;
       const l = c.location, still = c.imageData.static.currentImageURL, live = c.imageData.streamingVideoURL;
       return cam('california', `${d}-${c.index}`, l.locationName, l.latitude, l.longitude, {
-        place: `${l.nearbyPlace || l.county}, Kalifornien`, refresh: 60, by: 'Caltrans',
+        place: `${l.nearbyPlace || l.county}, Kalifornien`, refresh: 60, by: 'Caltrans', facing: /\blooking (north|south|east|west)/i.test(l.locationName) ? facing(l.locationName) : undefined,
         stream: /^https:.*\.m3u8$/.test(live) ? live : undefined, images: still ? [{ label: l.direction || 'Bild', url: still }] : [],
       });
     });

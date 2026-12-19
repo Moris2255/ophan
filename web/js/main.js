@@ -4,7 +4,7 @@ import { layers } from './layers/index.js';
 import { placeLabels } from './layers/layer.js';
 import { clear, select, selection, tickSelection } from './selection.js';
 import { setTool, tool, toolClick, toolMove } from './tools.js';
-import { initDetails } from './ui/details.js';
+import { closeBig, initDetails } from './ui/details.js';
 import { initPrograms } from './ui/programs.js';
 import { initSearch } from './ui/search.js';
 import { initSidebar } from './ui/sidebar.js';
@@ -68,7 +68,7 @@ setInterval(() => { // Name unter dem Mauszeiger
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.target.closest?.('input, dialog')) return;
-  if (tool.active) setTool(tool.active); else clear();
+  if (tool.active) setTool(tool.active); else if (!closeBig()) clear(); // erst die große Kamera zu, dann die Auswahl
 });
 
 // ---------- Bewegung ----------

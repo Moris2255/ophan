@@ -80,31 +80,50 @@ export function createMedia(m) {
       if ((still += 5) >= 20) { console.warn('Live video: stalled'); hls?.destroy(); hls = null; fail(v); }
     }, 5000);
   }
-  // Großansicht: dasselbe Element in ein Fenster verschieben (Video läuft weiter).
-  // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin. Die Erkennung läuft auf allen dreien.
-  // Darunter eine kleine Karte von oben: wo stehen die drei, und wohin schaut jede?
+  // Großansicht: dasselbe Element verschieben (Video läuft weiter).
+  // Kameras (m.side): groß über der Weltkugel, zwischen den Leisten. Oben die Kamera, darunter links und rechts die zwei nächsten,
+  // dazwischen eine kleine Karte von oben: wo stehen sie, wohin schaut jede, und alle anderen zum Anklicken. Die Erkennung läuft auf allen dreien.
+  // Alles andere (z. B. Flugzeugfoto): eigenes Fenster.
   let dlg = null, minis = [], map = null, shown = [];
   const entry = (cam, mark, vis, out) => ({ cam, mark, sight: () => vis?.sight() ?? null, live: !!(cam.stream || cam.video), say: (s) => { if (out.textContent !== s) out.textContent = s; } });
   function enlarge() {
     if (dlg) return;
-    dlg = h('dialog', { class: `lightbox${m.side ? ' trio' : ''}`, onclick: (e) => { if (e.target === dlg) dlg.close(); } });
-    const wrap = stage.parentElement, main = h('div', { class: 'lb-main' }, stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: () => dlg.close() }, icon('x')));
+    const byUser = () => { shrink(); m.closed?.(); };
+    dlg = h(m.side ? 'div' : 'dialog', { class: m.side ? 'bigcam' : 'lightbox', onclick: (e) => { if (e.target === dlg) byUser(); } });
+    const main = h('div', { class: 'lb-main' }, stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: byUser }, icon('x')));
     const slots = m.side ? [h('div', { class: 'lb-side' }), h('div', { class: 'lb-side' })] : [];
-    dlg.append(...(slots.length ? [slots[0], main, slots[1]] : [main]));
+    dlg.append(m.side ? h('div', { class: 'trio' }, main, ...slots) : main);
     if (m.side) {
       const said = h('span', { class: 'muted' });
       main.append(h('div', { class: 'lb-name' }, h('span', {}, m.name), said));
       shown = [entry(m, 'main', vision, said)];
-      map = createRoadMap(() => shown);
-      dlg.append(map.el);
+      map = createRoadMap(() => shown, { others: m.others, pick: m.pick });
+      slots[0].after(map.el);
+      document.addEventListener('keydown', arrows);
+      document.getElementById('map').append(dlg);
+      document.body.classList.add('cam-big');
+    } else {
+      dlg.addEventListener('close', byUser);
+      document.body.append(dlg);
+      dlg.showModal();
     }
-    dlg.addEventListener('close', () => { minis.forEach((x) => x.stop()); minis = []; map?.stop(); map = null; shown = []; wrap.prepend(stage); dlg.remove(); dlg = null; stage.querySelector('video')?.play().catch(() => {}); });
-    dlg.addEventListener('keydown', (e) => { const k = { ArrowLeft: 0, ArrowRight: 1 }[e.key]; if (k != null) slots[k]?.querySelector('.lb-pick')?.click(); });
-    document.body.append(dlg);
-    dlg.showModal();
     stage.querySelector('video')?.play().catch(() => {});
     if (m.side) side(slots);
   }
+  function shrink() { // zurück in die Leiste
+    if (!dlg) return false;
+    minis.forEach((x) => x.stop()); minis = []; map?.stop(); map = null; shown = [];
+    document.removeEventListener('keydown', arrows);
+    if (m.side) document.body.classList.remove('cam-big');
+    el.querySelector('.stage-wrap').prepend(stage);
+    dlg.remove(); dlg = null;
+    stage.querySelector('video')?.play().catch(() => {});
+    return true;
+  }
+  const arrows = (e) => {
+    const k = { ArrowLeft: 0, ArrowRight: 1 }[e.key];
+    if (k != null && !e.target.closest?.('input, textarea, video, dialog, #settings, [role="slider"]')) dlg?.querySelectorAll('.lb-side')[k]?.querySelector('.lb-pick')?.click();
+  };
   async function side(slots) {
     const list = await m.side().catch(() => []);
     if (!dlg) return;
@@ -117,12 +136,12 @@ export function createMedia(m) {
       shown.push(entry(n.cam, i ? 'right' : 'left', mini.vision, said));
       const km = n.m < 1000 ? `${n.m} m` : `${(n.m / 1000).toFixed(n.m < 10_000 ? 1 : 0)} km`;
       slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam) },
-        mini.el, h('span', { class: 'lb-name' }, icon(i ? 'chevron-right' : 'chevron-left', 14), h('span', {}, n.cam.name), said, h('span', { class: 'muted' }, km))));
+        mini.el, h('span', { class: 'lb-name two' }, h('span', { title: n.cam.name }, n.cam.name), said, h('span', { class: 'muted' }, km))));
     });
     map?.draw();
   }
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
-  return { el, enlarge, vision, stop() { dlg?.close(); halt(); vision?.destroy(); } };
+  return { el, enlarge, shrink, vision, stop() { shrink(); halt(); vision?.destroy(); } };
 }

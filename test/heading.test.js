@@ -55,4 +55,5 @@ test('Blickrichtung: „West“ bei Caltrans ist die Fahrbahn, nicht der Blick; 
   assert.equal(facing('NW'), 315);
   assert.equal(facing('North East facing'), 45);
   assert.equal(facing('Southbound'), undefined);
+  assert.equal(facing('T252W -- SR-123 : Ashby Avenue - Looking West'), 270);
 });

@@ -210,33 +210,41 @@ section { border-bottom: 1px solid var(--bg); }
 .lightbox::backdrop { background: rgb(0 0 0 / .7); }
 .lightbox .stage img, .lightbox .stage video { max-height: 90vh; object-fit: contain; }
 .lightbox .stage { min-height: 60vh; }
-/* .lb-main = Mitte (große Kamera), .lb-side = Nachbarkameras links/rechts */
+/* Große Kamera über der Weltkugel, zwischen den Leisten: oben .lb-main, darunter Nachbar | Karte | Nachbar */
+.bigcam { position: absolute; inset: 0; z-index: 3; padding: 14px 22px; background: rgb(0 0 0 / .6); }
+.bigcam .trio { height: 100%; display: grid; grid-template: minmax(0, 1fr) clamp(170px, 27vh, 300px) / minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr); gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+#fold { z-index: 4; }
+body.cam-big .details-scroll .stage-wrap { display: none; } /* läuft gerade groß */
 .lb-main { position: relative; min-width: 0; }
-.lightbox.trio[open] { width: 97vw; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; background: var(--bg); }
-.lightbox.trio .lb-main { border-radius: var(--radius); overflow: hidden; background: #000; }
-.lightbox.trio .lb-main .stage { min-height: 0; aspect-ratio: 16 / 9; }
-.lightbox.trio .lb-main .stage img, .lightbox.trio .lb-main .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-/* Kleine Karte unter den Kameras (ui/roadmap.js) */
-.lb-map { grid-column: 1 / -1; position: relative; height: min(36vh, 400px); border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.trio .lb-main { grid-column: 1 / -1; min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius); overflow: hidden; background: #000; }
+.trio .lb-main .stage { flex: 1; min-height: 0; }
+.trio .lb-main .stage img, .trio .lb-main .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* Kleine Karte unter der Kamera (ui/roadmap.js) */
+.lb-map { position: relative; min-width: 0; border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
 .lb-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .lb-map canvas:active { cursor: grabbing; }
 .lb-map.setting canvas { cursor: crosshair; }
-.lb-map-bar { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; }
+.lb-map-bar { position: absolute; left: 8px; right: 40px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.lb-map-bar .chip { pointer-events: auto; white-space: nowrap; }
 .lb-map-bar .chip:not([aria-pressed="true"]) { background: var(--panel); }
 .lb-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: var(--radius); background: var(--panel); font-size: var(--small); }
-.lb-credit { position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: var(--muted); pointer-events: none; }
+.lb-credit { position: absolute; right: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; bottom: 4px; font-size: 10px; color: var(--muted); pointer-events: none; }
 .lb-main .lb-name { background: var(--panel-2); }
-.lb-side { min-width: 0; }
-.lb-pick { width: 100%; display: flex; flex-direction: column; gap: 0; border-radius: var(--radius); overflow: hidden; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); text-align: left; opacity: .8; transition: opacity .15s, box-shadow .15s; }
+.lb-side { min-width: 0; min-height: 0; }
+.lb-pick { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 0; border-radius: var(--radius); overflow: hidden; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); text-align: left; opacity: .8; transition: opacity .15s, box-shadow .15s; }
 .lb-pick:hover, .lb-pick:focus-visible { opacity: 1; box-shadow: inset 0 0 0 1px var(--accent); }
-.lb-pick .media.mini { pointer-events: none; }
-.lb-pick .media.mini .stage { min-height: 0; aspect-ratio: 16 / 9; }
+.lb-pick .media.mini { pointer-events: none; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lb-pick .stage-wrap { flex: 1; min-height: 0; }
+.lb-pick .media.mini .stage { min-height: 0; height: 100%; }
 .lb-pick .media.mini .stage img, .lb-pick .media.mini .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .media.mini .views, .media.mini > .muted, .media.mini .enlarge, .media.mini video::-webkit-media-controls { display: none; }
 .lb-name { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: var(--small); min-width: 0; }
 .lb-name > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.lb-name.two { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 10px; }
+.lb-name.two > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-name.two > span:first-of-type { grid-column: 1 / -1; }
 .lb-none { text-align: center; font-size: var(--small); padding: 20px 6px; }
-.lightbox .close { position: absolute; right: 8px; top: 8px; background: rgb(17 20 24 / .7); color: #fff; }
+.lightbox .close, .bigcam .close { position: absolute; right: 8px; top: 8px; background: rgb(17 20 24 / .7); color: #fff; }
 
 /* Weather */
 .weather-chip { height: 30px; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; margin-left: 8px; border-radius: var(--radius); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; -webkit-app-region: no-drag; }
@@ -266,6 +274,8 @@ body.resizing #globe { pointer-events: none; }
   #details { grid-area: map; justify-self: start; z-index: 2; height: 100%; }
   body.has-details:not(.side-left) #tools { left: calc(var(--right) + 12px); }
   body.side-left #details { justify-self: end; }
+  body.has-details:not(.side-left) .bigcam { left: var(--right); }
+  body.side-left.has-details .bigcam { right: var(--right); }
   body.side-left.has-details #zoom { right: calc(var(--right) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

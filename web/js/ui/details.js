@@ -3,11 +3,14 @@ import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, select, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
 import { createMedia } from './media.js';
-import cameras, { nearCameras, nearestCamera } from '../layers/cameras.js';
+import cameras, { nearCameras, nearestCamera, usable } from '../layers/cameras.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
-let media = null, mediaKey = null, reopen = false;
+let media = null, mediaKey = null;
+let last = null, reopen = null, small = false; // reopen = Kamera, die groß aufgehen soll; small = diese Auswahl hat man selbst verkleinert
+export const bigCams = () => store.get('cam.big', true); // Einstellungen → „Kameras groß öffnen“
+export function closeBig() { if (!document.body.classList.contains('cam-big')) return false; small = true; return !!media?.shrink(); }
 
 // Zeilen nur anfassen, wenn sich der Text ändert (sonst flackert das Markieren).
 function fill(box, rows) {
@@ -24,6 +27,7 @@ function fill(box, rows) {
 
 function paint() {
   const { layer, it } = selection;
+  if (it !== last) { last = it; small = false; }
   $('details').hidden = !it;
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
@@ -46,8 +50,8 @@ function paint() {
     mediaKey = key;
     media = d.media ? createMedia(withSides(d.media, layer.id === 'cameras' ? it : near.hit?.cam)) : null;
     $('media-slot').replaceChildren(...(media ? [media.el] : []));
-    if (media && reopen) media.enlarge();
-    reopen = false;
+    if (media && !small && (reopen === it || (layer.id === 'cameras' && bigCams()))) media.enlarge();
+    if (media || reopen !== it) reopen = null; // Windy & Co. holen ihr Bild erst beim Anklicken: so lange merken
   }
 }
 
@@ -75,7 +79,10 @@ function withSides(m, cam) {
     const list = nearCameras(cam.lat, cam.lon, 2, cam);
     await Promise.all(list.map(({ cam: c }) => (c.lookup && !c.images.length ? cameras.load(c).catch(() => {}) : null)));
     return list.filter(({ cam: c }) => c.images.length || c.stream || c.video);
-  }, pick: (c) => { reopen = true; select(cameras, c); } };
+  },
+  others: () => { const out = []; for (const c of cameras.items.values()) if (cameras.visible(c) && usable(c)) out.push(c); return out; },
+  pick: (c) => { reopen = c; select(cameras, c); },
+  closed: () => { small = true; } };
 }
 export const nearestShown = () => near.hit; // für Tests und die KI
 
@@ -89,7 +96,7 @@ function section(id) { // auf- und zuklappbar, merkt sich den Zustand
 }
 
 export function initDetails() {
-  $('d-tools').append(iconButton('crosshair', t('Fly there'), focus), iconButton('x', t('Close selection'), clear));
+  $('d-tools').append(iconButton('crosshair', t('Fly there'), () => { closeBig(); focus(); }), iconButton('x', t('Close selection'), clear));
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));
   $('btn-follow').addEventListener('click', () => follow(!following()));
@@ -97,5 +104,6 @@ export function initDetails() {
   section('sec-props');
   section('sec-weather');
   onSelection(paint);
+  addEventListener('ophan:again', () => { small = false; if (selection.layer?.id === 'cameras' && bigCams()) media?.enlarge(); }); // dieselbe Kamera nochmal angeklickt
   setInterval(() => { if (selection.it && !document.hidden) paint(); }, 1000);
 }

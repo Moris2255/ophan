@@ -223,6 +223,7 @@ function buildSettings() {
     row(t('Borders'), ...segmented([['all', t('All'), t('Countries, states and regions')], ['countries', t('Countries only'), t('Only borders between countries, disputed ones dashed')], ['none', t('None')]], () => borders, setBorders)),
     row(t('Sidebar'), ...segmented([['left', t('Left')], ['right', t('Right')]], side, (v) => { store.set('side', v); applySide(); dispatchEvent(new Event('resize')); })),
     row(t('Speed on cameras'), ...segmented([['off', t('Off'), t('No speed estimates on live cameras')], ['kmh', 'km/h'], ['mph', 'mph']], () => store.get('speedUnit', 'kmh'), (v) => { store.set('speedUnit', v); dispatchEvent(new Event('ophan:speed-unit')); })),
+    row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     h('div', { class: 'set-label' }, t('Base map')));
   buildBasemaps();
   $('lock-slot').append(lockRow());

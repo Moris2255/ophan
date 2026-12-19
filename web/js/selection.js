@@ -33,7 +33,7 @@ function drawLines() {
 }
 
 export async function select(layer, it) {
-  if (selection.it === it) return;
+  if (selection.it === it) { dispatchEvent(new Event('ophan:again')); return; }
   if (followed) { hideModel(); release(); followed = null; }
   if (!inSpace(layer)) back = null;
   Object.assign(selection, { layer, it });

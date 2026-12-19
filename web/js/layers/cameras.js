@@ -62,6 +62,7 @@ const GROUPS = [
   ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'],
 ];
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
+export const usable = (c) => !!(c.images.length || c.stream || c.video || c.lookup); // hat (oder holt) ein Bild
 // Nächste Kamera zu einem Ort (für „Kamera in der Nähe“ bei Zügen, Bussen, Schiffen, tief fliegenden Flugzeugen).
 // Es wird nur der Ort verglichen, niemand wird erkannt oder über Kameras hinweg verfolgt.
 export function nearestCamera(lat, lon, maxKm = 3) {
@@ -70,7 +71,7 @@ export function nearestCamera(lat, lon, maxKm = 3) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
   for (const c of layer.items.values()) {
     if (Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
-    if (!layer.groups.get(c.g).on || !(c.images.length || c.stream || c.video || c.lookup)) continue;
+    if (!layer.groups.get(c.g).on || !usable(c)) continue;
     const d = distance(lat, lon, c.lat, c.lon);
     if (d < bestD) { bestD = d; best = c; }
   }
@@ -82,7 +83,7 @@ export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180))), out = [];
   for (const c of cameras.items.values()) {
     if (c === not || Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
-    if (!cameras.groups.get(c.g).on || !(c.images.length || c.stream || c.video || c.lookup)) continue;
+    if (!cameras.groups.get(c.g).on || !usable(c)) continue;
     const m = distance(lat, lon, c.lat, c.lon);
     if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
   }
