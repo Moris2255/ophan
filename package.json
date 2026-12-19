@@ -1,6 +1,6 @@
 {
   "name": "ophan",
-  "version": "0.9.17",
+  "version": "0.9.18",
   "private": true,
   "description": "Live-Weltkugel: Flüge, Schiffe, Satelliten, Züge, öffentliche Kameras mit Fahrzeug-Erkennung",
   "main": "electron.js",

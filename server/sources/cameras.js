@@ -21,6 +21,14 @@ async function post(url, body, headers = {}) {
 }
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+// Blickrichtung in Grad, wenn der Betreiber sie selbst nennt: „N“, „SW“, „East Facing“, „Facing North West“
+const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export function facing(v) {
+  const s = String(v ?? '').trim().toUpperCase();
+  const short = /FACING/.test(s) ? [['NORTH', 'N'], ['SOUTH', 'S'], ['EAST', 'E'], ['WEST', 'W']].filter(([w]) => s.includes(w)).map((x) => x[1]).join('') : s;
+  const i = WINDS.indexOf(short);
+  return i < 0 ? undefined : i * 45;
+}
 const cam = (g, id, name, lat, lon, rest) => ({ id: `${g}-${id}`, g, name, lat: num(lat), lon: num(lon), images: [], ...rest });
 
 async function london() {
@@ -28,7 +36,7 @@ async function london() {
     const p = Object.fromEntries(c.additionalProperties.map((x) => [x.key, x.value]));
     if (p.available === 'false') return null;
     return cam('london', c.id, c.commonName, c.lat, c.lon, {
-      place: 'London', refresh: 120, by: 'Transport for London', video: p.videoUrl, images: [{ label: p.view || 'Image', url: p.imageUrl }],
+      place: 'London', refresh: 120, by: 'Transport for London', facing: facing(p.view), video: p.videoUrl, images: [{ label: p.view || 'Image', url: p.imageUrl }],
     });
   });
 }
@@ -70,7 +78,7 @@ async function iceland() {
 
 async function canada() {
   return (await get('https://www.drivebc.ca/api/webcams/')).map((c) => cam('canada', c.id, c.name, c.location.coordinates[1], c.location.coordinates[0], {
-    place: `${c.region_name}, British Columbia`, refresh: 300, by: 'DriveBC', images: [{ label: 'Bild', url: `https://www.drivebc.ca/images/${c.id}.jpg` }],
+    place: `${c.region_name}, British Columbia`, refresh: 300, by: 'DriveBC', facing: facing(c.orientation), images: [{ label: 'Bild', url: `https://www.drivebc.ca/images/${c.id}.jpg` }],
   }));
 }
 

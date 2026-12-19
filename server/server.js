@@ -14,6 +14,7 @@ import { severe } from './sources/severe.js';
 import { news } from './sources/news.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
+import { roads } from './roads.js';
 import * as sea from './sources/sea.js';
 import * as earth from './sources/earth.js';
 import * as programs from './programs.js';
@@ -106,6 +107,7 @@ const API = {
   '/api/alerts': () => alerts(),
   '/api/ai': () => ai.state(),
   '/api/watches': () => ({ list: watch.list() }),
+  '/api/cameras/roads': (u) => roads(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon'))),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact, keys: Object.fromEntries(Object.keys(settings.keys ?? {}).map((k) => [k, true])) } }),

@@ -2,6 +2,7 @@
 import { icon } from '../icons.js';
 import { clock, h } from '../util.js';
 import { createVision } from '../vision/vision.js';
+import { createRoadMap } from './roadmap.js';
 import { t } from '../i18n.js';
 
 // Kamerabilder laufen über den eigenen Server, sonst darf die Analyse die Pixel nicht lesen.
@@ -68,7 +69,7 @@ export function createMedia(m) {
     const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
     if (current !== i || !stage.contains(video)) return;
     hls = new Hls({ maxBufferLength: 15 });
-    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; fail(v); } });
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } }); // 404 = Betreiber sendet gerade nicht: gleich Standbild
     hls.loadSource(via(m, v.url)); // Caltrans erlaubt das Abspielen nicht von fremden Seiten, darum über den eigenen Server
     hls.attachMedia(video);
     // Wächter: läuft das Bild 20 s nicht weiter (Stream hängt still), neu verbinden
@@ -81,14 +82,23 @@ export function createMedia(m) {
   }
   // Großansicht: dasselbe Element in ein Fenster verschieben (Video läuft weiter).
   // Hat die Kamera Nachbarn (m.side), stehen die zwei nächsten links und rechts, ein Klick wechselt dorthin. Die Erkennung läuft auf allen dreien.
-  let dlg = null, minis = [];
+  // Darunter eine kleine Karte von oben: wo stehen die drei, und wohin schaut jede?
+  let dlg = null, minis = [], map = null, shown = [];
+  const entry = (cam, mark, vis, out) => ({ cam, mark, sight: () => vis?.sight() ?? null, live: !!(cam.stream || cam.video), say: (s) => { if (out.textContent !== s) out.textContent = s; } });
   function enlarge() {
     if (dlg) return;
     dlg = h('dialog', { class: `lightbox${m.side ? ' trio' : ''}`, onclick: (e) => { if (e.target === dlg) dlg.close(); } });
     const wrap = stage.parentElement, main = h('div', { class: 'lb-main' }, stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: () => dlg.close() }, icon('x')));
     const slots = m.side ? [h('div', { class: 'lb-side' }), h('div', { class: 'lb-side' })] : [];
     dlg.append(...(slots.length ? [slots[0], main, slots[1]] : [main]));
-    dlg.addEventListener('close', () => { minis.forEach((x) => x.stop()); minis = []; wrap.prepend(stage); dlg.remove(); dlg = null; stage.querySelector('video')?.play().catch(() => {}); });
+    if (m.side) {
+      const said = h('span', { class: 'muted' });
+      main.append(h('div', { class: 'lb-name' }, h('span', {}, m.name), said));
+      shown = [entry(m, 'main', vision, said)];
+      map = createRoadMap(() => shown);
+      dlg.append(map.el);
+    }
+    dlg.addEventListener('close', () => { minis.forEach((x) => x.stop()); minis = []; map?.stop(); map = null; shown = []; wrap.prepend(stage); dlg.remove(); dlg = null; stage.querySelector('video')?.play().catch(() => {}); });
     dlg.addEventListener('keydown', (e) => { const k = { ArrowLeft: 0, ArrowRight: 1 }[e.key]; if (k != null) slots[k]?.querySelector('.lb-pick')?.click(); });
     document.body.append(dlg);
     dlg.showModal();
@@ -103,13 +113,16 @@ export function createMedia(m) {
       if (!n) { slot.append(h('div', { class: 'lb-none muted' }, i ? '' : t('No other camera nearby'))); return; }
       const mini = createMedia({ ...n.cam, analyse: true, mini: true, where: { lat: n.cam.lat, lon: n.cam.lon, name: n.cam.name } });
       minis.push(mini);
+      const said = h('span', { class: 'muted' });
+      shown.push(entry(n.cam, i ? 'right' : 'left', mini.vision, said));
       const km = n.m < 1000 ? `${n.m} m` : `${(n.m / 1000).toFixed(n.m < 10_000 ? 1 : 0)} km`;
       slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam) },
-        mini.el, h('span', { class: 'lb-name' }, icon(i ? 'chevron-right' : 'chevron-left', 14), h('span', {}, n.cam.name), h('span', { class: 'muted' }, km))));
+        mini.el, h('span', { class: 'lb-name' }, icon(i ? 'chevron-right' : 'chevron-left', 14), h('span', {}, n.cam.name), said, h('span', { class: 'muted' }, km))));
     });
+    map?.draw();
   }
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
-  return { el, enlarge, stop() { dlg?.close(); halt(); vision?.destroy(); } };
+  return { el, enlarge, vision, stop() { dlg?.close(); halt(); vision?.destroy(); } };
 }

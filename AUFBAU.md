@@ -22,6 +22,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras, Wetter, Meldungen, Seewege + Tiefe in `sea.js`) |
 | `server/data/` | feste Daten, die mit der App kommen (Seewege-Netz `marnet.json`) |
 | `server/vision.js` | Erkennungsmodell bereitstellen, Kamerabilder und Live-Streams durchreichen |
+| `server/roads.js` | Straßen an einer Kamera (OpenStreetMap über Valhalla), für die Blickrichtung |
 | `server/programs.js` | eigene Programme (Plug-ins) finden, starten, prüfen |
 | `server/ai.js` | KI-Analyst: eingebaute Engine (llama.cpp laden, starten, stoppen), Modelle auf der Platte finden, Anfragen an Engine, LM Studio/Ollama oder NVIDIA weiterreichen |
 | `server/watch.js` | Wachen: eigene Regeln, jede Minute geprüft, Treffer gehen über `alerts.js` in die Glocke |
@@ -41,7 +42,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
 | `web/js/ui/` | Seitenleiste (`sidebar.js`: Ebenen oben, Einstellungs-Fenster hinter dem Zahnrad, Schloss), Suche, Werkzeuge, Auswahl-Leiste, Kamerabild, Wetter, Meldungen (Glocke), KI-Analyst (`analyst.js`: Chat unter den Ebenen, Werkzeuge der KI, Wachen, KI-Einstellungen) |
 | `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
-| `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Video, Rahmen und Nummern, `tracker.js` verfolgt sie über die Bilder, `speed.js` schätzt das Tempo |
+| `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Video, Rahmen und Nummern, `tracker.js` verfolgt sie über die Bilder, `speed.js` schätzt das Tempo, `heading.js` die Blickrichtung |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
 | `test/*.test.js` | Tests, laufen mit `npm test` |
 | `vorlagen/` | Vorlagen für eigene Programme |
@@ -88,6 +89,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 - **Rahmen ohne Nachhinken:** Live-Video wird absichtlich leicht verzögert gezeigt (0,1 bis höchstens 1,5 s, `Delay` in `tracker.js`, stellt sich selbst nach der Rechenzeit ein). `Reel` in `vision.js` merkt sich die letzten Bilder, gezeichnet wird ein Bild, für das die Erkennung schon fertig ist, samt Rahmen genau für diesen Moment (`Tracker.at`). Nie wieder Rahmen über das neueste Bild legen, sonst hängen sie hinterher. Test: `test/tracker.test.js`.
 - Video prüft nur das ganze Bild, Standbilder zusätzlich 4 überlappende Kacheln (`TILE`), doppelte Rahmen fallen in `dedupe` weg. `SIZE` muss zur Eingabegröße des Modells passen (RF-DETR small: 512).
 - In der Großansicht läuft die Erkennung auf allen drei Kameras (`mini: true` für die Nachbarn: seltener, nur Anzahl, kein Tempo). Der Worker rechnet immer einen Durchlauf nach dem anderen, Videos vor Standbildern.
+- **Blickrichtung** (kleine Karte unter der Großansicht, `ui/roadmap.js`): Reihenfolge von Hand eingestellt → `facing` vom Betreiber (Grad, bei neuen Kamera-Quellen mitgeben, wenn die Quelle es nennt) → geschätzt aus Autospuren + Straßenseite (`vision/heading.js`). Angaben wie „Northbound“ oder Kaliforniens „West“ sind die Fahrbahn, **nicht** der Blick. Ist die Seite unklar, beide Richtungen zeigen statt raten. Test: `test/heading.test.js`.
 - Namen und Farben der Rahmen: `NAME` und `COLOR` in `web/js/vision/vision.js`.
 - Anderes Modell: `MODEL` in `server/vision.js` (Adresse, Größe, Prüfsumme). Es muss eine **freie Lizenz** haben (Apache 2.0 oder MIT). Nicht Ultralytics-YOLO (AGPL), das macht beim Verkaufen Ärger.
 - **Grenzen, die bleiben:** keine Gesichtserkennung, keine Kennzeichen lesen, keine Personen oder bestimmte Fahrzeuge über mehrere Kameras hinweg verfolgen. Zählen und Rahmen innerhalb einer Kamera ja.

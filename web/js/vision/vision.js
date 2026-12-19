@@ -5,6 +5,7 @@ import { h, store } from '../util.js';
 import { locale, t } from '../i18n.js';
 import { Speedometer, regionOf } from './speed.js';
 import { Delay, Tracker } from './tracker.js';
+import { Sight } from './heading.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
@@ -89,6 +90,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', askedAt = 0, lastShot = 0, showing = null, drawn = [];
   const reel = new Reel(mini ? 640 : 1280), delay = new Delay();
+  const sight = new Sight(); // sammelt Autospuren: wohin schaut die Kamera?
   const meter = new Speedometer(regionOf(where?.lat, where?.lon));
   // Einstellung „Tempo an Kameras“: aus, km/h oder mph (Einstellungen → Allgemein)
   let unit = store.get('speedUnit', 'kmh');
@@ -112,7 +114,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     let changed = 0;
     for (let i = 0; i < 576; i++) if (Math.abs(g[i] - bg[i]) > 28) changed++;
     if (changed / 576 > 0.45) {
-      if (++moving >= 2) { meter.reset(); tracker = new Tracker(); bg = g; moving = 0; movedAt = now; moves++; }
+      if (++moving >= 2) { meter.reset(); sight.reset(); tracker = new Tracker(); bg = g; moving = 0; movedAt = now; moves++; }
     } else {
       moving = 0;
       for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1; // langsam mitgehen (Licht, Wolken)
@@ -158,6 +160,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
         const W = src.videoWidth, H = src.videoHeight;
         for (const t of tracker.tracks) {
           if (t.miss) continue;
+          sight.add(t, H / W, shot);
           meter.learn(t, W, H, shot);
           const v = t.hits >= 4 ? meter.kmh(t, W, H) : null;
           if (v == null || v > 250) continue; // über 250 km/h: ein Rahmen ist kurz zum falschen Auto gesprungen
@@ -306,7 +309,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
     shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; lastShot = 0; showing = null; drawn = [];
     reel.clear(); delay.reset();
-    meter.reset(); bg = null; moving = 0; movedAt = -1e9;
+    meter.reset(); sight.reset(); bg = null; moving = 0; movedAt = -1e9;
     if (!el) return;
     if (isVideo()) { el.controls = !on; frames(el); } else el.addEventListener('load', onLoad);
     if (on) analyse();
@@ -318,12 +321,13 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     look: () => { const a = el && area(), d = a && [...drawn].sort((p, q) => q.w * q.h - p.w * p.h)[0]; return { box: d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null, on, el: el?.tagName, shown: shown.length, tracks: isVideo() ? drawn.length : 0, total: tracker?.total, picked, ms: Math.round(ms), failed, backend, delay: Math.round(delay.value), frames: reel.size }; },
     pick: (id) => { picked = id; },
   });
-  const test = { mini, stage, look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
+  const test = { mini, stage, lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
   (engine.all ??= new Set()).add(test);
   engine.detect = detect;
   queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist
   return {
     watch,
+    sight: () => sight.solve(performance.now()), // Fluchtpunkt der Straße, für die kleine Karte
     destroy() { on = false; engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };
 }
