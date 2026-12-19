@@ -60,7 +60,7 @@ function toolkit(p, undo) {
   };
   const add = (layer) => {
     layers.push(layer);
-    const row = addLayerRow(layer), remove = () => removeLayer(layer, row);
+    const row = addLayerRow(layer, $('own-list')), remove = () => removeLayer(layer, row);
     undo.push(remove);
     layer.refresh();
     layer.start();

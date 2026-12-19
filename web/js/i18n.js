@@ -291,6 +291,8 @@ const DE = {
   "Launched": "Gestartet",
   "Law enforcement": "Polizei / Behörde",
   "Layers": "Ebenen",
+  "Custom add-ons": "Eigene Add-ons",
+  "What the AI builds for you shows up here.": "Was die KI für dich baut, erscheint hier.",
   "Layers and data sources": "Ebenen und Datenquellen",
   "Length × beam": "Länge × Breite",
   "Live stream": "Live-Übertragung",

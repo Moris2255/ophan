@@ -29,7 +29,7 @@ function eyeButton(isOn, toggle, name) {
   }];
 }
 
-export function addLayerRow(l) {
+export function addLayerRow(l, list = $('layer-list')) {
   const open = store.get('open', {});
   const [btn, paintEye] = eyeButton(() => l.on, (v) => l.setOn(v), l.name);
   const count = h('span', { class: 'count' }), live = h('span', { class: 'live' });
@@ -49,7 +49,7 @@ export function addLayerRow(l) {
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
   const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
-  $('layer-list').append(row, kids);
+  list.append(row, kids);
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
   const more = h('button', { class: 'tally-more', type: 'button', title: t('Choose what to show'), 'aria-label': t('Choose what to show'), 'aria-haspopup': 'true', onclick: () => tallyMenu(l, wrap) }, icon('chevron-down', 13));
   const wrap = h('div', { class: 'tally-wrap' }, tally, more);
@@ -76,7 +76,7 @@ export function addLayerRow(l) {
   };
   rows.push(paintRow);
   paintRow();
-  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); tally.remove(); };
+  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); wrap.remove(); };
 }
 
 let menu = null;
@@ -170,7 +170,20 @@ function filterBox(l, kids) {
   };
 }
 
+function buildOwn() {
+  const list = $('own-list');
+  const setOpen = (v) => { list.hidden = !v; head.setAttribute('aria-expanded', String(v)); store.set('own.open', v); };
+  const head = h('button', { class: 'box-head', type: 'button', onclick: () => setOpen(list.hidden) },
+    h('span', { class: 'caret' }, icon('chevron-right', 14)), h('span', {}, t('Custom add-ons')));
+  const hint = h('p', { class: 'empty' }, t('What the AI builds for you shows up here.'));
+  $('own-all').append(h('div', { class: 'list-head' }, head));
+  list.append(hint);
+  new MutationObserver(() => { hint.hidden = list.children.length > 1; }).observe(list, { childList: true });
+  setOpen(store.get('own.open', true));
+}
+
 function buildLayers() {
+  buildOwn();
   const all = (on) => { for (const l of layers) l.showAll(on); paintLayers(); };
   const setOpen = (v) => { $('layer-list').hidden = !v; head.setAttribute('aria-expanded', String(v)); store.set('layers.open', v); };
   const head = h('button', { class: 'box-head', type: 'button', onclick: () => setOpen($('layer-list').hidden) },
