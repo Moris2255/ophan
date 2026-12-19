@@ -16,8 +16,8 @@ function boot() {
     await up;
   })();
 }
-// image gehört danach dem Upscaler. Liefert ein ImageBitmap (4 × so groß) oder null, wenn gerade noch eins läuft.
-export async function upscale(image) {
+// image gehört danach dem Upscaler. cars = Rahmen der Fahrzeuge im Ausschnitt, dort bleibt das echte Bild sichtbar. Liefert ein ImageBitmap (4 × so groß) oder null, wenn gerade noch eins läuft.
+export async function upscale(image, cars = []) {
   if (upscaler.busy || upscaler.failed) { image.close(); return null; }
   upscaler.busy = true;
   clearTimeout(idle);
@@ -25,7 +25,7 @@ export async function upscale(image) {
   try {
     await boot();
     const done = reply();
-    worker.postMessage({ type: 'run', image }, [image]);
+    worker.postMessage({ type: 'run', image, cars }, [image]);
     const r = await done;
     if (++runs > 3) { // die ersten Läufe bauen noch die Shader, die zählen nicht
       upscaler.ms = upscaler.ms ? upscaler.ms * 0.8 + r.ms * 0.2 : r.ms;

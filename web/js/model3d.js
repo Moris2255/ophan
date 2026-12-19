@@ -10,7 +10,7 @@ const PROP = /^(C1\d\d|C2\d\d|C30|PA\d|P28|P32|SR2|DA\d|BE\d|PC12|PC6|M20|TBM|AA
 
 export function kind(it) {
   const ty = it.type || it.info?.aircraft?.icao_type || '';
-  if (it.cat === 'A7' || HELI.test(ty)) return 'heli';
+  if (it.kind === 'Helicopter' || it.cat === 'A7' || HELI.test(ty)) return 'heli';
   if (JET.test(ty)) return 'jet';
   if (PROP.test(ty) || ['A1', 'B1', 'B4'].includes(it.cat)) return 'prop';
   if (it.cat === 'A2') return 'jet';

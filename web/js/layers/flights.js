@@ -11,8 +11,17 @@ const MAX_AGE = 20 * 60e3; // ohne neue Meldung nach 20 min ausblenden
 const scratch = new C.Cartesian3();
 const KMH = 3.6, FT = 1 / 0.3048;
 
+const heli = { air: arrow('heli', CONFIG.colors.flights), ground: arrow('heli', CONFIG.colors.flightsGround) };
+
 class Flights extends Layer {
   rotates = true;
+
+  imageOf(it) { return it.kind === 'Helicopter' ? heli[it.g] : null; }
+  put(id, data) { // Art kommt manchmal erst mit der zweiten Meldung: dann das Symbol tauschen
+    const old = this.items.get(id)?.kind, it = super.put(id, data);
+    if (old !== undefined && old !== it.kind) this.paint(it);
+    return it;
+  }
 
   start() {
     let worldTime = 0;
@@ -102,6 +111,7 @@ class Flights extends Layer {
         [t('Source'), it.src],
       ],
       rows: [
+        [t('Kind'), it.kind && t(it.kind)],
         [t('Altitude'), it.ground ? t('on the ground') : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
         [t('Speed'), `${fmt(it.gs * KMH)} km/h`],
         [t('Climb / descent'), `${fmt(it.vr, 1)} m/s`],
@@ -117,26 +127,26 @@ class Flights extends Layer {
       ],
       media: a?.url_photo_thumbnail ? { images: [{ label: t('Photo'), url: a.url_photo_thumbnail }], by: 'airport-data.com' } : null,
       mediaTitle: t('Photo'),
+      plan: it.type || a?.icao_type,
     };
   }
 }
 
-// Größenklasse aus dem Transponder (ADS-B-Kategorie), nur bei adsb.lol vorhanden
-const CAT = { A1: 'Light', A2: 'Small', A3: 'Large', A4: 'Large (757)', A5: 'Heavy', A6: 'High performance', A7: 'Helicopter', B1: 'Glider', B2: 'Balloon', B4: 'Ultralight', B6: 'Drone' };
 const band = (it) => (it.ground ? t('On the ground') : it.alt < 3000 ? t('below 3,000 m') : it.alt < 9000 ? '3,000–9,000 m' : t('above 9,000 m'));
 export const FLIGHT_FACETS = [
+  { id: 'kind', name: t('Kind'), get: (it) => it.kind, show: t },
   { id: 'airline', name: t('Airline'), get: (it) => it.airline },
   { id: 'maker', name: t('Manufacturer'), get: (it) => it.maker },
   { id: 'model', name: t('Model'), get: (it) => it.model || it.desc },
   { id: 'type', name: t('Type code'), get: (it) => it.type },
   { id: 'country', name: t('Country of registration'), get: (it) => it.country },
-  { id: 'category', name: t('Size class'), get: (it) => (CAT[it.cat] ? t(CAT[it.cat]) : '') },
+  { id: 'category', name: t('Size class'), get: (it) => it.size, show: t },
   { id: 'altitude', name: t('Altitude'), get: band },
   { id: 'callsign', name: t('Callsign starts with'), get: (it) => (it.cs ? [it.cs.slice(0, 3), it.cs.slice(0, 2)] : []) },
 ];
 
 export default new Flights({
-  id: 'flights', name: t('Flights'), icon: 'plane', sources: ['opensky', 'adsb', 'aircraft-db'], facets: FLIGHT_FACETS, size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
+  id: 'flights', name: t('Flights'), icon: 'plane', sources: ['opensky', 'adsb', 'aircraft-db'], facets: FLIGHT_FACETS, quick: 'kind', size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
   groups: [
     { id: 'air', name: t('Airborne'), color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
     { id: 'ground', name: t('On the ground'), color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },

@@ -34,8 +34,9 @@ export class Layer {
 
   get count() { return this.items.size; }
   visible(it) { return this.on && this.groups.get(it.g).on && this.passes(it); }
-  passes(it) {
+  passes(it, except) {
     for (const f of this.facets) {
+      if (f.id === except) continue;
       const want = this.filter[f.id];
       if (!want?.size) continue;
       const v = f.get(it), list = Array.isArray(v) ? v : [v];
@@ -51,11 +52,12 @@ export class Layer {
     this.refresh();
   }
   clearFilter() { this.filter = {}; this.refresh(); }
-  // Alle Werte einer Eigenschaft mit Anzahl, häufigste zuerst
-  facetValues(id) {
+  // Alle Werte einer Eigenschaft mit Anzahl, häufigste zuerst. rest = nur Objekte zählen, die zu den übrigen Filtern passen.
+  facetValues(id, rest = false) {
     const f = this.facets.find((x) => x.id === id), count = new Map();
     if (!f) return [];
     for (const it of this.items.values()) {
+      if (rest && !(this.groups.get(it.g).on && this.passes(it, id))) continue;
       const v = f.get(it);
       for (const x of Array.isArray(v) ? v : [v]) if (x != null && x !== '') count.set(String(x), (count.get(String(x)) ?? 0) + 1);
     }
@@ -136,12 +138,13 @@ export class Layer {
   makeMark(it) {
     const g = this.groups.get(it.g);
     return this.symbols.add({
-      id: { layer: this, it }, image: g.image, width: this.size, height: this.size,
+      id: { layer: this, it }, image: this.imageOf(it) ?? g.image, width: this.size, height: this.size,
       alignedAxis: this.moves ? NORTH : C.Cartesian3.ZERO,
       scaleByDistance: new C.NearFarScalar(200_000, 1, this.farAt, this.farScale),
     });
   }
-  paint(it) { it.mark.image = this.groups.get(it.g).image; }
+  paint(it) { it.mark.image = this.imageOf(it) ?? this.groups.get(it.g).image; }
+  imageOf() { return null; } // eigenes Symbol für einzelne Objekte, z. B. Hubschrauber
 
   // ---------- Bewegung ----------
   place(it, now) {

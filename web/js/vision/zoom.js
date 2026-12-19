@@ -28,6 +28,10 @@ export function chase(base, stage, view, at, ms) {
   const k = 1 - Math.exp(-Math.max(0, ms) / GLIDE), to = (p, v = 0) => p + v * GLIDE, v = { z: view.z, x: view.x + (to(at.x, at.vx) - view.x) * k, y: view.y + (to(at.y, at.vy) - view.y) * k };
   return settle(place(base, stage, v), stage, v.z);
 }
+// Wie weit darf man ran, damit ein Rahmen (Anteile 0…1) höchstens „fill“ der Bühne füllt? So bleibt das ganze Auto im Bild.
+export const fitZoom = (base, stage, b, fill) => Math.max(1, Math.min(MAX_ZOOM, (stage.w * fill) / (base.w * b.w), (stage.h * fill) / (base.h * b.h)));
+// Zoomstufe gleitet zum Ziel, gleichmäßig in Verhältnissen (1 → 2 dauert so lange wie 4 → 8)
+export const glide = (z, to, ms, slow = 350) => z * (to / z) ** (1 - Math.exp(-Math.max(0, ms) / slow));
 // Sichtbarer Ausschnitt in Bildpunkten der Kamera, mit etwas Rand (an der Kante rät das Modell schlechter).
 // Breite und Höhe in 16er-Schritten, damit die Grafikkarte nicht bei jedem Mausrad-Klick neu anfängt.
 export function cropOf(a, stage, W, H, rim = 6) {

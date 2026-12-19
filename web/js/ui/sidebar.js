@@ -245,7 +245,7 @@ function paintCredits() {
   $('credit-list').replaceChildren(h('div', { class: 'set-label' }, t('Map credits')), ...text.map((x) => h('div', { class: 'muted' }, x)),
     h('div', { class: 'muted' }, 'CesiumJS · Cesium ion'));
 }
-export const paintLayers = () => { for (const p of rows) p(); };
+export const paintLayers = () => { for (const p of rows) p(); dispatchEvent(new Event('ophan:layers')); };
 
 // Sperre (server/lock.js): einrichten auf der eigenen Sperr-Seite. Sperren: Schloss oben in der Kopfleiste oder Strg+L.
 const lockSetup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };

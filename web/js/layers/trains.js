@@ -19,6 +19,20 @@ function prepare(seg) { // Linie entpacken und Längen vorberechnen
   return seg;
 }
 
+// Fahrt von Halt zu Halt: anfahren, rollen, bremsen statt immer gleich schnell (das wäre am Bahnhof viel zu weit).
+// t = Sekunden seit Abfahrt, T = Fahrzeit, L = Meter, a = Beschleunigung in m/s². Liefert Meter und m/s.
+const PULL = { long: 0.45, regio: 0.7, suburban: 0.9, subway: 1, tram: 1.1, bus: 1.1, coach: 0.8, ferry: 0.15 };
+export function ride(t, T, L, a = 0.8) {
+  if (!(T > 0) || t >= T) return { d: L, v: 0 };
+  if (t <= 0) return { d: 0, v: 0 };
+  const need = (4 * L) / (T * T); // so kräftig muss es mindestens sein, um pünktlich anzukommen
+  if (a < need) a = need;
+  const v = (a * T - Math.sqrt(Math.max(0, a * a * T * T - 4 * a * L))) / 2, ta = v / a;
+  if (t < ta) return { d: (a * t * t) / 2, v: a * t };
+  if (t > T - ta) { const r = T - t; return { d: L - (a * r * r) / 2, v: a * r }; }
+  return { d: (v * ta) / 2 + v * (t - ta), v };
+}
+
 // Welcher Abschnitt gilt jetzt, und wie weit ist der Zug darin?
 export function locate(segs, now) {
   let cur = null;
@@ -61,13 +75,13 @@ class Trains extends Layer {
     if (it.gps) { it.lat2 = it.lat; it.lon2 = it.lon; } else {
       const at = locate(it.segs, now);
       if (!at) return null;
-      const { seg, f } = at, d = f * seg.len, { sum, pts } = seg;
+      const { seg, f } = at, { sum, pts } = seg, { d, v } = ride((now - seg.dep) / 1000, (seg.arr - seg.dep) / 1000, seg.len, PULL[it.g]);
       let lo = 0, hi = sum.length - 1;
       while (hi - lo > 1) { const m = (lo + hi) >> 1; if (sum[m] <= d) lo = m; else hi = m; }
       const k = sum[hi] > sum[lo] ? (d - sum[lo]) / (sum[hi] - sum[lo]) : 0;
       it.lat2 = pts[lo * 2] + (pts[hi * 2] - pts[lo * 2]) * k;
       it.lon2 = pts[lo * 2 + 1] + (pts[hi * 2 + 1] - pts[lo * 2 + 1]) * k;
-      it.cur = seg; it.f = f;
+      it.cur = seg; it.f = f; it.v = v;
       it.dir = bearing(pts[lo * 2], pts[lo * 2 + 1], pts[hi * 2], pts[hi * 2 + 1]);
     }
     return C.Cartesian3.fromDegrees(it.lon2, it.lat2, 0, undefined, scratch);
@@ -97,9 +111,10 @@ class Trains extends Layer {
       head: [[t('Last stop'), s?.from], [t('Next stop'), s?.to], [t('Arrival'), s && clock(s.arr)], [t('Source'), 'Transitous']],
       rows: [
         [t('Delay'), it.live ? (late > 0 ? `+${late} min` : t('on time')) : t('no live data')],
-        [t('Avg. speed on this leg'), moving ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : s ? t('standing in the station') : null],
+        [t('Speed (estimated)'), moving ? t('about {n} km/h', { n: fmt(Math.round((it.v * 3.6) / 5) * 5) }) : s ? t('standing in the station') : null],
+        [t('Average to the next stop'), moving && s.len > 20_000 ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : null],
         [t('Departure'), s && clock(s.dep)],
-        ['Position', it.live ? t('estimated from live timetable') : t('estimated from timetable')],
+        ['Position', s?.rough ? t('only rough, the timetable has no exact route here') : it.live ? t('estimated from live timetable') : t('estimated from timetable')],
       ],
     };
   }

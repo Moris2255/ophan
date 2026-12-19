@@ -100,13 +100,49 @@ async function loadAirlines() {
 }
 loadAirlines().catch(() => {});
 
+// Bauart je Typ nach ICAO, z. B. A320 → L2J (Landflugzeug, 2 Triebwerke, Jet), EC35 → H2T (Hubschrauber), dazu die Gewichtsklasse L/M/H/J.
+let classes = {};
+async function loadClasses() {
+  const e = await cached('aircraft-classes', MONTH, async () => {
+    const buf = await get('https://raw.githubusercontent.com/wiedehopf/tar1090-db/master/db/icao_aircraft_types.js', { type: 'buffer', timeout: 60000 });
+    const all = JSON.parse((buf[0] === 0x1f ? zlib.gunzipSync(buf) : buf).toString('utf8'));
+    return Object.fromEntries(Object.entries(all).filter(([, v]) => v?.desc).map(([k, v]) => [k, [v.desc, v.wtc ?? '']]));
+  }, { disk: true, retry: 3600e3 });
+  classes = e.value ?? {};
+}
+if (!process.env.NODE_TEST_CONTEXT) loadClasses().catch(() => {});
+
+// ---------- Art des Flugs ----------
+// Reine Frachtflieger nach ihrem Airline-Code. Gemischte Airlines (Lufthansa, Emirates …) erkennt man nur am Frachter-Typ.
+const CARGO = new Set(('FDX UPS GTI CLX CLU GEC BCS DHK DHX DAE ABX ATN PAC CKS NCA CKK CAO AZG ABW ICV LCO MPH TAY ABR BOX SQC SWN NPT MTN WGN AJT MNB CVK CSS CYZ YZR HYT GSS SRR ICL SOO KYE NCR VDA ADB LYC NAC AMF AIP CPT SNC USC CFS').split(' '));
+const FREIGHTER = /freighter|cargo|\((bcf|bdsf|sf|p2f|pcf)\)|\d{3}(er|lr)?f\b|-\d00f\b/i;
+const FREIGHT_TYPES = new Set(['MD11', 'A3ST', 'A337', 'BLCF', 'A124', 'A30B', 'AN12', 'B74S']);
+const BIZ = /^(ASTR|BE40|C25[ABCM]|C50\d|C510|C52\d|C55\w|C56\w|C6[58]\w|C68A|C7[05]0|CL[36]\d|E35L|E5[05]P|E54\d|E550|EA50|F2TH|F900|FA\d\w|G1[05]0|G2[08]0|GA[5-8]C|GALX|GL[5-8]T|GLEX|GLF\d|H25\w|HA4T|HDJT|LJ\d\d|MU30|PC24|PRM1|SBR\d|SF50|WW24)$/;
+const AIRLINER = /^(A3[0-4]\d|A[12]\dN|A35\w|A38\w|B7\w\w|B3[789]M|BCS\d|E1[379]\w|E29\d|E75\w|CRJ\w|AT[47]\w|DH8\w|SU95|MD[89]\d|F70|F100|RJ\w\w)$/;
+export function kindOf({ cs, type, cat, airline, model, desc }, cls = '', weight = '') {
+  const body = cls[0], engine = cls[2], text = `${model ?? ''} ${desc ?? ''}`;
+  if (type === 'GND' || type === 'SERV' || type === 'TWR' || body === 'V' || (cat?.[0] === 'C' && !type)) return 'Ground vehicle';
+  if (cat === 'A7' || body === 'H' || body === 'G') return 'Helicopter';
+  if (['B1', 'B2', 'B3', 'B6'].includes(cat) || ['GLID', 'BALL', 'SHIP'].includes(type) || cls === 'L0-') return 'Glider, balloon, drone';
+  if (BIZ.test(type ?? '')) return 'Business jet';
+  if (/^[A-Z]{3}\d/.test(cs ?? '') && CARGO.has(cs.slice(0, 3))) return 'Cargo';
+  if (FREIGHT_TYPES.has(type) || FREIGHTER.test(text)) return 'Cargo';
+  if (engine === 'P' || engine === 'E' || cat === 'B4' || ((cls[1] === '1' || weight === 'L') && engine !== 'J' && !airline)) return 'Light aircraft';
+  if (airline || (/^[A-Z]{3}\d/.test(cs ?? '') && AIRLINER.test(type ?? ''))) return 'Passenger';
+  return type || cat ? 'Other' : '';
+}
+const WEIGHT = { L: 'Light', M: 'Medium', H: 'Heavy', J: 'Super heavy' };
+
+// OpenFlights kennt neuere Airlines nicht oder unter altem Namen.
+const NEWER = { EJU: 'easyJet Europe', EZS: 'easyJet Switzerland', WMT: 'Wizz Air Malta', WUK: 'Wizz Air UK', NSZ: 'Norwegian Air Sweden', NOZ: 'Norwegian Air Shuttle', EDV: 'Endeavor Air', JSX: 'JSX', LVL: 'LEVEL', TKJ: 'AJet',
+  BOX: 'AeroLogic', RUK: 'Ryanair UK', MAY: 'Malta Air', LDA: 'Lauda Europe', OCN: 'Discover Airlines', ITY: 'ITA Airways', MXY: 'Breeze Airways', VXP: 'Avelo Airlines', AKJ: 'Akasa Air', FBU: 'French bee', NBT: 'Norse Atlantic Airways', UBT: 'Norse Atlantic UK', FAD: 'flyadeal', KNE: 'flynas', PBD: 'Pobeda' };
 // Rufzeichen „DLH4AB“ → Lufthansa. Nur das Muster Airline-Code + Ziffer, sonst ist es eine Kennung wie DEABC.
 export function airlineOf(cs) {
   const m = /^([A-Z]{3})\d/.exec(cs || '');
-  return m ? airlines[m[1]]?.[0] ?? '' : '';
+  return m ? NEWER[m[1]] ?? airlines[m[1]]?.[0] ?? '' : '';
 }
 
-// Flugliste ergänzen: type (Code), maker, model, airline.
+// Flugliste ergänzen: type (Code), maker, model, airline, kind (Art), size (Gewichtsklasse).
 export function enrich(list) {
   const d = ready();
   for (const f of list) {
@@ -114,6 +150,9 @@ export function enrich(list) {
     if (a) { f.type ||= a.code; f.maker = a.maker; f.model = a.model; } else if (f.desc) Object.assign(f, splitDesc(f.desc));
     const al = airlineOf(f.cs);
     if (al) f.airline = al;
+    const c = classes[f.type];
+    f.kind = kindOf(f, c?.[0], c?.[1]);
+    if (c && WEIGHT[c[1]]) f.size = WEIGHT[c[1]];
   }
   return list;
 }

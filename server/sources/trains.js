@@ -2,6 +2,7 @@
 // GPS live: Finnland (Digitraffic) und USA/Kanada (Amtraker), immer geladen.
 // Rest der Welt: Transitous, aus Fahrplan + Verspätung berechnet, nur im Ausschnitt.
 // Transitous ist ein Freiwilligen-Dienst: nur nicht-kommerziell und sparsam abfragen.
+import { roadLine, ROAD } from './busroads.js';
 import { cached, get, report } from '../util.js';
 
 report('transitous', { name: 'Transitous', what: 'Trains from timetables + live data', every: 'every 3 min when zoomed in, long distance worldwide every 8 min', link: 'https://transitous.org/sources/' });
@@ -51,6 +52,7 @@ const MODE = {
 
 // Manche Fahrpläne haben kaputte Streckenlinien (z. B. 22 km Linie zwischen zwei Nachbarhaltestellen der Tram).
 // Darauf würde der Zug mit 600 km/h durch die Stadt rasen. Dann lieber gerade von Halt zu Halt.
+// Stimmt die Linie und nur die Zeit nicht, bleibt die Linie (sonst fährt der Bus quer durch den Wald) und cruise() richtet die Zeit.
 const FASTEST = { long: 360, regio: 230, suburban: 160, subway: 130, tram: 100, bus: 130, coach: 130, ferry: 90, city: 130 }; // km/h, mehr fährt so ein Zug nicht
 const RAD = Math.PI / 180;
 const meters = (a1, o1, a2, o2) => {
@@ -70,6 +72,13 @@ function lineLength(str) {
   for (let i = 1; i < p.length; i++) len += meters(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]);
   return len;
 }
+// Besteht die Linie großenteils aus langen geraden Sprüngen? Dann liegt sie neben Straße oder Gleis.
+export function gaps(str) {
+  const p = decode(str);
+  let len = 0, far = 0;
+  for (let i = 1; i < p.length; i++) { const d = meters(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]); len += d; if (d > 1500) far += d; }
+  return far > len * 0.25 || (p.length === 2 && len > 400);
+}
 function encode(points) {
   let out = '', plat = 0, plon = 0;
   const put = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
@@ -80,14 +89,41 @@ export function saneLine(s, g) {
   if (!Number.isFinite(s.from?.lat) || !Number.isFinite(s.to?.lat)) return s.polyline;
   const len = lineLength(s.polyline), straight = meters(s.from.lat, s.from.lon, s.to.lat, s.to.lon);
   const secs = (Date.parse(s.arrival) - Date.parse(s.departure)) / 1000;
-  const tooLong = len > straight * 3 + 2000, tooFast = secs > 0 && (len / secs) * 3.6 > FASTEST[g];
+  const tooLong = len > straight * 3 + 2000, tooFast = secs > 0 && (len / secs) * 3.6 > FASTEST[g] && len > straight * 1.8 + 500;
   return tooLong || tooFast ? encode([[s.from.lat, s.from.lon], [s.to.lat, s.to.lon]]) : s.polyline;
+}
+
+// Zeiten eines Teilstücks. Oft ist nur eine Seite live: Abfahrt laut Plan, Ankunft live (FlixBus) → der Bus müsste rasen.
+// Geht die Fahrt schneller als im Plan und schneller, als so ein Fahrzeug im Schnitt schafft, gilt die geplante Fahrzeit.
+const TYPICAL = { long: 270, regio: 140, suburban: 110, subway: 100, tram: 55, bus: 70, coach: 100, ferry: 60 }; // km/h im Schnitt von Halt zu Halt
+export function times(s, g, len) {
+  const dep = Date.parse(s.departure), arr = Date.parse(s.arrival), plan = Date.parse(s.scheduledArrival) - Date.parse(s.scheduledDeparture);
+  return arr > dep && plan > arr - dep && (len / (arr - dep)) * 3600 > TYPICAL[g] ? { dep, arr: dep + plan } : { dep, arr };
+}
+
+// Fahrpläne kennen nur ganze Minuten: 1,9 km in „1 min“ wären bei der S-Bahn 230 km/h Spitze.
+// Zu knappe Abschnitte bekommen bis zu 50 s von den Nachbarn, die Luft haben. need = kürzeste echte Fahrzeit (Anfahren, Höchsttempo, Bremsen).
+const TOP = { long: 300, regio: 160, suburban: 140, subway: 125, tram: 70, bus: 80, coach: 100, ferry: 60 }, PULL = { long: 0.45, regio: 0.7, suburban: 0.9, subway: 0.95, tram: 1.1, bus: 1.1, coach: 0.8, ferry: 0.15 };
+export function cruise(segs, g, lens) {
+  const v = TOP[g] / 3.6, a = PULL[g], need = lens.map((l) => (l < (v * v) / a ? 2 * Math.sqrt(l / a) : l / v + v / a) * 1000);
+  if (!TOP[g]) return segs;
+  for (let i = 1; i < segs.length; i++) if (segs[i].dep < segs[i - 1].arr) { const d = segs[i - 1].arr - segs[i].dep; segs[i].dep += d; if (segs[i].arr < segs[i].dep + need[i]) segs[i].arr += d; }
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], next = segs[i + 1], prev = segs[i - 1];
+    let short = Math.min(50e3, need[i] - (s.arr - s.dep));
+    if (short <= 0) continue;
+    const ahead = Math.min(short, next ? Math.max(0, next.dep - s.arr) + Math.max(0, next.arr - next.dep - need[i + 1]) : short);
+    s.arr += ahead; short -= ahead;
+    if (next && next.dep < s.arr) next.dep = s.arr;
+    if (short > 0) s.dep -= Math.min(short, prev ? Math.max(0, s.dep - prev.arr) : short);
+  }
+  return segs;
 }
 
 // Abschnitte nahtlos machen, sonst springt der Zug an jedem Halt:
 // - die Linie des nächsten Abschnitts beginnt genau dort, wo die vorige endet (die Daten liegen da oft Hunderte Meter auseinander)
 // - Abschnitte ohne Fahrzeit (Ankunft = Abfahrt) werden mit dem nächsten zusammengelegt, statt im Nu abgefahren zu werden
-export function joinSegs(segs) {
+export function joinSegs(segs, g) {
   const out = [];
   for (const seg of segs) {
     let pts = decode(seg.line);
@@ -103,6 +139,7 @@ export function joinSegs(segs) {
     }
     out.push({ ...seg, pts });
   }
+  if (g) cruise(out, g, out.map(({ pts }) => pts.reduce((l, b, i) => (i ? l + meters(pts[i - 1][0], pts[i - 1][1], b[0], b[1]) : 0), 0)));
   return out.map(({ pts, ...seg }) => ({ ...seg, line: pts.length > 1 ? encode(pts) : seg.line }));
 }
 
@@ -117,12 +154,10 @@ export function mergeTrips(segments) {
     if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [], hint: { color: !!s.routeColor, desc: new Set(), area: '' } }));
     t.live ||= !!s.realTime;
     for (const st of [s.from, s.to]) { if (st?.description) t.hint.desc.add(st.description); t.hint.area ||= /de:(\d{5})/.exec(st?.stopId ?? '')?.[1] ?? ''; }
-    t.segs.push({
-      from: s.from.name, to: s.to.name, dep: Date.parse(s.departure), arr: Date.parse(s.arrival),
-      sArr: Date.parse(s.scheduledArrival), line: saneLine(s, g),
-    });
+    const line = ROAD.has(g) ? roadLine(s, saneLine(s, g)) : saneLine(s, g);
+    t.segs.push({ from: s.from.name, to: s.to.name, ...times(s, g, lineLength(line)), sArr: Date.parse(s.scheduledArrival), line, ...(gaps(line) && { rough: true }) });
   }
-  for (const t of trips.values()) { t.segs.sort((a, b) => a.dep - b.dep); t.segs = joinSegs(t.segs); }
+  for (const t of trips.values()) { t.segs.sort((a, b) => a.dep - b.dep); t.segs = joinSegs(t.segs, t.g); }
   return fixModes([...trips.values()]);
 }
 

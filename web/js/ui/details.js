@@ -1,7 +1,8 @@
-// Auswahl-Leiste: alles über das ausgewählte Objekt. Ist nichts ausgewählt, steht dort, was gerade los ist (#idle, gefüllt von alerts.js).
+// Auswahl-Leiste: alles über das ausgewählte Objekt. Ist nichts ausgewählt, stehen dort die Flugzeug-Filter (#idle, gefüllt von finder.js).
 import { icon } from '../icons.js';
 import { clear, focus, follow, following, onSelection, select, selection } from '../selection.js';
 import { h, iconButton, store } from '../util.js';
+import { blueprint, facts } from './blueprint.js';
 import { createMedia } from './media.js';
 import cameras, { nearCameras, nearestCamera, usable } from '../layers/cameras.js';
 import { t } from '../i18n.js';
@@ -11,6 +12,18 @@ let media = null, mediaKey = null;
 let last = null, reopen = null, small = false; // reopen = Kamera, die groß aufgehen soll; small = diese Auswahl hat man selbst verkleinert
 export const bigCams = () => store.get('cam.big', true); // Einstellungen → „Kameras groß öffnen“
 export function closeBig() { if (!document.body.classList.contains('cam-big')) return false; small = true; return !!media?.shrink(); }
+
+// Zeichnung des Flugzeugmodells, nur neu wenn der Typ wechselt
+let plan = '';
+async function drawPlan(type) {
+  if (type === plan) return;
+  plan = type;
+  $('sec-plan').hidden = true;
+  const el = type && await blueprint(type).catch(() => null);
+  if (type !== plan || !el) return;
+  $('plan-slot').replaceChildren(el);
+  $('sec-plan').hidden = false;
+}
 
 // Zeilen nur anfassen, wenn sich der Text ändert (sonst flackert das Markieren).
 function fill(box, rows) {
@@ -30,7 +43,7 @@ function paint() {
   if (it !== last) { last = it; small = false; }
   $('idle').hidden = !!it;
   $('d-scroll').hidden = $('d-tools').hidden = !it;
-  $('d-what').textContent = t(it ? 'Selection' : 'Right now');
+  $('d-what').textContent = t(it ? 'Selection' : 'Find flights');
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
   const d = layer.details(it);
@@ -39,7 +52,8 @@ function paint() {
   $('d-sub').textContent = d.subtitle ?? '';
   if ($('d-icon').dataset.icon !== layer.icon) { $('d-icon').dataset.icon = layer.icon; $('d-icon').replaceChildren(icon(layer.icon, 28)); }
   fill($('d-head'), d.head);
-  $('sec-props').hidden = !fill($('d-rows'), d.rows);
+  $('sec-props').hidden = !fill($('d-rows'), d.plan ? [...d.rows, ...facts(d.plan)] : d.rows);
+  drawPlan(d.plan ?? '');
   $('btn-follow').setAttribute('aria-pressed', following());
   $('btn-follow').hidden = !layer.moves;
   $('d-link').hidden = !/^https:\/\//.test(d.link ?? '');
@@ -103,6 +117,7 @@ export function initDetails() {
   $('btn-follow').prepend(icon('locate-fixed'));
   $('btn-follow').addEventListener('click', () => follow(!following()));
   section('sec-media');
+  section('sec-plan');
   section('sec-props');
   section('sec-weather');
   onSelection(paint);

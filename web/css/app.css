@@ -64,8 +64,8 @@ a { color: inherit; }
 .tm-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tm-quick .muted { width: 100%; font-size: var(--small); }
 .tm-sub { display: flex; align-items: center; justify-content: space-between; font-size: var(--small); padding: 0 2px; }
-.tmenu .link { color: var(--accent); font-size: var(--small); }
-.tmenu .link:hover { text-decoration: underline; }
+.tmenu .link, #finder .link { color: var(--accent); font-size: var(--small); }
+.tmenu .link:hover, #finder .link:hover { text-decoration: underline; }
 .tm-list { overflow: auto; min-height: 0; display: flex; flex-direction: column; }
 .tm-row { display: flex; align-items: center; border-radius: var(--radius); }
 .tm-row:hover { background: var(--panel-3); }
@@ -182,8 +182,28 @@ body.has-details.folded-details #fold-details { color: var(--accent); } /* etwas
 .cesium-credit-lightbox-overlay { z-index: 20; }
 
 /* ---------- Rechts ---------- */
-#idle .alert-row { padding-right: 10px; }
-#idle p { padding: 12px 14px; font-size: var(--small); }
+/* Flugzeug-Filter, solange nichts ausgewählt ist (finder.js) */
+#finder { padding: 8px; display: flex; flex-direction: column; gap: 4px; user-select: none; }
+#finder p { padding: 0 6px; font-size: var(--small); }
+.fd-top, .fd-sort { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; padding: 0 6px; }
+.fd-top .count { color: var(--text); font-weight: 600; }
+.fd-sort { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--bg); }
+.fd-sort select { min-width: 0; }
+.fd-head { width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 6px; border-radius: var(--radius); text-align: left; }
+.fd-head:hover { background: var(--panel-3); }
+.fd-head .name { flex: 1; }
+.fd-head .count:not(:empty) { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-bg); color: #fff; text-align: center; font-size: 11px; }
+.fd-body { display: grid; gap: 4px; padding: 2px 0 6px; }
+.fd-body[hidden] { display: none; }
+.fd-body .field { width: 100%; }
+.fd-body .fd-list { max-height: 232px; overflow-y: auto; }
+.fd-body .field[hidden] { display: none; }
+#finder .tm-row.off .name { color: var(--text); }
+.fd-more { padding: 4px 6px; font-size: var(--small); }
+.fd-hit { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 6px; text-align: left; border-radius: var(--radius); }
+.fd-hit:hover { background: var(--panel-3); }
+.fd-hit .name { font-weight: 600; }
+.fd-hit .sub { grid-column: 1 / -1; color: var(--muted); font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #details { grid-area: right; position: relative; width: var(--right); min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--bg); }
 .details-head { height: 38px; flex: none; padding: 0 8px 0 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--bg); }
 .details-head strong { font-weight: 600; }
@@ -470,3 +490,17 @@ body.folded:not(.side-left) #toasts, body.side-left.folded-details #toasts { rig
 #earth-row .count { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
 .kid-pad { width: 28px; flex: none; }
 .kids .kid button.row-main[aria-pressed="true"] svg, .kids .kid button.row-main[aria-pressed="true"] .name { color: var(--accent); }
+
+/* PLAN */
+/* Zeichnung des Flugzeugs: oben und Seite, mit Maßen */
+.plan { padding: 0 14px 12px; }
+.plan svg { display: block; width: 100%; height: auto; }
+.plan .part { fill: var(--panel-3); stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.plan .thin, .plan .blade { fill: none; stroke: var(--text); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plan .blade { stroke-width: 1.6; }
+.plan .disc { fill: none; stroke: var(--muted); stroke-width: .7; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.plan .dots { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 1.4 2; vector-effect: non-scaling-stroke; }
+.plan .dim { fill: none; stroke: var(--accent); stroke-width: 1; }
+.plan .floor { stroke: var(--line); stroke-width: 1; }
+.plan text { fill: var(--text); font-size: 10px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+/* /PLAN */
