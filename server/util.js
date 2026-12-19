@@ -17,16 +17,43 @@ export const settings = {
   keys: {},
 };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch { /* noch keine da */ }
+
+// Schlüssel verschlüsselt speichern: In der EXE gibt electron.js nach dem Start Windows' eigene Verschlüsselung (DPAPI) her.
+// In der Datei steht dann „dpapi:…“, nur dieses Windows-Konto auf diesem PC kann es lesen. Ohne (Tests, node) bleibt alles wie es ist.
+const SECRETS = ['aisstreamKey', 'nvidiaKey'];
+const SEALED = 'dpapi:';
+let vault = null, writing = Promise.resolve();
+const lost = new Map(); // nicht lesbare Schlüssel (anderes Profil): verschlüsselt behalten statt überschreiben, Pfad → Wert
+const secretPairs = (o) => [...SECRETS.map((k) => [o, k]), ...Object.keys(o.keys ?? {}).map((k) => [o.keys, k])];
+export async function useVault(v) {
+  vault = v;
+  let plain = false;
+  for (const [o, k] of secretPairs(settings)) {
+    const x = o[k];
+    if (typeof x !== 'string' || !x) continue;
+    if (!x.startsWith(SEALED)) { plain = true; continue; }
+    try { o[k] = (await vault.decryptStringAsync(Buffer.from(x.slice(SEALED.length), 'base64'))).result; } catch { o[k] = ''; lost.set(o === settings ? k : `keys.${k}`, x); }
+  }
+  if (plain) await write(); // alte Klartext-Schlüssel einmalig verschlüsseln
+}
+async function write() {
+  const out = { ...settings, keys: { ...(settings.keys ?? {}) } };
+  if (vault) for (const [o, k] of secretPairs(out)) if (typeof o[k] === 'string' && o[k]) o[k] = SEALED + (await vault.encryptStringAsync(o[k])).toString('base64');
+  for (const [p, v] of lost) { const [o, k] = p.startsWith('keys.') ? [out.keys, p.slice(5)] : [out, p]; if (!o[k]) o[k] = v; }
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(out, null, 2));
+}
+export const settingsSaved = () => writing; // für Tests
 export function saveSettings(patch) {
-  for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') settings[k] = patch[k].trim().slice(0, 400);
+  for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') { settings[k] = patch[k].trim().slice(0, 400); lost.delete(k); }
   if (patch.keys && typeof patch.keys === 'object') {
     settings.keys = { ...(typeof settings.keys === 'object' && settings.keys ? settings.keys : {}) };
     for (const [k, v] of Object.entries(patch.keys)) {
       if (!/^[\w-]{1,40}$/.test(k) || typeof v !== 'string') continue;
+      lost.delete(`keys.${k}`);
       if (v.trim()) settings.keys[k] = v.trim().slice(0, 400); else delete settings.keys[k];
     }
   }
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  writing = writing.then(write).catch((err) => console.error('[error] settings', err.message));
 }
 
 // ---------- Status je Datenquelle (Reiter „Datenquellen“) ----------

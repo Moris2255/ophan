@@ -77,7 +77,10 @@ export class Tracker {
       const t = this.tracks[i], d = found[j], dt = Math.max(16, now - t.t);
       const vx = (d.x + d.w / 2 - (t.x + t.w / 2)) / dt, vy = (d.y + d.h / 2 - (t.y + t.h / 2)) / dt;
       t.vx = t.vx * 0.5 + vx * 0.5; t.vy = t.vy * 0.5 + vy * 0.5;
-      Object.assign(t, { x: d.x, y: d.y, w: d.w, h: d.h, score: d.score, t: now, miss: 0 });
+      // Rahmen weich nachziehen statt springen: neue Messung zählt 60 %, die Vorhersage 40 %.
+      const p = this.where(t, now), k = t.hits >= 2 ? 0.6 : 1;
+      const mix = (a, b) => b * k + a * (1 - k);
+      Object.assign(t, { x: mix(p.x, d.x), y: mix(p.y, d.y), w: mix(t.w, d.w), h: mix(t.h, d.h), score: d.score, t: now, miss: 0 });
       t.hits++;
       t.votes[d.type] = (t.votes[d.type] || 0) + 1;
       t.type = Object.entries(t.votes).sort((a, b) => b[1] - a[1])[0][0];
@@ -182,7 +185,7 @@ export function createVision(stage) {
 
   function hud(a, list) {
     const lines = [];
-    if (engine.state === 'laden') lines.push(t('LOADING DETECTION · {p} % OF 115 MB (ONE TIME)', { p: Math.round(engine.progress * 100) }));
+    if (engine.state === 'laden') lines.push(t('LOADING DETECTION · {p} % OF 121 MB (ONE TIME)', { p: Math.round(engine.progress * 100) }));
     else if (engine.state === 'start') lines.push('STARTING DETECTION …');
     else if (engine.state === 'fehler') lines.push(t('DETECTION UNAVAILABLE: {e}', { e: engine.error.toUpperCase() }));
     else if (failed) lines.push(failed.toUpperCase());

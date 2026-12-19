@@ -6,7 +6,7 @@ ort.env.wasm.wasmPaths = '/vendor/ort/';
 ort.env.wasm.numThreads = 1; // mehrere Threads gehen nur mit besonderen Server-Kopfzeilen
 ort.env.logLevel = 'error'; // keine Hinweise wie „nicht alle Knoten auf der GPU“
 
-const SIZE = 512; // das Modell rechnet mit 512 × 512
+const SIZE = 576; // das Modell (RF-DETR medium) rechnet mit 576 × 576
 // Nur Verkehr und Menschen. Nummern = COCO-Klassen des Modells.
 const KEEP = { 1: ['person', 0.45], 2: ['bicycle', 0.4], 3: ['car', 0.4], 4: ['motorcycle', 0.4], 6: ['bus', 0.4], 8: ['truck', 0.4] };
 const canvas = new OffscreenCanvas(SIZE, SIZE), ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -23,8 +23,21 @@ async function load() {
   await run(new ImageData(SIZE, SIZE)); // erster Lauf baut die Shader, danach geht es schnell
 }
 
+// Ganzes Bild und zusätzlich 4 überlappende Kacheln (je 60 % breit und hoch): kleine, weit entfernte Autos
+// werden so viel öfter gefunden (Test auf Highway-Bildern: 21 statt 9 Autos im selben Bild).
+const TILE = 0.6;
 async function run(source) {
-  ctx.drawImage(source instanceof ImageData ? await createImageBitmap(source) : source, 0, 0, SIZE, SIZE);
+  const img = source instanceof ImageData ? await createImageBitmap(source) : source;
+  const W = img.width, H = img.height, found = await pass(img, 0, 0, W, H);
+  if (W >= 160 && H >= 120) {
+    const tw = W * TILE, th = H * TILE;
+    for (const [x, y] of [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]]) found.push(...await pass(img, x, y, tw, th));
+  }
+  return dedupe(found);
+}
+// Ein Durchlauf für den Ausschnitt (sx, sy, sw, sh); Rahmen kommen als Anteil vom ganzen Bild zurück.
+async function pass(img, sx, sy, sw, sh) {
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, SIZE, SIZE);
   const d = ctx.getImageData(0, 0, SIZE, SIZE).data, n = SIZE * SIZE;
   for (let i = 0; i < n; i++) { pixels[i] = d[i * 4] / 255; pixels[n + i] = d[i * 4 + 1] / 255; pixels[2 * n + i] = d[i * 4 + 2] / 255; }
   const out = await session.run({ pixel_values: new ort.Tensor('float32', pixels, [1, 3, SIZE, SIZE]) });
@@ -35,19 +48,22 @@ async function run(source) {
     const score = 1 / (1 + Math.exp(-best));
     if (score < KEEP[cls][1]) continue;
     const [cx, cy, w, h] = boxes.subarray(q * 4, q * 4 + 4);
-    found.push({ type: KEEP[cls][0], score, x: cx - w / 2, y: cy - h / 2, w, h });
+    found.push({ type: KEEP[cls][0], score, x: (sx + (cx - w / 2) * sw) / img.width, y: (sy + (cy - h / 2) * sh) / img.height, w: (w * sw) / img.width, h: (h * sh) / img.height });
   }
-  return dedupe(found);
+  return found;
 }
 
-// Dasselbe Ding zweimal erkannt (z. B. als Auto und als LKW)? Das sicherere bleibt.
-const iou = (a, b) => {
+// Dasselbe Ding zweimal erkannt (als Auto und als LKW, oder im ganzen Bild und in einer Kachel)? Das sicherere bleibt.
+// Zählt auch, wenn ein Rahmen fast ganz im anderen liegt (an Kachelrändern wird ein Auto oft nur halb gesehen).
+const overlap = (a, b) => {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  return w <= 0 || h <= 0 ? 0 : (w * h) / (a.w * a.h + b.w * b.h - w * h);
+  if (w <= 0 || h <= 0) return 0;
+  const i = w * h;
+  return Math.max(i / (a.w * a.h + b.w * b.h - i), (0.75 * i) / Math.min(a.w * a.h, b.w * b.h));
 };
 function dedupe(list) {
   list.sort((a, b) => b.score - a.score);
-  return list.filter((a, i) => !list.slice(0, i).some((b) => iou(a, b) > 0.7));
+  return list.filter((a, i) => !list.slice(0, i).some((b) => overlap(a, b) > 0.55));
 }
 
 onmessage = async ({ data }) => {

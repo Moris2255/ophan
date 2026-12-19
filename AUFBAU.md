@@ -82,6 +82,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 ### 4. Kamera-Analyse erweitern
 
 - Welche Dinge erkannt werden und ab welcher Sicherheit: `KEEP` in `web/js/vision/worker.js` (Nummern = COCO-Klassen des Modells).
+- Jedes Bild wird einmal ganz und in 4 überlappenden Kacheln (`TILE`) geprüft, doppelte Rahmen fallen in `dedupe` weg. `SIZE` muss zur Eingabegröße des Modells passen (RF-DETR medium: 576).
 - Namen und Farben der Rahmen: `NAME` und `COLOR` in `web/js/vision/vision.js`.
 - Anderes Modell: `MODEL` in `server/vision.js` (Adresse, Größe, Prüfsumme). Es muss eine **freie Lizenz** haben (Apache 2.0 oder MIT). Nicht Ultralytics-YOLO (AGPL), das macht beim Verkaufen Ärger.
 - **Grenzen, die bleiben:** keine Gesichtserkennung, keine Kennzeichen lesen, keine Personen oder bestimmte Fahrzeuge über mehrere Kameras hinweg verfolgen. Zählen und Rahmen innerhalb einer Kamera ja.
@@ -101,7 +102,7 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 
 ### Sperre
 
-Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die Sperr-Seite und Dateien wie Skripte und Bilder durch, jede andere `/api/`-Anfrage bekommt 401 und die Oberfläche springt zum Sperrbildschirm (`util.js`). Schlüssel und Windows Hello laufen über WebAuthn, das nur unter einem Namen wie `localhost` geht, darum hat die Sperr-Seite ihre eigene Adresse. Nach dem Entsperren gibt es einen Einmal-Code, `/api/lock-enter` tauscht ihn gegen ein Sitzungs-Cookie für `127.0.0.1`. Auto-Sperre (Leerlauf, Windows gesperrt) steuert `electron.js` über `powerMonitor`. Neue Einträge im Protokoll: `log(was, womit)` und den Text in `WHAT` (`sperre.js`). Gespeichert wird in `daten/sperre.json` (nur öffentliche Schlüssel und ein scrypt-Hash, nie das Passwort). Test: `test/sperre.test.js` mit nachgebautem Schlüssel.
+Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die Sperr-Seite und Dateien wie Skripte und Bilder durch, jede andere `/api/`-Anfrage bekommt 401 und die Oberfläche springt zum Sperrbildschirm (`util.js`). Schlüssel und Windows Hello laufen über WebAuthn, das nur unter einem Namen wie `localhost` geht, darum hat die Sperr-Seite ihre eigene Adresse. Nach dem Entsperren gibt es einen Einmal-Code, `/api/lock-enter` tauscht ihn gegen ein Sitzungs-Cookie für `127.0.0.1`. Auto-Sperre (Leerlauf, Windows gesperrt) steuert `electron.js` über `powerMonitor`. Neue Einträge im Protokoll: `log(was, womit)` und den Text in `WHAT` (`sperre.js`). Gespeichert wird in `daten/sperre.json` (nur öffentliche Schlüssel und ein scrypt-Hash, nie das Passwort). Falsche Versuche: nach je 5 Fehlern wächst die Wartezeit (`WAITS`: 30 s, 2 min, 10 min, 30 min, 1 h) und steht in `sperre.json`, ein Neustart setzt sie also nicht zurück. In der fertigen EXE sind Test-Schalter (`OPHAN_TEST`, eigene Datenpfade) und Debug-Wege (`--inspect`, `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`) abgeschaltet (`electronFuses` in `package.json`, Anfang von `electron.js`). Test: `test/sperre.test.js` mit nachgebautem Schlüssel.
 
 ### 6. Aussehen ändern
 
@@ -112,7 +113,7 @@ Alles in `server/lock.js`. Gesperrt lässt `server.js` nur `/api/lock/…`, die 
 ## Regeln, damit es gut funktioniert
 
 1. **Texte in der App auf Englisch geschrieben und in `t('…')` gepackt**, kurz und einfach. Die deutsche Fassung kommt in die Liste `DE` in `web/js/i18n.js` (Platzhalter wie `{name}` in beiden gleich, `npm test` prüft das). Feste Texte in `index.html` bekommen `data-t`. Doku und Kommentare bleiben deutsch.
-2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter Einstellungen → Quellen eingetragen.
+2. **Keine Schlüssel oder Passwörter im Code oder in Git.** Sie gehören in `einstellungen.json` (wird von Git ignoriert) und werden in der App unter Einstellungen → Quellen eingetragen. Dort liegen sie mit Windows verschlüsselt (`dpapi:…`, `useVault` in `server/util.js`); neue Schlüsselfelder in `SECRETS` eintragen.
 3. **Nur offene, öffentliche Daten.** Keine Live-Verfolgung von Militär (öffentliche Nachrichten und Berichte über Konflikte darf die KI zusammenfassen und einzeichnen), keine Daten über einzelne Privatpersonen.
 4. **Quellen schonen:** immer über `cached()`, Abstände in `config.js` nicht verkleinern. Wer zu oft fragt, wird gesperrt.
 5. **Die Oberfläche fragt nie direkt fremde Server**, sondern immer den eigenen Server (`/api/...`). Ausnahme: Kartenbilder.

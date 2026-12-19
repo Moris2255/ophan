@@ -1,6 +1,6 @@
 {
   "name": "ophan",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "private": true,
   "description": "Live-Weltkugel: Flüge, Schiffe, Satelliten, Züge, öffentliche Kameras mit Fahrzeug-Erkennung",
   "main": "electron.js",
@@ -27,6 +27,11 @@
   "build": {
     "appId": "com.moris2255.ophan",
     "productName": "Ophan",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
     "copyright": "© 2026 Moris2255",
     "directories": {
       "output": "dist"

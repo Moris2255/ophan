@@ -16,7 +16,7 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const sha = (x) => crypto.createHash('sha256').update(x).digest();
 const random = () => b64u(crypto.randomBytes(32));
 
-let data = { password: null, keys: [], autoMin: 15, onWinLock: true, log: [] };
+let data = { password: null, keys: [], autoMin: 15, onWinLock: true, log: [], tries: { failed: 0, level: 0, waitUntil: 0 } };
 try { data = { ...data, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch { /* noch nicht eingerichtet */ }
 const save = () => { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(data, null, 2)); };
 export const enabled = () => !!(data.password || data.keys.length);
@@ -104,14 +104,20 @@ function checkClient(json, type, origin) {
 const origin = (port) => `http://${RP}:${port}`;
 
 // ---------- Fehlversuche bremsen ----------
-let failed = 0, waitUntil = 0;
-function slow() { if (Date.now() < waitUntil) throw fail(`too many tries, wait ${Math.ceil((waitUntil - Date.now()) / 1000)} s`, 429); }
+// Je 5 Fehlversuche eine Pause, die jedes Mal länger wird (30 s, 2 min, 10 min, 30 min, dann 1 h).
+// Steht in sperre.json, ein Neustart der App setzt sie also nicht zurück. Richtig entsperren setzt alles auf null.
+export const WAITS = [30, 120, 600, 1800, 3600];
+const tries = () => (data.tries = { failed: 0, level: 0, waitUntil: 0, ...data.tries });
+const wait = (s) => (s < 120 ? `${s} s` : `${Math.ceil(s / 60)} min`);
+function slow() { const left = Math.ceil((tries().waitUntil - Date.now()) / 1000); if (left > 0) throw fail(`too many tries, wait ${wait(left)}`, 429); }
 function wrong(how, why) {
-  failed++;
-  if (failed >= 5) { waitUntil = Date.now() + 30_000; failed = 0; }
-  log('failed', how);
+  const t = tries();
+  t.failed++;
+  if (t.failed >= 5) { t.waitUntil = Date.now() + WAITS[Math.min(t.level, WAITS.length - 1)] * 1000; t.level++; t.failed = 0; }
+  log('failed', how); // speichert auch die Zähler
   throw fail(why, 403);
 }
+const good = () => { data.tries = { failed: 0, level: 0, waitUntil: 0 }; };
 
 // ---------- Passwort ----------
 const hashPw = (pw, salt) => crypto.scryptSync(pw, Buffer.from(salt, 'base64'), 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('base64');
@@ -137,7 +143,7 @@ export function unlock(body, port) {
     if (!data.password || typeof body.password !== 'string') wrong('password', 'wrong password');
     const ok = crypto.timingSafeEqual(Buffer.from(hashPw(body.password, data.password.salt), 'base64'), Buffer.from(data.password.hash, 'base64'));
     if (!ok) wrong('password', 'wrong password');
-    failed = 0;
+    good();
     log('unlocked', 'password');
     return { code: code('enter', 60e3) };
   }
@@ -154,7 +160,7 @@ export function unlock(body, port) {
   if (!ok) wrong(key.name, 'signature does not match');
   if (key.count && a.count && a.count <= key.count) wrong(key.name, 'this key looks copied (counter)');
   key.count = a.count;
-  failed = 0;
+  good();
   log('unlocked', key.name);
   return { code: code('enter', 60e3) };
 }

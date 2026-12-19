@@ -345,3 +345,27 @@ test('Nachrichten: YouTube-Feed lesen und Berichte nach Thema finden', async () 
   assert.deepEqual(match(v, 'Tornado in Texas').map((x) => x.video), ['abc']); // die Hälfte der Wörter reicht
   assert.deepEqual(match(v, 'Wahl'), []);
 });
+
+test('Einstellungen: Schlüssel landen verschlüsselt in der Datei (Windows-Verschlüsselung, hier nachgebaut)', async () => {
+  const util = await import('../server/util.js');
+  const fake = { // nachgebautes DPAPI: umdrehen + base64 reicht, um „nicht im Klartext“ zu prüfen
+    encryptStringAsync: async (x) => Buffer.from([...x].reverse().join('')),
+    decryptStringAsync: async (b) => ({ result: [...b.toString()].reverse().join('') }),
+  };
+  util.saveSettings({ nvidiaKey: 'nv-geheim', keys: { windy: 'windy-geheim' } });
+  await util.settingsSaved();
+  await util.useVault(fake); // alte Klartext-Schlüssel werden dabei verschlüsselt
+  await util.settingsSaved();
+  const file = fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8');
+  assert.ok(!file.includes('nv-geheim') && !file.includes('windy-geheim'));
+  assert.match(JSON.parse(file).keys.windy, /^dpapi:/);
+  assert.equal(util.settings.keys.windy, 'windy-geheim'); // im Speicher normal lesbar
+  util.saveSettings({ keys: { windy: 'neu-geheim' } });
+  await util.settingsSaved();
+  assert.ok(!fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8').includes('neu-geheim'));
+  // beim nächsten Start: verschlüsselt gelesen, dann entschlüsselt
+  util.settings.keys = { ...JSON.parse(fs.readFileSync(process.env.OPHAN_SETTINGS, 'utf8')).keys };
+  assert.match(util.settings.keys.windy, /^dpapi:/);
+  await util.useVault(fake);
+  assert.equal(util.settings.keys.windy, 'neu-geheim');
+});

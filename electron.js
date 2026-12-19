@@ -1,10 +1,12 @@
 // Das App-Fenster. Startet den lokalen Server und zeigt die Oberfläche an.
-import { app, BrowserWindow, dialog, powerMonitor, shell } from 'electron';
+import { app, BrowserWindow, dialog, powerMonitor, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Tests bekommen einen eigenen Ordner und lassen die echten Daten in Ruhe.
-if (process.env.OPHAN_TEST) app.setPath('userData', fs.mkdtempSync(path.join(app.getPath('temp'), 'ophan-test-')));
+// Tests bekommen einen eigenen Ordner und lassen die echten Daten in Ruhe. In der fertigen EXE gibt es keinen Test-Haken,
+// sonst könnte jemand am PC damit eigenen Code in Ophan starten und die Sperre umgehen.
+if (app.isPackaged) delete process.env.OPHAN_TEST;
+if (process.env.OPHAN_TEST) app.setPath('userData', process.env.OPHAN_TEST_PROFILE || fs.mkdtempSync(path.join(app.getPath('temp'), 'ophan-test-')));
 
 // In der fertigen EXE liegen Schlüssel und Zwischenspeicher in %APPDATA%\Ophan.
 // Früher hieß die App Orbis: Schlüssel, Zwischenspeicher und gemerkte Auswahl einmalig mitnehmen.
@@ -15,8 +17,9 @@ if (!process.env.OPHAN_TEST && path.resolve(old).toLowerCase() !== path.resolve(
   }
 }
 if (app.isPackaged) {
-  process.env.OPHAN_DATA ||= path.join(app.getPath('userData'), 'daten');
-  process.env.OPHAN_SETTINGS ||= path.join(app.getPath('userData'), 'einstellungen.json');
+  // fest, nicht von außen umbiegbar (sonst startet Ophan mit leerem Ordner ohne Sperre)
+  process.env.OPHAN_DATA = path.join(app.getPath('userData'), 'daten');
+  process.env.OPHAN_SETTINGS = path.join(app.getPath('userData'), 'einstellungen.json');
 }
 // Sicherheitsnetz: ein hängender Abruf (Kamera, Datenquelle) darf nie ein Fehlerfenster auslösen oder die App anhalten.
 // Netzfehler werden nur notiert, die App läuft weiter.
@@ -46,6 +49,8 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 app.whenReady().then(async () => {
   if (!first) return;
+  // Schlüssel in einstellungen.json mit Windows verschlüsseln (DPAPI): kopiert auf einen anderen PC sind sie wertlos
+  try { if (await safeStorage.isAsyncEncryptionAvailable()) await (await import('./server/util.js')).useVault(safeStorage); } catch (err) { note(err); }
   // Fester Port, damit sich die App deine Auswahl merkt. Belegt? Dann irgendein freier.
   const { port } = await start(4173, hooks).catch(() => start(0, hooks));
   const home = `http://127.0.0.1:${port}`;

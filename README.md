@@ -37,7 +37,7 @@ Für eigene Punkte auf der Karte reicht ein Karten-Skript (PROGRAMME.md). Fest e
 ## Bedienung
 
 Ziehen dreht, Mausrad zoomt, rechte Maustaste kippt. Strg + K öffnet die Suche, Esc schließt Auswahl und Werkzeuge.
-Bei einer Kamera läuft die Analyse automatisch: Rahmen um Autos, LKW, Busse, Räder und Personen, bei Videos mit Nummer und Zähler. Anklicken hebt ein Fahrzeug hervor. Beim ersten Mal lädt die App dafür einmalig ein Erkennungsmodell (115 MB, RF-DETR, Apache 2.0).
+Bei einer Kamera läuft die Analyse automatisch: Rahmen um Autos, LKW, Busse, Räder und Personen, bei Videos mit Nummer und Zähler. Anklicken hebt ein Fahrzeug hervor. Beim ersten Mal lädt die App dafür einmalig ein Erkennungsmodell (121 MB, RF-DETR medium, Apache 2.0), dazu wird jedes Bild als Ganzes und in 4 Kacheln geprüft, damit auch kleine Autos weit hinten gefunden werden.
 Das Auge blendet eine Ebene oder Gruppe ein und aus, oben in der Liste geht es für alle auf einmal. „Names“ stellt ein, wann Namen neben den Symbolen stehen. Ist es eng, bekommen nicht alle einen.
 Rechts steht die Seitenleiste: oben die Ebenen (Klick auf „Layers“ klappt sie zu), darunter der KI-Chat. Die Auswahl (angeklicktes Objekt) erscheint auf der anderen Seite. Welche Seite links und welche rechts ist, stellt man in den Einstellungen um. Beide Leisten lassen sich am Rand breiter und schmaler ziehen, Doppelklick auf den Rand setzt sie zurück.
 Das **Zahnrad oben** öffnet die Einstellungen: Allgemein (Namen auf der Karte, Sprache, Seite der Leiste, Kartenbild), KI, Programme, Quellen (Datenquellen und die Quellenangaben der Karte) und Sperre. Unten rechts auf der Karte steht nur noch ein kurzer Quellen-Hinweis, Klick darauf zeigt alle.
@@ -97,7 +97,7 @@ Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen
 | Kameras | London, Finnland, Kalifornien, Island, British Columbia, Hongkong, Neuseeland, Singapur, Iowa, Delaware, Seattle | nur von Behörden oder Betreibern selbst veröffentlichte |
 | Kameras mit kostenlosem Schlüssel | Windy Webcams (weltweit, auch Deutschland), Schweden, New South Wales, Washington State, Ohio, 15 × 511 (Ontario, Alberta, New Brunswick, Nova Scotia, Yukon, New York, Georgia, Arizona, Nevada, Utah, Wisconsin, Alaska, Idaho, Louisiana, Connecticut) | Schlüssel im Zahnrad → Quellen eintragen, dort steht auch, wo man ihn bekommt. Windy-Bilder werden erst beim Anklicken geholt (gelten nur 10 Minuten) |
 | Seewege und Tiefe | Seewege-Netz (Eurostat marnet aus dem Paket searoute, Apache-2.0) in `server/data/marnet.json`, Tiefe/Höhe GEBCO über OpenTopoData | Die KI zeichnet Schiffsrouten nur übers Wasser (`sea_route`), sperrt Kanäle, durch die das Schiff nicht passt (Tiefgang/Breite), und prüft die Tiefe unterwegs; `elevation` gibt Meerestiefe oder Höhe an Land |
-| Fahrzeug-Erkennung | RF-DETR small (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
+| Fahrzeug-Erkennung | RF-DETR medium (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
 | Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |
 | Kartenbilder | Esri | |
 | Ortssuche | Photon (OpenStreetMap) | |

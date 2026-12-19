@@ -78,3 +78,16 @@ test('Sperre: aus bis ein Passwort gesetzt ist, dann Passwort, Schlüssel ohne P
   assert.equal(lock.enabled(), false);
   assert.ok(JSON.parse(fs.readFileSync(path.join(process.env.OPHAN_DATA, 'sperre.json'), 'utf8')).log.length > 5);
 });
+
+test('Sperre: Fehlversuche bremsen immer länger, auch nach einem Neustart', async () => {
+  const s = lock.setPassword(req(), { password: 'geheim123' });
+  if (s.code) lock.enter(s.code);
+  for (let i = 0; i < 5; i++) assert.throws(() => lock.unlock({ method: 'password', password: 'falsch' }, PORT), (e) => e.code === 403);
+  assert.throws(() => lock.unlock({ method: 'password', password: 'geheim123' }, PORT), (e) => e.code === 429 && /30 s/.test(e.message));
+  const saved = JSON.parse(fs.readFileSync(path.join(process.env.OPHAN_DATA, 'sperre.json'), 'utf8')).tries;
+  assert.equal(saved.level, 1);
+  assert.ok(saved.waitUntil > Date.now() + 25_000);
+  const again = await import('../server/lock.js?neustart'); // App neu gestartet: die Pause gilt weiter
+  assert.throws(() => again.unlock({ method: 'password', password: 'geheim123' }, PORT), (e) => e.code === 429);
+  assert.deepEqual(lock.WAITS, [30, 120, 600, 1800, 3600]);
+});
