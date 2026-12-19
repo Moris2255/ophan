@@ -6,6 +6,9 @@ import { locale, t } from '../i18n.js';
 import { Speedometer, regionOf } from './speed.js';
 import { Delay, Tracker } from './tracker.js';
 import { Sight } from './heading.js';
+import { cropOf, panBy, place, zoomAt } from './zoom.js';
+import { upscale, upscaler } from './upscale.js';
+import { icon } from '../icons.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
@@ -126,12 +129,88 @@ export function createVision(stage, where = null, { mini = false } = {}) {
 
   const isVideo = () => el?.tagName === 'VIDEO';
   // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
-  function area() {
+  function area() { const b = plain(); return b && place(b, room(), view); }
+  function plain() { // ohne Zoom
     const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
     const nw = el.naturalWidth || el.videoWidth, nh = el.naturalHeight || el.videoHeight;
     if (!nw || !nh) return null;
     const k = Math.min(r.width / nw, r.height / nh), w = nw * k, hh = nh * k;
     return { x: r.left - s.left + (r.width - w) / 2, y: r.top - s.top + (r.height - hh) / 2, w, h: hh };
+  }
+
+  // ---------- Zoom im großen Bild ----------
+  const START = { z: 1, x: 0.5, y: 0.5 };
+  let view = START, sharpOn = store.get('zoom.sharp', true), sharp = null, asking = false, drag = null, dragged = false;
+  const room = () => ({ w: stage.clientWidth, h: stage.clientHeight });
+  const large = () => !mini && !!stage.closest('.lb-main'); // nur in der Großansicht, sonst würde das Mausrad die Leiste nicht mehr rollen
+  const small = (name, label, onclick) => h('button', { type: 'button', class: 'icon-btn', title: label, 'aria-label': label, onclick }, icon(name, 16));
+  const by = (f) => { const b = el && plain(), r = room(); if (b) view = zoomAt(b, r, view, r.w / 2, r.h / 2, f); };
+  const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => { view = START; } }, t('Whole picture'));
+  const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); } }, t('Upscaler'));
+  const bar = mini ? null : h('div', { class: 'zoom-bar' }, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
+  if (bar) stage.append(bar);
+  canvas.addEventListener('wheel', (e) => {
+    const b = el && large() && plain();
+    if (!b) return;
+    e.preventDefault();
+    view = zoomAt(b, room(), view, e.offsetX, e.offsetY, Math.exp(-e.deltaY / 500));
+  }, { passive: false });
+  canvas.addEventListener('pointerdown', (e) => { dragged = false; if (e.button === 0 && view.z > 1) { drag = { x: e.clientX, y: e.clientY, view }; canvas.setPointerCapture(e.pointerId); } });
+  canvas.addEventListener('pointermove', (e) => {
+    const b = drag && el && plain(), dx = drag && e.clientX - drag.x, dy = drag && e.clientY - drag.y;
+    if (!b || (!dragged && Math.hypot(dx, dy) < 4)) return;
+    dragged = true;
+    view = panBy(b, room(), drag.view, dx, dy);
+  });
+  for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { drag = null; });
+  canvas.addEventListener('dblclick', () => { if (large()) view = START; });
+
+  // Ausschnitt schärfer rechnen. Gezeigt wird immer das letzte fertige Bild, die Rahmen richten sich nach dessen Moment.
+  const blur = () => { sharp?.img.close(); sharp = null; };
+  let reason = ''; // warum gerade nicht geschärft wird
+  function better(a, pic, T, now) {
+    reason = '';
+    if (view.z <= 1 || !sharpOn) { blur(); return null; }
+    if (upscaler.failed) { reason = 'failed'; blur(); return null; }
+    const W = pic.videoWidth || pic.naturalWidth || pic.width, H = pic.videoHeight || pic.naturalHeight || pic.height, c = cropOf(a, room(), W, H);
+    if (c.w * c.h > upscaler.maxPixels) { reason = 'closer'; blur(); return null; }
+    const same = sharp && sharp.T === T && ['x', 'y', 'w', 'h'].every((k) => sharp.c[k] === c[k]);
+    if (!same && !asking && !upscaler.busy) {
+      const from = el;
+      asking = true;
+      createImageBitmap(pic, c.x, c.y, c.w, c.h).then(upscale).then((img) => {
+        if (!img) return;
+        if (!on || from !== el || view.z <= 1) { img.close(); return; }
+        blur();
+        sharp = { img, c, W, H, T, at: performance.now() };
+      }).catch((err) => { upscaler.failed = err.message; }).finally(() => { asking = false; });
+    }
+    return sharp && (!isVideo() || now - sharp.at < 1000) ? sharp : null;
+  }
+  const shows = []; // wann kam ein neues Bild auf den Schirm? (für FPS)
+  let lastShown = null;
+  function fps(T, now) {
+    if (T !== lastShown) { lastShown = T; shows.push(now); }
+    while (shows.length && shows[0] < now - 2000) shows.shift();
+    return shows.length < 2 ? 0 : Math.round(((shows.length - 1) * 1000) / (shows[shows.length - 1] - shows[0]));
+  }
+  // Grundinformationen unten in der Mitte: Bilder pro Sekunde, Uhrzeit, Zoom
+  function info(T, now) {
+    const list = [isVideo() && `FPS ${fps(T, now)}`, new Date().toLocaleTimeString(locale), `ZOOM ${view.z.toFixed(1)}×`].filter(Boolean), gap = 18, { w, h: hh } = room();
+    ctx.font = '600 13px "Noto Sans Variable", sans-serif';
+    const sizes = list.map((s) => ctx.measureText(s).width), tw = sizes.reduce((s, v) => s + v, 0) + gap * (list.length - 1) + 24;
+    let x = (w - tw) / 2;
+    ctx.fillStyle = 'rgb(8 10 14 / .72)'; ctx.fillRect(x, hh - 34, tw, 24);
+    ctx.fillStyle = '#e8eef5'; x += 12;
+    list.forEach((s, i) => { ctx.fillText(s, x, hh - 17.5); x += sizes[i] + gap; });
+  }
+  function controls() {
+    canvas.classList.toggle('zoomed', view.z > 1);
+    full.hidden = sharpen.hidden = view.z <= 1;
+    sharpen.setAttribute('aria-pressed', String(sharpOn && !reason));
+    const label = reason === 'failed' ? t('Upscaler not available') : reason === 'closer' ? t('Upscaler: zoom in further') : t('Upscaler');
+    if (sharpen.textContent !== label) sharpen.textContent = label;
+    sharpen.title = reason === 'failed' ? upscaler.failed : t('Sharpens the zoomed picture with AI. It guesses edges, it cannot show details the camera did not see.');
   }
 
   async function analyse() {
@@ -193,13 +272,24 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     ctx.clearRect(0, 0, W, H);
     // Video: Gezeigt wird nicht das neueste Bild, sondern eins von kurz davor, für das die Erkennung schon fertig ist.
     // So sitzt jeder Rahmen genau auf seinem Auto, egal wie schnell es fährt oder wie beschäftigt die Grafikkarte ist.
-    const now = performance.now(), a = el && area();
+    const big = large(), now = performance.now();
+    if (!big && view.z > 1) view = START;
+    const a = el && area();
     if (isVideo()) { analyse(); showing = reel.pick(now - delay.step(now)); }
-    if (a && showing) ctx.drawImage(showing.c, a.x, a.y, a.w, a.h);
-    const list = drawn = a ? (isVideo() ? tracker.at(showing?.t ?? now) : shown) : [];
+    const pic = showing?.c ?? (view.z > 1 ? el : null);
+    let T = isVideo() ? showing?.t ?? now : frameAt;
+    if (a && view.z > 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; }
+    if (a && pic) {
+      try { ctx.drawImage(pic, a.x, a.y, a.w, a.h); } catch { /* Bild noch nicht da */ }
+      const s = better(a, pic, T, now);
+      if (s) { ctx.drawImage(s.img, a.x + (s.c.x / s.W) * a.w, a.y + (s.c.y / s.H) * a.h, (s.c.w / s.W) * a.w, (s.c.h / s.H) * a.h); T = s.T; }
+    }
+    const list = drawn = a ? (isVideo() ? tracker.at(T) : shown) : [];
     if (picked != null && !list.some((d) => d.id === picked) && !(isVideo() && tracker.tracks.some((t) => t.id === picked))) picked = null;
     if (a) for (const d of list) box(a, d, d.id === picked);
     hud(a, list);
+    if (big && a) info(T, now);
+    if (bar) controls();
     if (on) raf = requestAnimationFrame(draw);
   }
 
@@ -226,7 +316,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     const speed = !mini && unit !== 'off' && d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
     const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${speed}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
-    const tw = ctx.measureText(label).width + 8, ty = y - 15 < a.y ? y + hh + 1 : y - 15;
+    const tw = ctx.measureText(label).width + 8, ty = y - 15 < Math.max(0, a.y) ? y + hh + 1 : y - 15;
     ctx.fillStyle = 'rgb(8 10 14 / .78)'; ctx.fillRect(x, ty, tw, 14);
     ctx.fillStyle = c; ctx.fillRect(x, ty, 2, 14);
     ctx.fillStyle = '#f6f7f9'; ctx.fillText(label, x + 5, ty + 10.5);
@@ -260,8 +350,8 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     }
     if (mini) lines.length = Math.min(lines.length, 1);
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
-    const x0 = (a?.x ?? 0) + 6;
-    let y0 = (a?.y ?? 0) + 6;
+    const x0 = Math.max(0, a?.x ?? 0) + 6;
+    let y0 = Math.max(0, a?.y ?? 0) + 6;
     for (const l of lines) {
       const tw = ctx.measureText(l).width + 10;
       ctx.fillStyle = 'rgb(8 10 14 / .72)'; ctx.fillRect(x0, y0, tw, 15);
@@ -272,6 +362,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
 
   // Anklicken: kleinster Rahmen unter der Maus
   canvas.addEventListener('click', (e) => {
+    if (dragged) { dragged = false; return; } // war Verschieben, kein Klick
     const a = el && area();
     if (!a) return;
     const r = stage.getBoundingClientRect(), mx = (e.clientX - r.left - a.x) / a.w, my = (e.clientY - r.top - a.y) / a.h;
@@ -307,6 +398,8 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
+    if (bar && !stage.contains(bar)) stage.append(bar);
+    blur();
     shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; lastShot = 0; showing = null; drawn = [];
     reel.clear(); delay.reset();
     meter.reset(); sight.reset(); bg = null; moving = 0; movedAt = -1e9;
@@ -320,6 +413,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     lag: () => tracker?.lag ?? 0, // wie weit daneben die reine Vorhersage läge (in Rahmenbreiten)
     look: () => { const a = el && area(), d = a && [...drawn].sort((p, q) => q.w * q.h - p.w * p.h)[0]; return { box: d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null, on, el: el?.tagName, shown: shown.length, tracks: isVideo() ? drawn.length : 0, total: tracker?.total, picked, ms: Math.round(ms), failed, backend, delay: Math.round(delay.value), frames: reel.size }; },
     pick: (id) => { picked = id; },
+    zoom: () => ({ ...view, fps: fps(lastShown, performance.now()), sharp: sharp && { ...sharp.c, age: Math.round(performance.now() - sharp.at), behind: Math.round((showing?.t ?? 0) - sharp.T) }, reason, ms: Math.round(upscaler.ms), max: Math.round(upscaler.maxPixels), failed: upscaler.failed }),
   });
   const test = { mini, stage, lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
   (engine.all ??= new Set()).add(test);
@@ -328,6 +422,6 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   return {
     watch,
     sight: () => sight.solve(performance.now()), // Fluchtpunkt der Straße, für die kleine Karte
-    destroy() { on = false; engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
+    destroy() { on = false; blur(); engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };
 }
