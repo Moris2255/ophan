@@ -7,10 +7,13 @@ import { t } from '../i18n.js';
 
 class Cameras extends Layer {
   start() {
-    poll(this, 6 * 3600e3, async () => {
+    // reload() = sofort neu holen (z. B. nach neuem Schlüssel). Lädt der Server noch eine große Liste, in 30 s nochmal.
+    this.reload = poll(this, 6 * 3600e3, async () => {
       const d = await api('/api/cameras'), ids = new Set();
       for (const c of d.list) { ids.add(c.id); this.put(c.id, c); }
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
+      clearTimeout(this.again);
+      if (d.loading) this.again = setTimeout(() => this.reload(), 30000);
     });
   }
   async load(it) { if (it.lookup) it.images = (await api(`/api/cameras/lookup?id=${it.id}`)).images; }

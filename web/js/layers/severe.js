@@ -1,4 +1,5 @@
-// EBENE: UNWETTER UND WARNUNGEN (server/sources/severe.js). Punkt in der Mitte, Umriss der Fläche in der Farbe der Stufe.
+// EBENE: UNWETTER UND WARNUNGEN (server/sources/severe.js). Symbol in der Mitte, Umriss der Fläche in der Farbe der Art
+// (Schnee hellblau, Flut blau, Sturm türkis, Tornado lila, Luftraumsperre pink gestrichelt). Umrisse zart, die angeklickte Warnung kräftig.
 // Standard: nur schwere und extreme Warnungen. Kleinere lassen sich über den Filter „Severity“ dazunehmen.
 // Gruppe „Rain radar“: Regenradar von RainViewer als Bild über der Karte (kein Objekt).
 import { CONFIG } from '../config.js';
@@ -6,6 +7,7 @@ import { render, scene, viewer } from '../globe.js';
 import { tile } from '../symbols.js';
 import { ago, api, clock, coord } from '../util.js';
 import { Layer, poll } from './layer.js';
+import { onSelection, selection } from '../selection.js';
 import { t } from '../i18n.js';
 
 const C = window.Cesium;
@@ -21,6 +23,7 @@ class Severe extends Layer {
       this.drawAreas();
     });
     poll(this, 10 * 60e3, () => this.radar());
+    onSelection(() => this.drawAreas());
   }
   positionAt(it) { return C.Cartesian3.fromDegrees(it.lon, it.lat, 0); }
   toggled() { this.drawAreas(); this.radar(); }
@@ -30,13 +33,17 @@ class Severe extends Layer {
     if (!this.areas) return;
     this.areas.removeAll();
     if (!this.on) return;
+    const picked = selection.layer === this ? selection.it : null;
     for (const it of this.items.values()) {
       if (!it.poly?.length || !this.visible(it)) continue;
-      const material = C.Material.fromType('Color', { color: C.Color.fromCssColorString(SEVERITY[it.sev] ?? SEVERITY.Unknown).withAlpha(0.9) });
+      const on = it === picked, color = C.Color.fromCssColorString(this.groups.get(it.g)?.color ?? SEVERITY[it.sev] ?? SEVERITY.Unknown);
+      const material = it.g === 'airspace'
+        ? C.Material.fromType('PolylineDash', { color: color.withAlpha(on ? 1 : 0.75), dashLength: 12 })
+        : C.Material.fromType('Color', { color: color.withAlpha(on ? 1 : it.sev === 'Extreme' ? 0.85 : 0.5) });
       for (const ring of it.poly) {
         const ll = [];
         for (let i = 0; i < ring.length; i += 2) ll.push(ring[i], ring[i + 1], 200);
-        this.areas.add({ positions: C.Cartesian3.fromDegreesArrayHeights(ll), width: it.sev === 'Extreme' ? 2.6 : 1.8, material });
+        this.areas.add({ positions: C.Cartesian3.fromDegreesArrayHeights(ll), width: on ? 3.2 : it.sev === 'Extreme' ? 2.2 : 1.3, material });
       }
     }
     render();

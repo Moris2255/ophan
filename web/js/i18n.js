@@ -207,6 +207,7 @@ const DE = {
   "Washington State": "Bundesstaat Washington",
   "New South Wales": "New South Wales",
   "Key missing": "Schlüssel fehlt",
+  "loading…": "lädt…",
   "Language": "Sprache",
   "Last stop": "Letzter Halt",
   "Last update": "Letzte Meldung",

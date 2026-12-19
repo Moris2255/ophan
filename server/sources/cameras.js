@@ -291,16 +291,22 @@ export const SOURCE_IDS = SOURCES.map((x) => x[0]);
 export const KEY_SOURCES = SOURCES.filter((x) => x[4]).map((x) => x[0]);
 
 export async function cameras() {
+  let loading = false;
   const lists = await Promise.all(SOURCES.map(async ([id, , load, , k]) => {
     if (k && !key(id)) { report(`cam-${id}`, { ok: null, count: 0, last: null, error: null }); return []; }
     // Mit Schlüssel: eigener Speicher je Schlüssel, damit ein neuer Schlüssel sofort neu lädt
     const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}` : '';
     try {
-      const e = await cached(`cams-${id}${tag}`, (k?.ttl ?? 1) * 24 * 3600e3, async () => {
+      const job = cached(`cams-${id}${tag}`, (k?.ttl ?? 1) * 24 * 3600e3, async () => {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
         if (!list.length) throw new Error('empty response');
         return list;
       }, { disk: true, retry: 5 * 60e3 });
+      // Große Listen (Windy: alle Länder) brauchen beim ersten Mal Minuten. Nicht auf sie warten:
+      // die übrigen Kameras kommen sofort, die App fragt kurz darauf nochmal nach (loading).
+      job.catch(() => {});
+      const e = await Promise.race([job, new Promise((r) => setTimeout(r, 15000, null))]);
+      if (!e) { loading = true; report(`cam-${id}`, { ok: null, error: 'loading…' }); return []; }
       report(`cam-${id}`, { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
       return e.value;
     } catch (err) {
@@ -308,5 +314,5 @@ export async function cameras() {
       return [];
     }
   }));
-  return { time: Date.now(), list: lists.flat() };
+  return { time: Date.now(), list: lists.flat(), loading };
 }

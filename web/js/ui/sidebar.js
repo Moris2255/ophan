@@ -206,7 +206,7 @@ function keyForm(s) {
   const save = async (value) => {
     const body = s.keyId ? { keys: { [s.keyId]: value } } : { aisstreamKey: value };
     await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (s.keyId) api('/api/cameras').catch(() => {}); // gleich mit dem neuen Schlüssel laden
+    if (s.keyId) layers.find((l) => l.id === 'cameras')?.reload?.(); // gleich mit dem neuen Schlüssel laden
     input.value = '';
     await refreshStatus();
     paintSources(true);
