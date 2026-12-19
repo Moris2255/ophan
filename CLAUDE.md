@@ -7,5 +7,5 @@ Live-Weltkugel (Electron + Cesium) mit Flügen, Schiffen, Zügen, Satelliten und
 Kurz das Wichtigste:
 - Antworten auf Deutsch, locker, ohne Fachchinesisch. Texte in der App auf Englisch mit `t('…')`, deutsche Fassung in `web/js/i18n.js`, kurz und einfach.
 - `npm test` nach jeder Änderung. App-Tests mit Fenster nur unsichtbar (Fenster außerhalb des Bildschirms), nie den echten Bildschirm fernsteuern.
-- Keine Schlüssel in Git, nur offizielle öffentliche Daten, Militärflugzeuge dürfen als eigene Art gezeigt und gefiltert werden, soweit sie ihre Position offen senden (Moritz, 19.12.2026), aber keine eigenen Militär-Meldungen oder Bewegungsprofile (öffentliche Nachrichten und Berichte über Konflikte zusammenfassen und einzeichnen ist okay), keine Gesichter/Kennzeichen/Verfolgung über Kameras hinweg.
-- Repository privat lassen.
+- Keine Schlüssel in Git, nur offizielle öffentliche Daten, Militärflugzeuge dürfen als eigene Art gezeigt und gefiltert werden, soweit sie ihre Position offen senden, aber keine eigenen Militär-Meldungen oder Bewegungsprofile (öffentliche Nachrichten und Berichte über Konflikte zusammenfassen und einzeichnen ist okay), keine Gesichter/Kennzeichen/Verfolgung über Kameras hinweg.
+- Das Repository ist öffentlich: vor jedem Push prüfen, dass keine Schlüssel, echten Namen oder privaten Daten drin sind. `README.md` auf Englisch halten, ausführliche deutsche Anleitung in `ANLEITUNG.md`.

@@ -139,4 +139,4 @@ Alle Ebenen stehen in `LAYERS` in `server/sources/earth.js`. Neue Ebene: Eintrag
 6. **Kommentare erklären das Warum**, kurz und auf Deutsch.
 7. **Nach jeder Änderung `npm test`.** Größere Änderungen zusätzlich in der App ansehen. Tests mit Fenster laufen unsichtbar außerhalb des Bildschirms, nie per Maus am echten Bildschirm.
 8. **Neue EXE:** `version` in `package.json` erhöhen, `npm run exe`, alte EXE aus `dist/` nach `dist/alt` schieben.
-9. **Git:** Das Repository bleibt privat, bis Moritz es anders sagt.
+9. **Git:** Das Repository ist öffentlich (seit 19.12.2026). Vor jedem Push prüfen: keine Schlüssel, keine echten Namen, Adressen oder Pfade vom eigenen PC. `README.md` ist die englische Vorstellung, `ANLEITUNG.md` die ausführliche deutsche Anleitung mit allen Quellen.
