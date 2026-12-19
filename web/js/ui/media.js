@@ -12,7 +12,7 @@ export function createMedia(m) {
   const views = [
     m.stream && { label: 'Live', kind: 'stream', url: m.stream },
     m.video && { label: 'Video', kind: 'video', url: m.video },
-    ...(m.images ?? []).map((i) => ({ ...i, kind: 'image' })),
+    ...(m.images ?? []).map((i) => ({ ...i, kind: i.kind === 'embed' ? 'embed' : 'image' })),
   ].filter((v) => v && /^https:\/\//.test(v.url));
   const stage = h('div', { class: 'stage' }), note = h('span', { class: 'muted' });
   const tabs = h('div', { class: 'views' });
@@ -39,6 +39,11 @@ export function createMedia(m) {
     const v = views[i];
     [...tabs.children].forEach((b, n) => b.setAttribute('aria-pressed', n === i));
     if (!v) { note.textContent = ''; put(h('div', { class: 'empty' }, t('No image'))); return; }
+    if (v.kind === 'embed') { // Zeitraffer-Player des Anbieters (nur feste https-Adressen vom Server)
+      put(h('iframe', { class: 'embed', src: v.url, allow: 'autoplay; fullscreen', referrerpolicy: 'no-referrer', loading: 'lazy' }));
+      note.textContent = t('Time-lapse of today by windy.com');
+      return;
+    }
     if (v.kind === 'image') {
       const img = h('img', { alt: v.label, referrerpolicy: 'no-referrer' });
       const load = () => { img.src = via(m, m.refresh ? fresh(v.url) : v.url); };
@@ -70,7 +75,7 @@ export function createMedia(m) {
     stage.querySelector('video')?.play().catch(() => {});
   }
 
-  views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, v.label)));
+  views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   show(0);
   return { el, stop() { halt(); vision?.destroy(); } };
 }

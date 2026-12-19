@@ -207,9 +207,11 @@ async function windy() {
   return [...seen.values()];
 }
 async function windyLookup(id) {
-  const w = await windyGet(`/webcams/${id.replace(/^windy-/, '')}?include=images`);
+  const w = await windyGet(`/webcams/${id.replace(/^windy-/, '')}?include=images,player`);
   const i = w.images ?? {};
-  return [i.current?.preview && { label: 'Now', url: i.current.preview }, i.daylight?.preview && { label: 'Daylight', url: i.daylight.preview }].filter(Boolean);
+  // „Today“: Windys eigener Zeitraffer-Player des Tages (offizieller Einbett-Link), damit sich das Bild bewegt
+  return [i.current?.preview && { label: 'Now', url: i.current.preview }, i.daylight?.preview && { label: 'Daylight', url: i.daylight.preview },
+    /^https:\/\/webcams\.windy\.com\//.test(w.player?.day ?? '') && { label: 'Today (time-lapse)', url: w.player.day, kind: 'embed' }].filter(Boolean);
 }
 
 // Schweden: Trafikverket (Straßen- und Wetterkameras)

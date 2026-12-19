@@ -53,9 +53,12 @@ export function addLayerRow(l) {
   const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
   $('layer-list').append(row, kids);
   // Dieselbe Ebene als Zähler in der oberen Leiste
+  // Klick auf Symbol + Zahl blendet die Ebene ein/aus, der Pfeil daneben klappt das Menü mit den Arten auf.
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
-  tally.style.setProperty('--tone', [...l.groups.values()][0].color);
-  $('counts').append(tally);
+  const more = h('button', { class: 'tally-more', type: 'button', title: t('Choose what to show'), 'aria-label': t('Choose what to show'), 'aria-haspopup': 'true', onclick: () => tallyMenu(l, wrap) }, icon('chevron-down', 13));
+  const wrap = h('div', { class: 'tally-wrap' }, tally, more);
+  wrap.style.setProperty('--tone', [...l.groups.values()][0].color);
+  $('counts').append(wrap);
   const paintRow = () => {
     paintEye();
     count.textContent = l.loaded ? fmt(l.count) : l.on ? t('loading …') : '';
@@ -72,6 +75,8 @@ export function addLayerRow(l) {
     tally.classList.toggle('trouble', l.on && !!(bad.length || l.error));
     for (const p of groupPaint) p();
     paintFilter();
+    if (menu?.layer === l) menu.paint();
+    wrap.classList.toggle('off', !l.on);
   };
   rows.push(paintRow);
   paintRow();
@@ -79,6 +84,63 @@ export function addLayerRow(l) {
 }
 
 // Filter unter den Gruppen: Eigenschaft wählen, Wert tippen (Vorschläge mit Anzahl), aktive Werte als Chips.
+// ---------- Klappmenü an den Zählern oben ----------
+// Ganze Ebene an/aus, darunter jede Art mit Häkchen und „Nur“ (zeigt nur diese Art), bei Kameras Live-Video/Standbild.
+let menu = null;
+function closeMenu() { menu?.el.remove(); menu?.anchor.classList.remove('open'); document.removeEventListener('pointerdown', menu?.outside, true); document.removeEventListener('keydown', menu?.esc, true); menu = null; }
+function tallyMenu(l, anchor) {
+  if (menu?.layer === l) return closeMenu();
+  closeMenu();
+  const el = h('div', { class: 'tmenu', role: 'dialog', 'aria-label': l.name });
+  const groups = [...l.groups.values()];
+  const done = () => { paintLayers(); };
+  const only = (id) => { for (const g of groups) g.on = g.id === id; l.on = true; l.refresh(); done(); };
+  const paint = () => {
+    const head = h('div', { class: 'tm-head' }, icon(l.icon, 16), h('b', {}, l.name), h('span', { class: 'count' }, l.loaded ? fmt(l.count) : ''),
+      h('button', { class: `tm-switch${l.on ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(l.on), 'aria-label': l.name, onclick: () => { l.setOn(!l.on); done(); } }, h('span')));
+    const parts = [head];
+    if (l.quick) { // schneller Filter mit wenigen Werten, z. B. Kameras: Live-Video / Standbilder
+      const f = l.facets.find((x) => x.id === l.quick), cur = [...(l.filter[l.quick] ?? [])];
+      const vals = l.facetValues(l.quick);
+      const seg = (label, v) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(v ? cur.length === 1 && cur[0] === v : !cur.length),
+        onclick: () => { l.setFilter(l.quick, v ? [v] : []); done(); } }, label);
+      parts.push(h('div', { class: 'tm-quick' }, h('span', { class: 'muted' }, f.name), seg(t('All'), null), ...vals.map(([v, n]) => seg(`${f.show?.(v) ?? v} · ${fmt(n)}`, v))));
+    }
+    if (groups.length > 1) {
+      const allOn = groups.every((g) => g.on);
+      parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('Kinds')),
+        h('button', { type: 'button', class: 'link', onclick: () => { for (const g of groups) g.on = !allOn; l.refresh(); done(); } }, allOn ? t('None') : t('All'))));
+      // Leere Arten (z. B. Kameraquellen ohne Schlüssel) unten zusammenfassen, damit die Liste übersichtlich bleibt
+      const full = groups.filter((g) => g.count > 0), empty = groups.filter((g) => !g.count);
+      const listed = menu?.layer === l && menu.empty ? groups : full.length ? full : groups;
+      parts.push(h('div', { class: 'tm-list' }, ...listed.map((g) => {
+        const sw = h('span', { class: 'swatch' }); sw.style.background = g.color;
+        return h('div', { class: `tm-row${g.on ? '' : ' off'}` },
+          h('button', { type: 'button', class: 'tm-pick', role: 'checkbox', 'aria-checked': String(g.on), onclick: () => { l.setGroup(g.id, !g.on); done(); } },
+            h('span', { class: 'tm-check' }, g.on ? icon('check', 12) : ''), sw, h('span', { class: 'name' }, g.name), h('span', { class: 'count' }, fmt(g.count))),
+          h('button', { type: 'button', class: 'tm-only', title: t('Show only this'), onclick: () => only(g.id) }, t('Only')));
+      }), full.length && empty.length ? h('button', { type: 'button', class: 'link tm-more', onclick: () => { menu.empty = !menu.empty; paint(); } },
+        menu?.empty ? t('Hide empty') : t('{n} more without entries', { n: empty.length })) : ''));
+    }
+    if (l.filtered) parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('{n} shown', { n: fmt(l.shown()) })),
+      h('button', { type: 'button', class: 'link', onclick: () => { l.clearFilter(); done(); } }, t('Clear filters'))));
+    const scroll = el.querySelector('.tm-list')?.scrollTop ?? 0;
+    el.replaceChildren(...parts);
+    if (el.querySelector('.tm-list')) el.querySelector('.tm-list').scrollTop = scroll;
+  };
+  paint();
+  document.body.append(el);
+  const r = anchor.getBoundingClientRect();
+  el.style.top = `${r.bottom + 6}px`;
+  el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8))}px`;
+  anchor.classList.add('open');
+  const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };
+  const esc = (e) => { if (e.key === 'Escape') closeMenu(); };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', esc, true);
+  menu = { layer: l, el, anchor, paint, outside, esc };
+}
+
 function filterBox(l, kids) {
   const pick = h('select', { class: 'f-pick', 'aria-label': t('Filter by') }, ...l.facets.map((f) => h('option', { value: f.id }, f.name)));
   pick.value = store.get(`filter.pick.${l.id}`, l.facets[0].id);

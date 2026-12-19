@@ -19,8 +19,8 @@ export function setNames(mode) { names.mode = mode; store.set('names', mode); }
 export class Layer {
   // groups: [{ id, name, color, image?, on? }]
   // facets: Filter nach Eigenschaften [{ id, name, get(it) → Wert oder Liste }]. Innerhalb einer Eigenschaft ODER, zwischen ihnen UND.
-  constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {} }) {
-    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets });
+  constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {}, quick = null }) {
+    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick }); // quick = Eigenschaft mit Schnellwahl im Klappmenü oben
     const saved = store.get(`layer.${id}`, {});
     this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(v)]));
     this.on = saved.on ?? CONFIG.layersOn[id] ?? true;
