@@ -83,6 +83,28 @@ export function saneLine(s, g) {
   return tooLong || tooFast ? encode([[s.from.lat, s.from.lon], [s.to.lat, s.to.lon]]) : s.polyline;
 }
 
+// Abschnitte nahtlos machen, sonst springt der Zug an jedem Halt:
+// - die Linie des nächsten Abschnitts beginnt genau dort, wo die vorige endet (die Daten liegen da oft Hunderte Meter auseinander)
+// - Abschnitte ohne Fahrzeit (Ankunft = Abfahrt) werden mit dem nächsten zusammengelegt, statt im Nu abgefahren zu werden
+export function joinSegs(segs) {
+  const out = [];
+  for (const seg of segs) {
+    let pts = decode(seg.line);
+    const prev = out.at(-1);
+    if (prev) {
+      const end = prev.pts.at(-1);
+      if (pts.length && meters(end[0], end[1], pts[0][0], pts[0][1]) > 20) pts.unshift(end);
+      if (prev.arr <= prev.dep && seg.dep - prev.arr <= 60e3) { // voriger Abschnitt hatte keine Fahrzeit: hier anhängen
+        out.pop();
+        Object.assign(seg, { from: prev.from, dep: prev.dep });
+        pts = [...prev.pts, ...pts.slice(1)];
+      }
+    }
+    out.push({ ...seg, pts });
+  }
+  return out.map(({ pts, ...seg }) => ({ ...seg, line: pts.length > 1 ? encode(pts) : seg.line }));
+}
+
 // Aus Teilstücken (Halt -> Halt) wird je Fahrt ein Zug mit sortierten Abschnitten.
 export function mergeTrips(segments) {
   const trips = new Map();
@@ -98,7 +120,7 @@ export function mergeTrips(segments) {
       sArr: Date.parse(s.scheduledArrival), line: saneLine(s, g),
     });
   }
-  for (const t of trips.values()) t.segs.sort((a, b) => a.dep - b.dep);
+  for (const t of trips.values()) { t.segs.sort((a, b) => a.dep - b.dep); t.segs = joinSegs(t.segs); }
   return [...trips.values()];
 }
 

@@ -21,7 +21,7 @@ globalThis.document = {};
 const util = await import('../server/util.js');
 const { normalize } = await import('../server/sources/flights.js');
 const { parse } = await import('../server/sources/satellites.js');
-const { mergeTrips, saneLine, tripFromLeg } = await import('../server/sources/trains.js');
+const { mergeTrips, saneLine, tripFromLeg, joinSegs } = await import('../server/sources/trains.js');
 const { parseNz } = await import('../server/sources/cameras.js');
 const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
@@ -75,6 +75,19 @@ test('Züge: Fahrt aus dem Routenplaner wird zu Abschnitten Halt -> Halt', () =>
   assert.deepEqual(trip.segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'C']]);
   assert.equal(trip.segs[1].dep, Date.parse('2026-01-01T10:10:00Z'));
   assert.equal(tripFromLeg({ mode: 'BUS', tripId: 'x' }), null);
+});
+
+test('Züge: Abschnitte werden nahtlos, Abschnitte ohne Fahrzeit angehängt', () => {
+  const t0 = Date.parse('2026-01-01T10:00:00Z');
+  const segs = joinSegs([
+    { from: 'A', to: 'B', dep: t0, arr: t0 + 60e3, line: '_ofmH_gkcA_I?' }, // 49.45 -> 49.4517
+    { from: 'B', to: 'C', dep: t0 + 90e3, arr: t0 + 90e3, line: 'w{fmH_gkcA_I?' }, // beginnt 300 m daneben, keine Fahrzeit
+    { from: 'C', to: 'D', dep: t0 + 90e3, arr: t0 + 150e3, line: 'ohgmH_gkcA_I?' },
+  ]);
+  assert.deepEqual(segs.map((x) => [x.from, x.to]), [['A', 'B'], ['B', 'D']]);
+  assert.equal(segs[1].dep, t0 + 90e3);
+  const dec = (str) => { const o = []; let i = 0, a = 0, b = 0; const n = () => { let c, sh = 0, v = 0; do { c = str.charCodeAt(i++) - 63; v += (c & 31) * 2 ** sh; sh += 5; } while (c >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; }; while (i < str.length) { a += n(); b += n(); o.push([a / 1e5, b / 1e5]); } return o; };
+  assert.deepEqual(dec(segs[1].line)[0], dec(segs[0].line).at(-1)); // nahtlos
 });
 
 test('Kameras Neuseeland: Position der Kamera, nicht die der Strecke', () => {

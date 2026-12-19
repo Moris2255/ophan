@@ -75,7 +75,7 @@ Die KI hilft beim Überblick über öffentliche Ereignisse, nicht beim Verfolgen
 | Schiffe weltweit | aisstream.io | kostenloser Schlüssel, in der App unter Einstellungen → Quellen einfügen |
 | Satelliten | CelesTrak | Position wird live aus der Bahn berechnet. Wer zu oft lädt, wird eine Weile gesperrt, dann gilt der letzte Stand |
 | Züge Finnland, USA, Kanada | Digitraffic, Amtraker | echtes GPS |
-| Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe. Kaputte Streckenlinien (viel länger als die Luftlinie, unmöglich schnell) werden zur geraden Linie Halt → Halt. Die KI findet Züge von A nach B über den Routenplaner von Transitous (`find_trains`) |
+| Andere Züge | Transitous | Position aus Fahrplan und Verspätung berechnet. Fernzüge weltweit, Nahverkehr ab mittlerer Nähe. Kaputte Streckenlinien (viel länger als die Luftlinie, unmöglich schnell) werden zur geraden Linie Halt → Halt, die Abschnitte werden nahtlos verbunden. Kommen neue Daten (z. B. andere Verspätung), springt der Zug gleich an seinen Platz statt hinzugleiten. Die KI findet Züge von A nach B über den Routenplaner von Transitous (`find_trains`) |
 | Kameras | London, Finnland, Kalifornien, Island, Kanada, Hongkong, Neuseeland, Singapur | nur von Behörden veröffentlichte |
 | Fahrzeug-Erkennung | RF-DETR small (Roboflow, Apache 2.0) über Hugging Face | läuft lokal auf der Grafikkarte, keine Bilder verlassen den PC |
 | Wetter | Open-Meteo | ohne Schlüssel, nur nicht-kommerziell, pro Ort alle 10 min |

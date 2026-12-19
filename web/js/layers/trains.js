@@ -49,7 +49,7 @@ class Trains extends Layer {
       for (const t of d.list) {
         ids.add(t.id);
         const at = locate(t.segs, Date.now());
-        if (at) this.put(t.id, { ...t, lat: at.seg.pts[0], lon: at.seg.pts[1] });
+        if (at) this.put(t.id, { ...t, lat: at.seg.pts[0], lon: at.seg.pts[1], glide: 0 }); // Fahrplan-Züge springen gleich an ihren Platz, kein Gleiten
       }
       for (const it of [...this.items.values()]) if (!it.gps && !ids.has(it.id) && !locate(it.segs, Date.now())) this.remove(it.id);
     });

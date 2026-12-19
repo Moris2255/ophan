@@ -77,13 +77,13 @@ export class Layer {
       this.paint(it);
     }
     Object.assign(it, data);
-    // Neue Messung liegt etwas daneben: weich hinübergleiten statt springen.
-    if (before && this.moves) {
+    // Neue Messung liegt etwas daneben: weich hinübergleiten statt springen (glide: 0 = gleich an den neuen Platz).
+    if (before && this.moves && it.glide !== 0) {
       const now = Date.now(), p = this.positionAt(it, now);
       const gap = p ? C.Cartesian3.distance(p, before) : 0;
       it.err = gap > 1 && gap < 60_000 ? C.Cartesian3.subtract(before, p, it.err ?? new C.Cartesian3()) : null;
       it.errStart = now;
-    }
+    } else it.err = null;
     return it;
   }
   remove(id) {
