@@ -22,7 +22,7 @@ const util = await import('../server/util.js');
 const { normalize } = await import('../server/sources/flights.js');
 const { parse } = await import('../server/sources/satellites.js');
 const { mergeTrips, saneLine, tripFromLeg, joinSegs } = await import('../server/sources/trains.js');
-const { parseNz } = await import('../server/sources/cameras.js');
+const { parseNz, parse511 } = await import('../server/sources/cameras.js');
 const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
 const ships = await import('../server/sources/ships.js');
@@ -88,6 +88,36 @@ test('Züge: Abschnitte werden nahtlos, Abschnitte ohne Fahrzeit angehängt', ()
   assert.equal(segs[1].dep, t0 + 90e3);
   const dec = (str) => { const o = []; let i = 0, a = 0, b = 0; const n = () => { let c, sh = 0, v = 0; do { c = str.charCodeAt(i++) - 63; v += (c & 31) * 2 ** sh; sh += 5; } while (c >= 32); return v % 2 ? -(v + 1) / 2 : v / 2; }; while (i < str.length) { a += n(); b += n(); o.push([a / 1e5, b / 1e5]); } return o; };
   assert.deepEqual(dec(segs[1].line)[0], dec(segs[0].line).at(-1)); // nahtlos
+});
+
+test('Seeweg: Träger nicht durch Panama, über die Datumsgrenze, nie über Land in Europa', async () => {
+  const { route } = await import('../server/sources/sea.js');
+  const big = await route({ from: [32.7157, -117.1611], to: [24.5, 58.5], draft: 12, beam: 77, probe: false });
+  assert.ok(big.ok && big.km < 23000, `San Diego -> Oman ${big.km} km`);
+  assert.ok(!big.passages.includes('Panama Canal'));
+  const small = await route({ from: [40.6, -74.0], to: [32.7, -117.2], draft: 10, beam: 30, probe: false });
+  assert.ok(small.passages.includes('Panama Canal'), JSON.stringify(small.passages));
+  const deep = await route({ from: [36.95, -76.33], to: [26.2, 51.5], draft: 22, probe: false });
+  assert.ok(!deep.passages.includes('Suez Canal') && deep.passages.includes('Cape of Good Hope'), JSON.stringify(deep.passages));
+});
+
+test('Bahnen: als Straßenbahn gemeldete Busse und U-Bahnen werden richtig erkannt', async () => {
+  const { fixModes } = await import('../server/sources/trains.js');
+  const t = (name, color, desc, area = '09564') => ({ name, mode: 'TRAM', hint: { color, desc: new Set(desc), area } });
+  const out = fixModes([t('4', true, ['Straßenbahn']), t('36', false, []), t('55', false, ['Bus']), t('U2', true, ['U-Bahn']), t('M10', false, [], '11000'), t('7', false, ['Bus', 'Tram'], '05315')]);
+  assert.deepEqual(out.map((x) => `${x.name}:${x.mode}`), ['4:TRAM', 'U2:SUBWAY', 'M10:TRAM', '7:TRAM']);
+  assert.ok(out.every((x) => !('hint' in x)));
+});
+
+test('Kameras 511: neues und altes Format, ohne Bild fällt raus', () => {
+  const v2 = parse511([{ Id: 7, Location: 'Hwy 401 at Yonge', Roadway: '401', Latitude: 43.7, Longitude: -79.4, Views: [{ Url: 'https://511on.ca/map/Cctv/7', Description: 'East', Status: 'Enabled' }, { Url: 'https://511on.ca/x', Status: 'Disabled' }] }], 'ontario', 'Ontario, Canada', 'Ontario 511');
+  assert.equal(v2[0].id, 'ontario-7');
+  assert.equal(v2[0].images.length, 1);
+  assert.equal(v2[0].place, '401, Ontario, Canada');
+  const v1 = parse511([{ ID: 'a', Name: 'I-87', Latitude: '42.1', Longitude: '-73.9', Url: 'https://511ny.org/map/Cctv/a', VideoUrl: 'https://s.511ny.org/a/playlist.m3u8' }], 'newyork', 'New York', 'New York 511');
+  assert.equal(v1[0].lat, 42.1);
+  assert.equal(v1[0].stream, 'https://s.511ny.org/a/playlist.m3u8');
+  assert.equal(parse511({ error: 'x' }, 'g', '', '').length, 0);
 });
 
 test('Kameras Neuseeland: Position der Kamera, nicht die der Strecke', () => {

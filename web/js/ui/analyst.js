@@ -45,6 +45,15 @@ const TOOLS = [
   ['find_place', 'Look up a place (city, airport, region, country) and get its coordinates.', { query: { type: 'string' } }, ['query']],
   ['fly_to', 'Move the map camera. Give either a place name or lat/lon. height_km is the camera height (city ~30, country ~1500).', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, height_km: { type: 'number' } }],
   ['find_trains', 'Trains between two places from the live timetable (also regional trains): which lines, when, delay, and where the train running right now is. Puts these trains on the map; the one running now is selected right away.', { from: { type: 'string', description: 'place or station, e.g. Nürnberg' }, to: { type: 'string', description: 'e.g. Sonneberg' } }, ['from', 'to']],
+  ['sea_route', 'Route of a ship over water only (never over land) between ports or sea areas, drawn on the map. For any ship or fleet movement, past or planned. Give draft_m (how deep the ship reaches below the waterline) so canals and water too shallow for it are avoided. Returns distance, canals on the way, the shallowest water on the route and the travel time at speed_kn.', {
+    from: { type: 'string', description: 'port or sea area, e.g. Norfolk, Virginia' }, to: { type: 'string', description: 'e.g. Gulf of Oman' },
+    via: { type: 'array', items: { type: 'string' }, description: 'only stops that the sources name (ports, exercise areas). Leave empty otherwise: the usual shortest sea way is found by itself, canals the ship does not fit through are avoided.' },
+    draft_m: { type: 'number', description: 'draft of the ship in meters, e.g. Nimitz-class carrier about 12' }, beam_m: { type: 'number', description: 'widest part of the ship in meters incl. flight deck, e.g. Nimitz-class 77 (does not fit the Panama Canal)' }, speed_kn: { type: 'number', description: 'cruising speed in knots, default 18' },
+    title: { type: 'string', description: 'short title for the map, e.g. "USS Abraham Lincoln, Jan 2026"' }, date: { type: 'string', description: 'date or period of the voyage' },
+  }, ['from', 'to']],
+  ['elevation', 'Height above sea level (+) or sea depth (−) in meters at places or coordinates (GEBCO grid, cells about 450 m). Use it for "how deep is the sea there", "is it deep enough for this ship" or terrain height.', {
+    places: { type: 'array', items: { type: 'string' } }, coords: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '[[lat, lon], ...]' },
+  }],
   ['search_objects', 'Search loaded objects (flights by callsign/registration, ships by name, trains, satellites, cameras).', { query: { type: 'string' } }, ['query']],
   ['select_object', 'Open the info panel of one object and move the camera to it.', { layer: { type: 'string', enum: layers.map((l) => l.id) }, id: { type: 'string' } }, ['layer', 'id']],
   ['get_selection', 'Details of the object the user has selected right now.', {}],
@@ -112,6 +121,8 @@ const RUN = {
     return { ok: true, lat, lon };
   },
   find_trains: findTrains,
+  sea_route: seaRoute,
+  elevation: elevationAt,
   search_objects: ({ query }) => findObjects(String(query), 10).map(([l, it]) => brief(l, it)),
   async select_object({ layer, id }) {
     const l = layerById(layer), it = l?.items.get(id) ?? l?.items.get(Number(id));
@@ -149,6 +160,69 @@ const RUN = {
 
 // Züge von A nach B: der Server fragt den Routenplaner, jede Fahrt kommt als fertiger Zug zurück.
 // Was gerade fährt oder bald losfährt, setzt Ophan auf die Karte; den fahrenden Zug wählt es gleich aus.
+// Schiffe nur übers Wasser: Seewege-Netz auf dem Server, Strecke als Zeichnung auf der Karte.
+const seaTrips = new Map(); // Start|Ziel -> Titel der Zeichnung
+async function seaRoute({ from, to, via = [], draft_m, beam_m, speed_kn, title, date }) {
+  // Kanal als Zwischenhalt, durch den das Schiff nicht passt? Weglassen und sagen warum (Grenzen wie in server/sources/sea.js).
+  const LIMITS = [[/panama/i, 'Panama Canal', 15.2, 51.25], [/suez/i, 'Suez Canal', 20.1, 0], [/wolga|volga|don/i, 'Volga-Don Canal', 3.5, 16.6]];
+  const skipped = [];
+  via = list(via).filter((v) => {
+    const l = LIMITS.find(([re]) => re.test(String(v)));
+    if (l && ((+draft_m || 0) > l[2] || (l[3] && (+beam_m || 0) > l[3]))) { skipped.push(`${v}: ship does not fit (max draft ${l[2]} m${l[3] ? `, max beam ${l[3]} m` : ''})`); return false; }
+    return true;
+  });
+  const names = [from, ...via, to].map(String).filter(Boolean).slice(0, 8);
+  const stops = [], missing = [];
+  for (const n of names) { const [p] = await findPlace(n).catch(() => []); if (p) stops.push({ n, p }); else missing.push(n); }
+  if (stops.length < 2) return { ok: false, error: 'places not found', places_not_found: missing };
+  const draft = Math.max(0, +draft_m || 0), beam = Math.max(0, +beam_m || 0), speed = Math.min(40, Math.max(3, +speed_kn || 18));
+  let km = 0, points = [];
+  const passages = new Set(), avoided = [], shallow = [];
+  let shallowest = null;
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1].p, b = stops[i].p;
+    const r = await api(`/api/sea/route?flat=${a.lat}&flon=${a.lon}&tlat=${b.lat}&tlon=${b.lon}&draft=${draft}&beam=${beam}`);
+    if (!r.ok) return { ok: false, error: `${r.error}: ${stops[i - 1].n} -> ${stops[i].n}` };
+    km += r.km; points = points.concat(i > 1 ? r.points.slice(1) : r.points);
+    r.passages.forEach((x) => passages.add(x)); avoided.push(...r.avoided);
+    if (r.depth?.shallowest_m != null && (shallowest == null || r.depth.shallowest_m < shallowest.depth_m)) shallowest = { depth_m: r.depth.shallowest_m, ...r.depth.at };
+    if (r.depth?.too_shallow_for_draft) shallow.push(...r.depth.too_shallow_for_draft);
+  }
+  // Zwischenhalte, die nur geraten sind, machen oft riesige Umwege: dann warnen
+  let detour;
+  if (stops.length > 2) {
+    const a = stops[0].p, b = stops.at(-1).p;
+    const d = await api(`/api/sea/route?flat=${a.lat}&flon=${a.lon}&tlat=${b.lat}&tlon=${b.lon}&draft=${draft}&beam=${beam}&probe=0`).catch(() => null);
+    if (d?.ok && km > d.km * 1.3) detour = `The via stops make the trip ${Math.round(km - d.km)} km longer than the usual sea way (${d.km} km${d.passages.length ? ` through ${d.passages.join(', ')}` : ''}). Keep them only if a source names them; otherwise call sea_route once more without via.`;
+  }
+  const name = String(title || `${stops[0].n} → ${stops.at(-1).n}`).slice(0, 80);
+  // Dieselbe Fahrt nochmal berechnet? Alte Linie weg, sonst liegen zwei Routen übereinander.
+  const trip = `${stops[0].n}|${stops.at(-1).n}`;
+  if (seaTrips.has(trip) && seaTrips.get(trip) !== name) removeDrawing(seaTrips.get(trip));
+  seaTrips.set(trip, name);
+  addDrawing({ title: name, items: [{ kind: 'line', name, coords: points, date: date ? String(date).slice(0, 20) : undefined }], sources: [], t: Date.now() });
+  const hours = km / 1.852 / speed;
+  return {
+    ok: true, drawn: true, km: Math.round(km), nautical_miles: Math.round(km / 1.852), travel_time: `${Math.round(hours)} h (${(hours / 24).toFixed(1)} days) at ${speed} kn`,
+    route: stops.map((s) => s.n), passes_through: [...passages], shortcuts_avoided: avoided.length ? avoided : undefined, via_left_out: skipped.length ? skipped : undefined,
+    shallowest_water_on_route: shallowest, maybe_too_shallow_for_draft: shallow.length ? shallow.slice(0, 5) : undefined,
+    places_not_found: missing.length ? missing : undefined, detour_warning: detour,
+    note: 'Route follows common shipping lanes (Eurostat network), depth from a ~450 m grid: ports and dredged channels are deeper than shown.',
+    next: 'Done drawing. Do not call sea_route again for the same trip; answer now: route, distance, time, which straits/canals it passes and which it had to avoid and why, and if the water is deep enough for the draft.',
+  };
+}
+async function elevationAt({ places = [], coords = [] }) {
+  const pts = [], names = [], missing = [];
+  for (const n of list(places).slice(0, 20)) { const [p] = await findPlace(String(n)).catch(() => []); if (p) { pts.push([p.lat, p.lon]); names.push(String(n)); } else missing.push(n); }
+  for (const c of list(coords).slice(0, 50)) if (Array.isArray(c) && c.length >= 2) { pts.push([+c[0], +c[1]]); names.push(null); }
+  if (!pts.length) return { ok: false, error: 'no places or coords', places_not_found: missing };
+  const r = await api(`/api/elevation?pts=${pts.map(([a, b]) => `${a.toFixed(4)},${b.toFixed(4)}`).join(';')}`);
+  return {
+    ok: true, points: r.points.map((p, i) => ({ place: names[i] ?? undefined, lat: p.lat, lon: p.lon, ...(p.m == null ? { m: null } : p.m < 0 ? { sea_depth_m: -p.m } : { height_m: p.m }) })),
+    places_not_found: missing.length ? missing : undefined, source: r.by,
+  };
+}
+
 async function findTrains({ from, to }) {
   const [[a], [b]] = await Promise.all([findPlace(String(from)), findPlace(String(to))]);
   if (!a || !b) return { error: `place not found: ${!a ? from : to}` };
@@ -259,6 +333,7 @@ Use the tools to look at real data before answering, never invent objects or num
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
 For a train or connection between two places ("the train from A to B") use find_trains, not web search.
+Ships move only over water. For any ship or fleet route (past, current or planned) use sea_route, never a draw_on_map line between ports. First get the ship's facts from sources (web_search kind wikipedia: displacement, draft, length, speed) and pass draft_m and speed_kn. In the answer name displacement and draft and say whether the water on the way is deep enough. For sea depth or terrain height use elevation.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
 Public reporting about wars and conflicts is fine to summarize and draw. Do not invent places or dates that the sources do not give.
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
@@ -343,7 +418,7 @@ async function ask(text) {
 }
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
-  find_trains: 'Looking up trains…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
+  find_trains: 'Looking up trains…', sea_route: 'Planning the sea route…', elevation: 'Checking depth and height…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
   get_selection: 'Reading the selection…', set_layer: 'Switching layers…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 

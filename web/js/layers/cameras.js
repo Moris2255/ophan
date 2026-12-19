@@ -27,12 +27,20 @@ class Cameras extends Layer {
 }
 
 const image = tile('cctv', CONFIG.colors.cameras);
+// Eine Gruppe je Quelle (gleiche ids wie in server/sources/cameras.js). Quellen mit Schlüssel bleiben leer, bis einer da ist.
+const GROUPS = [
+  ['windy', t('Webcams worldwide (Windy)')],
+  ['california', t('California (live video)')], ['london', t('London (video)')], ['finland', t('Finland')], ['iceland', t('Iceland')],
+  ['canada', t('British Columbia')], ['hongkong', t('Hong Kong')], ['newzealand', t('New Zealand')], ['singapore', t('Singapore')],
+  ['iowa', t('Iowa (live video)')], ['delaware', t('Delaware (live video)')], ['seattle', t('Seattle')],
+  ['sweden', t('Sweden')], ['nsw', t('New South Wales')], ['wsdot', t('Washington State')], ['ohio', t('Ohio')],
+  ['ontario', 'Ontario'], ['alberta', 'Alberta'], ['newbrunswick', 'New Brunswick'], ['novascotia', 'Nova Scotia'], ['yukon', 'Yukon'],
+  ['newyork', 'New York'], ['georgia', 'Georgia'], ['arizona', 'Arizona'], ['nevada', 'Nevada'], ['utah', 'Utah'], ['wisconsin', 'Wisconsin'],
+  ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'],
+];
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
 export default new Cameras({
   id: 'cameras', name: t('Public cameras'), icon: 'cctv', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
-  sources: ['cam-london', 'cam-finland', 'cam-california', 'cam-iceland', 'cam-canada', 'cam-hongkong', 'cam-newzealand', 'cam-singapore'],
-  groups: [
-    group('california', t('California (live video)')), group('london', t('London (video)')), group('finland', t('Finland')), group('iceland', t('Iceland')),
-    group('canada', t('Canada')), group('hongkong', t('Hong Kong')), group('newzealand', t('New Zealand')), group('singapore', t('Singapore')),
-  ],
+  sources: GROUPS.map(([id]) => `cam-${id}`),
+  groups: GROUPS.map(([id, name]) => group(id, name)),
 });

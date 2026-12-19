@@ -19,7 +19,8 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `electron.js` | Fenster, Start des Servers, Umzug alter Daten |
 | `server/server.js` | alle Adressen (`/api/...`), liefert die Oberfläche aus, hört nur auf 127.0.0.1 |
 | `server/util.js` | `get()` zum Abrufen, `cached()` zum Zwischenspeichern, `report()` für den Status je Quelle |
-| `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras, Wetter, Meldungen) |
+| `server/sources/` | eine Datei je Datenquelle (Flüge, Schiffe, Züge, Satelliten, Kameras, Wetter, Meldungen, Seewege + Tiefe in `sea.js`) |
+| `server/data/` | feste Daten, die mit der App kommen (Seewege-Netz `marnet.json`) |
 | `server/vision.js` | Erkennungsmodell bereitstellen, Kamerabilder und Live-Streams durchreichen |
 | `server/programs.js` | eigene Programme (Plug-ins) finden, starten, prüfen |
 | `server/ai.js` | KI-Analyst: eingebaute Engine (llama.cpp laden, starten, stoppen), Modelle auf der Platte finden, Anfragen an Engine, LM Studio/Ollama oder NVIDIA weiterreichen |
@@ -71,6 +72,8 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 - `video`: kurzer MP4-Clip, `stream`: Live-Stream (`.m3u8`)
 - Nur Kameras, die eine Behörde oder der Betreiber **selbst offiziell veröffentlicht**. Keine gefundenen oder ungeschützten privaten Kameras.
 - Die Analyse funktioniert dann automatisch, weil der Server die Bilder durchreicht (erlaubt sind nur Server, die in den Kameralisten vorkommen).
+- Quelle braucht einen kostenlosen Schlüssel: in `SOURCES` als 5. Eintrag `{ signup, site }` angeben. Der Reiter Quellen zeigt dann Feld und Anmelde-Link, der Schlüssel liegt in `settings.keys[id]` (nie im Git, nie zurück an die Oberfläche), in der Funktion mit `key(id)` holen.
+- Bildadressen, die schnell ablaufen (Singapur, Windy): `lookup: true` setzen und in `lookup()` nachladen.
 
 ### 4. Kamera-Analyse erweitern
 

@@ -1,7 +1,24 @@
 // ÖFFENTLICHE KAMERAS
-// Nur Kameras, die Behörden selbst offiziell veröffentlichen (Verkehr, Straßenwetter).
+// Nur Kameras, die Behörden oder Betreiber selbst offiziell veröffentlichen (Verkehr, Straßenwetter, Aussichts-Webcams).
 // Neue Quelle: Funktion schreiben, die eine Liste liefert, und unten in SOURCES eintragen.
-import { cached, get, report } from '../util.js';
+// Quellen mit kostenlosem Schlüssel: in SOURCES mit { signup } eintragen, der Schlüssel steht dann in settings.keys[id].
+import { createHash } from 'node:crypto';
+import { cached, get, report, settings } from '../util.js';
+
+const key = (id) => settings.keys?.[id] || '';
+const https = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : undefined);
+const m3u8 = (u) => (https(u) && /\.m3u8(\?|$)/.test(u) ? u : undefined);
+// Viele Anfragen nacheinander, aber höchstens n gleichzeitig (schont die Server).
+async function pool(items, n, fn) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+async function post(url, body, headers = {}) {
+  const res = await fetch(url, { method: 'POST', body, signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'Ophan/0.9', ...headers } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 const cam = (g, id, name, lat, lon, rest) => ({ id: `${g}-${id}`, g, name, lat: num(lat), lon: num(lon), images: [], ...rest });
@@ -88,10 +105,166 @@ async function singapore() {
     place: 'Singapore', refresh: 60, by: 'LTA / data.gov.sg', lookup: true,
   }));
 }
-export async function lookup(id) {
-  const c = (await sgLive()).value.find((x) => `singapore-${x.camera_id}` === id);
-  return { images: c ? [{ label: 'Bild', url: c.image }] : [] };
+// Server, deren Bilder beim Anklicken nachgeladen wurden (die Analyse darf sie dann durchreichen)
+export const lookupHosts = new Set();
+export async function lookup(id = '') {
+  let images = [];
+  if (id.startsWith('windy-') && key('windy')) {
+    const e = await cached(`cams-look-${id}`, 5 * 60e3, () => windyLookup(id));
+    images = e.value;
+  } else if (id.startsWith('singapore-')) {
+    const c = (await sgLive()).value.find((x) => `singapore-${x.camera_id}` === id);
+    if (c) images = [{ label: 'Bild', url: c.image }];
+  }
+  for (const i of images) try { lookupHosts.add(new URL(i.url).host); } catch { /* kaputt */ }
+  return { images };
 }
+
+
+// ---------- ohne Schlüssel ----------
+async function iowa() {
+  const base = 'https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Traffic_Cameras_View/FeatureServer/0/query';
+  const out = new Map(); // eine Kamera kann mehrere Zeilen haben (mehrere Blickrichtungen)
+  for (let off = 0; off < 20000; off += 2000) {
+    const d = await get(`${base}?where=1%3D1&outFields=device_id,Desc_,ImageURL,VideoURL,latitude,longitude,Route&returnGeometry=false&f=json&resultOffset=${off}&resultRecordCount=2000`, { timeout: 60000 });
+    for (const { attributes: c } of d.features ?? []) {
+      const one = out.get(c.device_id) ?? cam('iowa', c.device_id, c.Desc_, c.latitude, c.longitude, {
+        place: `${c.Route ? `${c.Route}, ` : ''}Iowa`, refresh: 120, by: 'Iowa DOT', stream: m3u8(c.VideoURL),
+      });
+      if (https(c.ImageURL) && !one.images.some((i) => i.url === c.ImageURL)) one.images.push({ label: c.ImageName || `View ${one.images.length + 1}`, url: c.ImageURL });
+      one.stream ??= m3u8(c.VideoURL);
+      out.set(c.device_id, one);
+    }
+    if (!d.exceededTransferLimit && (d.features?.length ?? 0) < 2000) break;
+  }
+  return [...out.values()];
+}
+
+async function delaware() {
+  return (await get('https://tmc.deldot.gov/json/videocamera.json')).videoCameras.map((c) => (c.enabled && c.status === 'Active'
+    ? cam('delaware', c.id, c.title, c.lat, c.lon, { place: `${c.county ? `${c.county} County, ` : ''}Delaware`, by: 'DelDOT', stream: m3u8(c.urls?.m3u8s) })
+    : null));
+}
+
+async function seattle() {
+  const d = await get('https://web.seattle.gov/Travelers/api/Map/Data?zoomId=13&type=2');
+  return d.Features.map((f, i) => {
+    const views = f.Cameras;
+    if (!views?.length) return null;
+    return cam('seattle', views[0].Id || i, views[0].Description, f.PointCoordinate[0], f.PointCoordinate[1], {
+      place: 'Seattle, Washington', refresh: 120, by: 'Seattle DOT / WSDOT',
+      images: views.map((c) => ({ label: c.Description, url: c.Type === 'wsdot' ? `https://images.wsdot.wa.gov/nw/${c.ImageUrl}` : `https://www.seattle.gov/trafficcams/images/${c.ImageUrl}` })),
+    });
+  });
+}
+
+// ---------- mit kostenlosem Schlüssel ----------
+// Windy Webcams: Zehntausende Webcams weltweit (Städte, Strände, Berge, Straßen). Bildadressen gelten nur 10 Minuten,
+// darum holt die App das Bild erst beim Anklicken (lookup). Kostenlose Stufe: nur privat, nicht verkaufen.
+const WINDY = 'https://api.windy.com/webcams/api/v3';
+const windyGet = (path) => get(`${WINDY}${path}`, { headers: { 'x-windy-api-key': key('windy') }, timeout: 60000 });
+async function windy() {
+  const countries = await windyGet('/countries?lang=en');
+  const parts = await pool(countries, 3, async (c) => {
+    const out = [];
+    try {
+      for (let off = 0; off < 10000; off += 50) {
+        const d = await windyGet(`/webcams?limit=50&offset=${off}&countries=${c.code}&include=location`);
+        for (const w of d.webcams ?? []) {
+          if (w.status && w.status !== 'active') continue;
+          const l = w.location ?? {};
+          out.push(cam('windy', w.webcamId, w.title, l.latitude, l.longitude, {
+            place: [l.city, l.country].filter(Boolean).join(', '), refresh: 600, by: 'Webcams provided by windy.com', lookup: true,
+          }));
+        }
+        if (off + 50 >= (d.total ?? 0)) break;
+      }
+    } catch (err) { if (/40[13]/.test(err.message)) throw err; } // falscher Schlüssel: ganz abbrechen, sonst Land überspringen
+    return out;
+  });
+  return parts.flat();
+}
+async function windyLookup(id) {
+  const w = await windyGet(`/webcams/${id.replace(/^windy-/, '')}?include=images`);
+  const i = w.images ?? {};
+  return [i.current?.preview && { label: 'Now', url: i.current.preview }, i.daylight?.preview && { label: 'Daylight', url: i.daylight.preview }].filter(Boolean);
+}
+
+// Schweden: Trafikverket (Straßen- und Wetterkameras)
+async function sweden() {
+  const q = `<REQUEST><LOGIN authenticationkey="${key('sweden').replace(/[^\w-]/g, '')}"/><QUERY objecttype="Camera" schemaversion="1"><FILTER><EQ name="Active" value="true"/></FILTER></QUERY></REQUEST>`;
+  const d = await post('https://api.trafikinfo.trafikverket.se/v2/data.json', q, { 'Content-Type': 'text/xml' });
+  const r = d.RESPONSE?.RESULT?.[0];
+  if (r?.ERROR) throw new Error(r.ERROR.MESSAGE || 'Error');
+  return (r?.Camera ?? []).map((c) => {
+    const [lon, lat] = (c.Geometry?.WGS84 ?? '').match(/-?[\d.]+/g) ?? [];
+    const url = https(c.PhotoUrl);
+    return cam('sweden', c.Id, c.Name, lat, lon, {
+      place: `${c.Location ? `${c.Location}, ` : ''}Sweden`, refresh: 300, by: 'Trafikverket',
+      images: url ? [{ label: 'Image', url: c.HasFullSizePhoto ? `${url}?type=fullsize` : url }] : [],
+    });
+  });
+}
+
+// Australien: New South Wales (Transport for NSW)
+async function nsw() {
+  const d = await get('https://api.transport.nsw.gov.au/v1/live/cameras', { headers: { Authorization: `apikey ${key('nsw')}` } });
+  return d.features.map((f) => cam('nsw', f.id ?? f.properties.title, f.properties.title, f.geometry.coordinates[1], f.geometry.coordinates[0], {
+    place: `${f.properties.region ? `${f.properties.region}, ` : ''}New South Wales`, refresh: 60, by: 'Transport for NSW',
+    images: https(f.properties.href) ? [{ label: f.properties.direction || f.properties.view || 'Image', url: f.properties.href }] : [],
+  }));
+}
+
+// USA: Washington State (ganzer Staat)
+async function wsdot() {
+  const d = await get(`https://wsdot.wa.gov/Traffic/api/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson?AccessCode=${encodeURIComponent(key('wsdot'))}`, { timeout: 60000 });
+  return d.map((c) => (c.IsActive === false ? null : cam('wsdot', c.CameraID, c.Title, c.CameraLocation?.Latitude, c.CameraLocation?.Longitude, {
+    place: `${c.CameraLocation?.RoadName ? `${c.CameraLocation.RoadName}, ` : ''}Washington`, refresh: 120, by: 'WSDOT',
+    images: https(c.ImageURL) ? [{ label: 'Image', url: c.ImageURL }] : [],
+  })));
+}
+
+// USA: Ohio (OHGO)
+async function ohio() {
+  const d = await get(`https://publicapi.ohgo.com/api/v1/cameras?page-all=true&api-key=${encodeURIComponent(key('ohio'))}`, { timeout: 60000 });
+  return (d.results ?? []).map((c) => cam('ohio', c.id, c.location || c.description, c.latitude, c.longitude, {
+    place: 'Ohio', refresh: 120, by: 'Ohio DOT (OHGO)',
+    images: (c.cameraViews ?? []).map((v) => ({ label: v.direction || 'Image', url: https(v.largeUrl) || https(v.smallUrl) })).filter((v) => v.url),
+  }));
+}
+
+// Viele 511-Seiten in Kanada und den USA laufen auf demselben System, jede mit eigenem kostenlosem Schlüssel.
+export function parse511(list, g, place, by) {
+  return (Array.isArray(list) ? list : []).map((c) => {
+    const views = (c.Views ?? [{ Url: c.Url, Description: c.DirectionOfTravel, Status: c.Status }])
+      .filter((v) => https(v.Url) && !/disabled|off/i.test(v.Status ?? ''));
+    return cam(g, c.Id ?? c.ID, c.Location || c.Name || c.RoadwayName, c.Latitude, c.Longitude, {
+      place: `${c.Roadway || c.RoadwayName ? `${c.Roadway || c.RoadwayName}, ` : ''}${place}`, refresh: 120, by,
+      stream: m3u8(c.VideoUrl), images: views.map((v) => ({ label: v.Description || 'Image', url: v.Url })),
+    });
+  });
+}
+const SITES_511 = [
+  ['ontario', 'Ontario 511', '511on.ca', 'Ontario, Canada'],
+  ['alberta', 'Alberta 511', '511.alberta.ca', 'Alberta, Canada'],
+  ['newbrunswick', 'New Brunswick 511', '511.gnb.ca', 'New Brunswick, Canada'],
+  ['novascotia', 'Nova Scotia 511', '511.novascotia.ca', 'Nova Scotia, Canada'],
+  ['yukon', 'Yukon 511', '511yukon.ca', 'Yukon, Canada'],
+  ['newyork', 'New York 511', '511ny.org', 'New York'],
+  ['georgia', 'Georgia 511', '511ga.org', 'Georgia'],
+  ['arizona', 'Arizona 511', 'az511.gov', 'Arizona'],
+  ['nevada', 'Nevada 511', 'www.nvroads.com', 'Nevada'],
+  ['utah', 'Utah 511', 'udottraffic.utah.gov', 'Utah'],
+  ['wisconsin', 'Wisconsin 511', '511wi.gov', 'Wisconsin'],
+  ['alaska', 'Alaska 511', '511.alaska.gov', 'Alaska'],
+  ['idaho', 'Idaho 511', '511.idaho.gov', 'Idaho'],
+  ['louisiana', 'Louisiana 511', '511la.org', 'Louisiana'],
+  ['connecticut', 'Connecticut (CTroads)', 'ctroads.org', 'Connecticut'],
+];
+const site511 = ([id, name, host, place]) => async () => {
+  const path = id === 'newyork' ? 'api/getcameras' : 'api/v2/get/cameras';
+  return parse511(await get(`https://${host}/${path}?key=${encodeURIComponent(key(id))}&format=json`, { timeout: 60000 }), id, place, name);
+};
 
 const SOURCES = [
   ['london', 'London (TfL)', london, 'https://tfl.gov.uk/info-for/open-data-users/'],
@@ -102,13 +275,28 @@ const SOURCES = [
   ['hongkong', 'Hong Kong (TD)', hongkong, 'https://data.gov.hk/'],
   ['newzealand', 'New Zealand (NZTA)', newzealand, 'https://trafficnz.info/'],
   ['singapore', 'Singapore (LTA)', singapore, 'https://data.gov.sg/'],
+  ['iowa', 'Iowa (Iowa DOT)', iowa, 'https://511ia.org/'],
+  ['delaware', 'Delaware (DelDOT)', delaware, 'https://deldot.gov/'],
+  ['seattle', 'Seattle (SDOT)', seattle, 'https://web.seattle.gov/travelers/'],
+  // Mit kostenlosem Schlüssel: signup = wo man ihn bekommt (steht im Reiter Quellen)
+  ['windy', 'Windy Webcams (worldwide)', windy, 'https://api.windy.com/webcams', { signup: 'https://api.windy.com/keys', site: 'api.windy.com', ttl: 7 }],
+  ['sweden', 'Sweden (Trafikverket)', sweden, 'https://api.trafikinfo.trafikverket.se/', { signup: 'https://api.trafikinfo.trafikverket.se/Account/Register', site: 'api.trafikinfo.trafikverket.se' }],
+  ['nsw', 'New South Wales (Transport for NSW)', nsw, 'https://opendata.transport.nsw.gov.au/', { signup: 'https://opendata.transport.nsw.gov.au/user/register', site: 'opendata.transport.nsw.gov.au' }],
+  ['wsdot', 'Washington State (WSDOT)', wsdot, 'https://wsdot.wa.gov/traffic/api/', { signup: 'https://wsdot.wa.gov/traffic/api/', site: 'wsdot.wa.gov/traffic/api' }],
+  ['ohio', 'Ohio (OHGO)', ohio, 'https://publicapi.ohgo.com/', { signup: 'https://publicapi.ohgo.com/accounts/registration', site: 'publicapi.ohgo.com' }],
+  ...SITES_511.map((x) => [x[0], x[1], site511(x), `https://${x[2]}/`, { signup: `https://${x[2]}/developers/doc`, site: `${x[2]}/developers` }]),
 ];
-for (const [id, name, , link] of SOURCES) report(`cam-${id}`, { name, what: 'Cameras', every: 'list daily, images live', link });
+for (const [id, name, , link, k] of SOURCES) report(`cam-${id}`, { name, what: 'Cameras', every: 'list daily, images live', link, ...(k && { needsKey: true, keyId: id, signup: k.signup, site: k.site, ok: null }) });
+export const SOURCE_IDS = SOURCES.map((x) => x[0]);
+export const KEY_SOURCES = SOURCES.filter((x) => x[4]).map((x) => x[0]);
 
 export async function cameras() {
-  const lists = await Promise.all(SOURCES.map(async ([id, , load]) => {
+  const lists = await Promise.all(SOURCES.map(async ([id, , load, , k]) => {
+    if (k && !key(id)) { report(`cam-${id}`, { ok: null, count: 0, last: null, error: null }); return []; }
+    // Mit Schlüssel: eigener Speicher je Schlüssel, damit ein neuer Schlüssel sofort neu lädt
+    const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}` : '';
     try {
-      const e = await cached(`cams-${id}`, 24 * 3600e3, async () => {
+      const e = await cached(`cams-${id}${tag}`, (k?.ttl ?? 1) * 24 * 3600e3, async () => {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
         if (!list.length) throw new Error('empty response');
         return list;
@@ -116,7 +304,7 @@ export async function cameras() {
       report(`cam-${id}`, { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
       return e.value;
     } catch (err) {
-      report(`cam-${id}`, { ok: false, error: err.message });
+      report(`cam-${id}`, { ok: false, error: k && /HTTP 40[013]/.test(err.message) ? 'Key not accepted' : err.message });
       return [];
     }
   }));

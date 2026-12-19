@@ -13,10 +13,19 @@ export const settings = {
   aisstreamKey: '', contact: '',
   // KI-Analyst (server/ai.js)
   aiProvider: 'builtin', aiModel: '', aiLocalUrl: '', nvidiaKey: '', aiEngine: '', aiEngineModel: '', aiBriefing: '',
+  // Kostenlose Schlüssel für weitere Kamera-Quellen, je Quelle (server/sources/cameras.js)
+  keys: {},
 };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch { /* noch keine da */ }
 export function saveSettings(patch) {
   for (const k of Object.keys(settings)) if (typeof patch[k] === 'string') settings[k] = patch[k].trim().slice(0, 400);
+  if (patch.keys && typeof patch.keys === 'object') {
+    settings.keys = { ...(typeof settings.keys === 'object' && settings.keys ? settings.keys : {}) };
+    for (const [k, v] of Object.entries(patch.keys)) {
+      if (!/^[\w-]{1,40}$/.test(k) || typeof v !== 'string') continue;
+      if (v.trim()) settings.keys[k] = v.trim().slice(0, 400); else delete settings.keys[k];
+    }
+  }
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 

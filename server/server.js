@@ -12,6 +12,7 @@ import * as trains from './sources/trains.js';
 import { weather } from './sources/weather.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
+import * as sea from './sources/sea.js';
 import * as programs from './programs.js';
 import * as research from './research.js';
 import * as lock from './lock.js';
@@ -93,13 +94,16 @@ const API = {
   '/api/trains/route': (u) => trains.route({ from: [num(u, 'flat'), num(u, 'flon')], to: [num(u, 'tlat'), num(u, 'tlon')] }),
   '/api/trains/view': (u) => trains.view({ w: num(u, 'w'), s: num(u, 's'), e: num(u, 'e'), n: num(u, 'n'), level: u.searchParams.get('level') }),
   '/api/cameras': () => cameras.cameras(),
+  '/api/sea/route': (u) => sea.route({ from: [num(u, 'flat'), num(u, 'flon')], to: [num(u, 'tlat'), num(u, 'tlon')], draft: num(u, 'draft') || 0, beam: num(u, 'beam') || 0, probe: u.searchParams.get('probe') !== '0' }),
+  // pts=lat,lon;lat,lon …
+  '/api/elevation': (u) => sea.elevation((u.searchParams.get('pts') || '').split(';').map((p) => p.split(',').map(Number))),
   '/api/weather': (u) => weather(num(u, 'lat'), num(u, 'lon')),
   '/api/alerts': () => alerts(),
   '/api/ai': () => ai.state(),
   '/api/watches': () => ({ list: watch.list() }),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
   // Der Schlüssel selbst geht nie zurück an die Oberfläche, nur ob einer da ist.
-  '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact } }),
+  '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact, keys: Object.fromEntries(Object.keys(settings.keys ?? {}).map((k) => [k, true])) } }),
   '/api/places': places,
   '/api/programs': (u, req) => ({ list: programs.list(req.socket.localPort), app: !!hooks.open }),
   '/api/vision/state': (u) => vision.modelState(u.searchParams.get('start') === '1'),

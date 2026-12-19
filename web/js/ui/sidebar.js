@@ -159,11 +159,14 @@ function paintLockButton() {
 }
 
 // ---------- Datenquellen ----------
-function keyForm() {
-  const has = status.settings.aisstreamKey;
-  const input = h('input', { type: 'password', class: 'field', placeholder: has ? t('Key is saved') : t('Paste key'), autocomplete: 'off', 'aria-label': t('aisstream key') });
+// Ein Feld für den kostenlosen Schlüssel einer Quelle. Der Schlüssel selbst kommt nie zurück, nur ob einer da ist.
+function keyForm(s) {
+  const has = s.keyId ? status.settings.keys?.[s.keyId] : status.settings.aisstreamKey;
+  const input = h('input', { type: 'password', class: 'field', placeholder: has ? t('Key is saved') : t('Paste key'), autocomplete: 'off', 'aria-label': t('Key for {name}', { name: s.name }) });
   const save = async (value) => {
-    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aisstreamKey: value }) });
+    const body = s.keyId ? { keys: { [s.keyId]: value } } : { aisstreamKey: value };
+    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (s.keyId) api('/api/cameras').catch(() => {}); // gleich mit dem neuen Schlüssel laden
     input.value = '';
     await refreshStatus();
     paintSources(true);
@@ -184,7 +187,9 @@ function paintSources(rebuild = false) {
       $('source-list').append(h('div', { class: 'source' },
         h('div', { class: 'source-head' }, c.dot, h('strong', {}, t(s.name)), h('a', { class: 'icon-btn', href: s.link, target: '_blank', rel: 'noopener', title: t('Open website'), 'aria-label': t('Open {name}', { name: s.name }) }, icon('external-link', 14))),
         h('div', { class: 'muted' }, `${t(s.what)}, ${t(s.every)}`), c.state,
-        s.needsKey && h('div', {}, h('p', { class: 'muted' }, t('For ships worldwide: sign up for free at aisstream.io, create a key and paste it here.')), keyForm())));
+        s.needsKey && h('div', {}, h('p', { class: 'muted' }, s.signup
+          ? [t('Free key: sign up at'), ' ', h('a', { href: s.signup, target: '_blank', rel: 'noopener' }, s.site || s.signup), ', ', t('create a key and paste it here.')]
+          : t('For ships worldwide: sign up for free at aisstream.io, create a key and paste it here.')), keyForm(s))));
     }
     c.dot.className = `live ${s.ok ? 'ok' : s.ok === false ? 'bad' : ''}`;
     c.state.textContent = s.error ? t(s.error) : s.ok ? t('{count} entries, {ago}', { count: fmt(s.count ?? 0), ago: ago(s.last) }) : s.needsKey ? t('Key missing') : t('not queried yet');

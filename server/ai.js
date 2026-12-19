@@ -288,15 +288,24 @@ export async function chat(body) {
     if (!t.model) throw Object.assign(new Error('Pick a model first'), { code: 400 });
   }
   const started = Date.now();
-  const res = await fetch(`${t.url}/chat/completions`, {
-    method: 'POST', signal: AbortSignal.timeout(5 * 60e3),
-    headers: { 'Content-Type': 'application/json', ...(t.key && { Authorization: `Bearer ${t.key}` }) },
-    body: JSON.stringify({ model: t.model, messages, tools: body.tools?.length ? body.tools : undefined, temperature: 0.3, max_tokens: 1500 }),
-  });
-  const text = await res.text();
+  const send = async (msgs) => {
+    const res = await fetch(`${t.url}/chat/completions`, {
+      method: 'POST', signal: AbortSignal.timeout(5 * 60e3),
+      headers: { 'Content-Type': 'application/json', ...(t.key && { Authorization: `Bearer ${t.key}` }) },
+      body: JSON.stringify({ model: t.model, messages: msgs, tools: body.tools?.length ? body.tools : undefined, temperature: 0.3, max_tokens: 4000 }),
+    });
+    const text = await res.text();
+    let d;
+    try { d = JSON.parse(text); } catch { throw new Error(`the model answered with something unreadable (HTTP ${res.status})`); }
+    if (!res.ok) throw new Error(d.error?.message || d.error || d.detail || `HTTP ${res.status}`);
+    return d;
+  };
   let d;
-  try { d = JSON.parse(text); } catch { throw new Error(`the model answered with something unreadable (HTTP ${res.status})`); }
-  if (!res.ok) throw new Error(d.error?.message || d.error || d.detail || `HTTP ${res.status}`);
+  try { d = await send(messages); } catch (err) {
+    // Werkzeug-Aufruf abgeschnitten oder kaputt (z. B. zu viele Koordinaten): einmal mit Hinweis neu fragen statt Fehler zeigen
+    if (!/tool call|parse|unexpected end|json/i.test(err.message)) throw err;
+    d = await send([...messages, { role: 'user', content: 'Your last tool call was cut off or was not valid JSON. Call it again, shorter: at most 25 points per line, round coordinates to 2 decimals, short names.' }]);
+  }
   lastUse = Date.now();
   const msg = d.choices?.[0]?.message ?? { role: 'assistant', content: '' };
   return { message: { role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls }, model: t.model, ms: Date.now() - started, tokens: d.usage?.completion_tokens };

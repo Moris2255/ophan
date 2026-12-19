@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DATA_DIR } from './util.js';
-import { cameras, lookup } from './sources/cameras.js';
+import { cameras, lookup, lookupHosts } from './sources/cameras.js';
 
 export const MODEL = {
   file: path.join(DATA_DIR, 'modelle', 'rfdetr-small.onnx'),
@@ -49,10 +49,9 @@ async function allowed(url) {
     const { list } = await cameras();
     hosts = new Set();
     for (const c of list) for (const u of [c.video, c.stream, ...c.images.map((i) => i.url)]) if (u) try { hosts.add(new URL(u).host); } catch { /* kaputt */ }
-    if (list.some((c) => c.lookup)) for (const c of list.filter((x) => x.lookup).slice(0, 1)) for (const i of (await lookup(c.id)).images) hosts.add(new URL(i.url).host);
     hostsTime = Date.now();
   }
-  return hosts.has(url.host);
+  return hosts.has(url.host) || lookupHosts.has(url.host);
 }
 
 // Jede Adresse in einer Playlist (Zeilen und URI="…") wird absolut und zeigt auf diesen Server.

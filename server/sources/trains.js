@@ -113,15 +113,35 @@ export function mergeTrips(segments) {
     if (!g || !trip || !s.polyline) continue;
     if (/_(us-Amtrak|ca-Viarail)_/.test(trip.tripId)) continue; // gibt es schon mit echtem GPS
     let t = trips.get(trip.tripId);
-    if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [] }));
+    if (!t) trips.set(trip.tripId, (t = { id: trip.tripId, name: (trip.routeShortName || trip.displayName || 'Train').replace(/ \(\d+\)$/, ''), g, mode: s.mode, live: false, segs: [], hint: { color: !!s.routeColor, desc: new Set(), area: '' } }));
     t.live ||= !!s.realTime;
+    for (const st of [s.from, s.to]) { if (st?.description) t.hint.desc.add(st.description); t.hint.area ||= /de:(\d{5})/.exec(st?.stopId ?? '')?.[1] ?? ''; }
     t.segs.push({
       from: s.from.name, to: s.to.name, dep: Date.parse(s.departure), arr: Date.parse(s.arrival),
       sArr: Date.parse(s.scheduledArrival), line: saneLine(s, g),
     });
   }
   for (const t of trips.values()) { t.segs.sort((a, b) => a.dep - b.dep); t.segs = joinSegs(t.segs); }
-  return [...trips.values()];
+  return fixModes([...trips.values()]);
+}
+
+// Manche Verbünde melden Busse und U-Bahnen als Straßenbahn (z. B. VGN Nürnberg: Bus 36, 55, U2, U3 als TRAM).
+// Erkennen an der Haltestellen-Beschriftung („Bus“, „U-Bahn“) und daran, dass echte Straßenbahnen im
+// selben Landkreis eine Linienfarbe haben, die falschen aber nicht. Busse zeigen wir (noch) nicht.
+export function fixModes(list) {
+  const colored = new Set(list.filter((t) => t.mode === 'TRAM' && t.hint.color && t.hint.area).map((t) => t.hint.area));
+  const out = [];
+  for (const t of list) {
+    const { hint, ...rest } = t;
+    if (t.mode === 'TRAM') {
+      const d = [...hint.desc].join(' | ');
+      const tram = /tram|straßenbahn|strassenbahn/i.test(d), bus = /(^|\| )bus\b/i.test(d);
+      if (/u-bahn|metro|subway/i.test(d) || /^U\d+$/.test(t.name)) rest.mode = 'SUBWAY';
+      else if ((!hint.color && colored.has(hint.area)) || (bus && !tram)) continue; // ist ein Bus (einzelne Haltestellen heißen trotzdem mal „Tram“)
+    }
+    out.push(rest);
+  }
+  return out;
 }
 
 // Wie nah ist die Kamera? -> Zoomstufe bei Transitous und Rastergröße in Grad
