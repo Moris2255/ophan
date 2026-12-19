@@ -39,7 +39,7 @@ Internet ──> server/sources/*.js ──> server/server.js (/api/...) ──>
 | `web/js/layers/` | eine Datei je Ebene, `layer.js` ist die gemeinsame Grundlage, `index.js` die Liste |
 | `web/js/ui/` | Seitenleiste (`sidebar.js`: Ebenen oben, Einstellungs-Fenster hinter dem Zahnrad, Schloss), Suche, Werkzeuge, Auswahl-Leiste, Kamerabild, Wetter, Meldungen (Glocke), KI-Analyst (`analyst.js`: Chat unter den Ebenen, Werkzeuge der KI, Wachen, KI-Einstellungen) |
 | `web/js/i18n.js` | Sprache: `t('…')` und die deutschen Texte |
-| `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern |
+| `web/js/vision/` | Kamera-Analyse: `worker.js` rechnet auf der Grafikkarte, `vision.js` zeichnet Rahmen und Nummern, `speed.js` schätzt das Tempo |
 | `web/js/icons.js` | Symbole (Lucide). Neues Symbol: dort eintragen |
 | `test/ophan.test.js`, `test/ki.test.js` | Tests, laufen mit `npm test` |
 | `vorlagen/` | Vorlagen für eigene Programme |
@@ -82,6 +82,8 @@ In `server/sources/cameras.js` eine Funktion schreiben, die eine Liste von `cam(
 ### 4. Kamera-Analyse erweitern
 
 - Welche Dinge erkannt werden und ab welcher Sicherheit: `KEEP` in `web/js/vision/worker.js` (Nummern = COCO-Klassen des Modells).
+- Geschätztes Tempo (nur Live-Video, `speed.js`): Die Kamera misst sich selbst ein, die Autos sind der Zollstock (Größe, Form und Fahrtrichtung vieler Autos → Pixel pro Meter und Blickwinkel je Bildzeile). Pro Fahrzeug Median der letzten Messungen, oben der Median je Richtung der letzten Minute. Schwenkt oder zoomt die Kamera (Graubild-Vergleich alle 2 s in `vision.js`), wird neu gemessen. Bleibt anonym und nur innerhalb einer Kamera. Test: `test/speed.test.js` mit nachgebauter Kamera.
+- Video-Rahmen gehören zum Zeitpunkt der Aufnahme (`shot`), der Tracker rechnet sie mit der Fahrtrichtung bis jetzt weiter, sonst hängen sie hinterher. Bei Video pro Durchlauf nur eine Kachel reihum.
 - Jedes Bild wird einmal ganz und in 4 überlappenden Kacheln (`TILE`) geprüft, doppelte Rahmen fallen in `dedupe` weg. `SIZE` muss zur Eingabegröße des Modells passen (RF-DETR medium: 576).
 - Namen und Farben der Rahmen: `NAME` und `COLOR` in `web/js/vision/vision.js`.
 - Anderes Modell: `MODEL` in `server/vision.js` (Adresse, Größe, Prüfsumme). Es muss eine **freie Lizenz** haben (Apache 2.0 oder MIT). Nicht Ultralytics-YOLO (AGPL), das macht beim Verkaufen Ärger.

@@ -3,6 +3,7 @@
 // Bewusst nicht dabei: Gesichter erkennen, Kennzeichen lesen, Leute über Kameras hinweg verfolgen.
 import { h } from '../util.js';
 import { locale, t } from '../i18n.js';
+import { Speedometer } from './speed.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
@@ -47,11 +48,11 @@ function boot() {
   });
   return ready;
 }
-function detect(image) {
+function detect(image, tiles) {
   return new Promise((resolve, reject) => {
     const id = ++seq;
     waiting.set(id, { resolve, reject });
-    worker.postMessage({ type: 'detect', id, image }, [image]);
+    worker.postMessage({ type: 'detect', id, image, tiles }, [image]);
   });
 }
 
@@ -61,9 +62,9 @@ const iou = (a, b) => {
   return w <= 0 || hh <= 0 ? 0 : (w * hh) / (a.w * a.h + b.w * b.h - w * hh);
 };
 export class Tracker {
-  constructor() { this.tracks = []; this.next = 1; this.total = {}; }
+  constructor() { this.tracks = []; this.next = 1; this.total = {}; this.lag = 0; }
   where(t, now) { const dt = Math.min(now - t.t, 600); return { x: t.x + t.vx * dt, y: t.y + t.vy * dt, w: t.w, h: t.h }; }
-  update(found, now) {
+  update(found, now, seen = now) { // seen = Moment, in dem das Bild auf dem Schirm war (nur fürs Messen)
     const pairs = [];
     this.tracks.forEach((t, i) => {
       const p = this.where(t, now);
@@ -75,10 +76,11 @@ export class Tracker {
       if (usedT.has(i) || usedD.has(j)) continue;
       usedT.add(i); usedD.add(j);
       const t = this.tracks[i], d = found[j], dt = Math.max(16, now - t.t);
+      if (t.hits >= 2) { const p = this.where(t, seen), off = Math.hypot(p.x + p.w / 2 - d.x - d.w / 2, p.y + p.h / 2 - d.y - d.h / 2) / Math.max(d.w, 1e-3); this.lag = this.lag * 0.95 + off * 0.05; }
       const vx = (d.x + d.w / 2 - (t.x + t.w / 2)) / dt, vy = (d.y + d.h / 2 - (t.y + t.h / 2)) / dt;
       t.vx = t.vx * 0.5 + vx * 0.5; t.vy = t.vy * 0.5 + vy * 0.5;
-      // Rahmen weich nachziehen statt springen: neue Messung zählt 60 %, die Vorhersage 40 %.
-      const p = this.where(t, now), k = t.hits >= 2 ? 0.6 : 1;
+      // Rahmen leicht glätten: die neue Messung zählt 80 %, die Vorhersage 20 % (mehr Glätten = Rahmen hängt hinterher).
+      const p = this.where(t, now), k = t.hits >= 2 ? 0.8 : 1;
       const mix = (a, b) => b * k + a * (1 - k);
       Object.assign(t, { x: mix(p.x, d.x), y: mix(p.y, d.y), w: mix(t.w, d.w), h: mix(t.h, d.h), score: d.score, t: now, miss: 0 });
       t.hits++;
@@ -100,7 +102,30 @@ export function createVision(stage) {
   const canvas = h('canvas', { class: 'vision', hidden: true });
   const ctx = canvas.getContext('2d');
   stage.append(canvas);
-  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '';
+  let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', round = 0;
+  const meter = new Speedometer();
+  // Hat jemand die Kamera geschwenkt oder gezoomt? Dann stimmt das Einmessen nicht mehr.
+  // Alle 2 s ein winziges Graubild (32 × 18) mit dem ruhigen Hintergrund vergleichen: Autos ändern nur wenig, ein Schwenk fast alles.
+  const thumb = new OffscreenCanvas(32, 18), tctx = thumb.getContext('2d', { willReadFrequently: true });
+  let bg = null, moving = 0, checkedAt = 0, movedAt = -1e9, moves = 0;
+  function panCheck(src, now) {
+    if (now - checkedAt < 2000) return;
+    checkedAt = now;
+    let d;
+    try { tctx.drawImage(src, 0, 0, 32, 18); d = tctx.getImageData(0, 0, 32, 18).data; } catch { return; }
+    const g = new Float32Array(576);
+    for (let i = 0; i < 576; i++) g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+    if (!bg) { bg = g; return; }
+    let changed = 0;
+    for (let i = 0; i < 576; i++) if (Math.abs(g[i] - bg[i]) > 28) changed++;
+    if (changed / 576 > 0.45) {
+      if (++moving >= 2) { meter.reset(); tracker = new Tracker(); bg = g; moving = 0; movedAt = now; moves++; }
+    } else {
+      moving = 0;
+      for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1; // langsam mitgehen (Licht, Wolken)
+    }
+  }
+  const km = (v) => `~${Math.round(v / 5) * 5} KM/H`;
 
   const isVideo = () => el?.tagName === 'VIDEO';
   // Wo liegt das eigentliche Bild in der Bühne? (Großansicht zeigt es mit Rand)
@@ -118,15 +143,33 @@ export function createVision(stage) {
     if (isVideo() ? el.readyState < 2 || !el.videoWidth : !el.complete || !el.naturalWidth) return;
     busy = true;
     try {
-      const src = el, r = await detect(await createImageBitmap(src));
+      // Video: ganzes Bild + nur eine Kachel reihum (schnell). Standbild: alle Kacheln (Zeit spielt keine Rolle).
+      const src = el, video = isVideo(), mode = engine.test ?? {}, tiles = video && !mode.allTiles ? round++ % 4 : 'all';
+      const shot = performance.now(), r = await detect(await createImageBitmap(src), tiles);
       if (src !== el || !on) return;
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
-      const now = performance.now();
-      if (isVideo()) {
+      if (video) {
         if (src.currentTime < lastTime) tracker = new Tracker(); // Clip fängt von vorn an: neu zählen
         lastTime = src.currentTime;
-        tracker.update(r.found, now);
+        // Wichtig: Die Rahmen gehören zum Moment, als das Bild aufgenommen wurde, nicht zu jetzt.
+        // Ab da rechnet der Tracker sie mit der Fahrtrichtung bis zur Gegenwart weiter, so hängen sie nicht hinterher.
+        tracker.update(r.found, mode.stale ? performance.now() : shot, shot);
+        // Tempo: die Kamera misst sich über die Autos selbst ein, dann bekommt jedes Fahrzeug eine Schätzung.
+        const W = src.videoWidth, H = src.videoHeight;
+        for (const t of tracker.tracks) {
+          if (t.miss) continue;
+          meter.learn(t, W, H, shot);
+          const v = t.hits >= 4 ? meter.kmh(t, W, H) : null;
+          if (v == null || v > 250) continue; // über 250 km/h: ein Rahmen ist kurz zum falschen Auto gesprungen
+          // Median der letzten Messungen: einzelne Sprünge zählen nicht. Angezeigt erst nach 3 Messungen.
+          (t.raw ??= []).push(v);
+          if (t.raw.length > 9) t.raw.shift();
+          if (t.raw.length < 3) continue;
+          t.kmh = [...t.raw].sort((p, q) => p - q)[t.raw.length >> 1];
+          meter.note(t, t.kmh, shot);
+        }
+        panCheck(src, shot);
       } else {
         shown = r.found.sort((a, b) => a.x - b.x).map((d, i) => ({ ...d, id: i + 1 }));
         frameAt = Date.now();
@@ -175,7 +218,8 @@ export function createVision(stage) {
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     if (w < 14 && !sel) return; // winzige Rahmen ohne Schild
-    const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
+    const speed = d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
+    const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${speed}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const tw = ctx.measureText(label).width + 8, ty = y - 15 < a.y ? y + hh + 1 : y - 15;
     ctx.fillStyle = 'rgb(8 10 14 / .78)'; ctx.fillRect(x, ty, tw, 14);
@@ -198,9 +242,14 @@ export function createVision(stage) {
       if (isVideo()) {
         const all = ORDER.filter((t) => tracker.total[t] && t !== 'person').reduce((s, t) => s + tracker.total[t], 0);
         lines.push(`${t('{n} VEHICLES COUNTED', { n: all })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
+        const now2 = performance.now(), avg = meter.ready ? meter.average(now2) : [];
+        const DIR = { towards: t('TOWARDS CAMERA'), away: t('AWAY FROM CAMERA'), left: t('TO THE LEFT'), right: t('TO THE RIGHT') };
+        if (now2 - movedAt < 6000) lines.push(t('CAMERA MOVED · MEASURING AGAIN'));
+        else if (avg.length) lines.push(`${t('SPEED (ESTIMATE, LAST MINUTE)')} · ${avg.map((g) => `${km(g.v)} ${DIR[g.dir]}`).join(' · ')}`);
+        else if (!meter.ready && tracker.tracks.some((x) => x.type === 'car')) lines.push(t('MEASURING SPEED FROM THE CARS … {p} %', { p: Math.round(meter.progress * 100) }));
       } else lines.push(`${t('STILL {time}', { time: new Date(frameAt).toLocaleTimeString(locale) })} · ${backend === 'webgpu' ? 'GPU' : 'CPU'} ${Math.round(ms)} MS`);
       const p = picked != null && (isVideo() ? tracker.tracks.find((t) => t.id === picked) : shown.find((d) => d.id === picked));
-      if (p) lines.push(t('SELECTED: {name}', { name: `${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}` }) + (isVideo() ? t(' · IN VIEW FOR {s} S', { s: Math.round((performance.now() - p.first) / 1000) }) : ''));
+      if (p) lines.push(t('SELECTED: {name}', { name: `${NAME[p.type][0].toUpperCase()} ${String(p.id).padStart(2, '0')}` }) + (isVideo() ? t(' · IN VIEW FOR {s} S', { s: Math.round((performance.now() - p.first) / 1000) }) : '') + (p.kmh >= 8 ? ` · ${km(p.kmh)}` : ''));
     }
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
     const x0 = (a?.x ?? 0) + 6;
@@ -241,12 +290,15 @@ export function createVision(stage) {
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas); // die Bühne wird bei jedem Bildwechsel neu befüllt
     shown = []; picked = null; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0;
+    meter.reset(); bg = null; moving = 0; movedAt = -1e9;
     if (!el) return;
     if (isVideo()) el.controls = !on;
     else el.addEventListener('load', onLoad);
     if (on) analyse();
   }
 
+  engine.speed = () => ({ ready: meter.ready, progress: meter.progress, avg: meter.average(performance.now()), moves, kmh: tracker?.tracks.filter((x) => x.kmh != null).map((x) => [x.type, Math.round(x.kmh)]) }); // für Tests
+  engine.lag = () => tracker?.lag ?? 0; // für Tests: wie weit der Rahmen im Schnitt neben dem Fahrzeug lag (in Rahmenbreiten)
   engine.look = () => ({ box: (() => { const a = el && area(), d = a && (isVideo() ? tracker.visible(performance.now()) : shown).sort((p, q) => q.w * q.h - p.w * p.h)[0]; return d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null; })(), on, el: el?.tagName, shown: shown.length, tracks: tracker?.visible(performance.now()).length, total: tracker?.total, picked, ms: Math.round(ms), failed, backend }); // für Tests
   engine.pick = (id) => { picked = id; };
   queueMicrotask(() => toggle(true)); // Erkennung läuft immer, sobald ein Kamerabild offen ist

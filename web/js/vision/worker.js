@@ -26,12 +26,13 @@ async function load() {
 // Ganzes Bild und zusätzlich 4 überlappende Kacheln (je 60 % breit und hoch): kleine, weit entfernte Autos
 // werden so viel öfter gefunden (Test auf Highway-Bildern: 21 statt 9 Autos im selben Bild).
 const TILE = 0.6;
-async function run(source) {
+// tiles: 'all' = alle 4 Kacheln (Standbilder), eine Zahl = nur diese eine Kachel (Video: reihum, damit es schnell bleibt).
+async function run(source, tiles = 'all') {
   const img = source instanceof ImageData ? await createImageBitmap(source) : source;
   const W = img.width, H = img.height, found = await pass(img, 0, 0, W, H);
-  if (W >= 160 && H >= 120) {
-    const tw = W * TILE, th = H * TILE;
-    for (const [x, y] of [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]]) found.push(...await pass(img, x, y, tw, th));
+  if (W >= 160 && H >= 120 && tiles !== 'none') {
+    const tw = W * TILE, th = H * TILE, spots = [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]];
+    for (const [x, y] of tiles === 'all' ? spots : [spots[tiles % 4]]) found.push(...await pass(img, x, y, tw, th));
   }
   return dedupe(found);
 }
@@ -69,7 +70,7 @@ function dedupe(list) {
 onmessage = async ({ data }) => {
   try {
     if (data.type === 'load') { await load(); postMessage({ type: 'ready', backend }); return; }
-    const t = performance.now(), found = await run(data.image);
+    const t = performance.now(), found = await run(data.image, data.tiles);
     data.image.close?.();
     postMessage({ type: 'result', id: data.id, found, ms: performance.now() - t });
   } catch (err) {
