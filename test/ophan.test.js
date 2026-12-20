@@ -201,7 +201,16 @@ test('Programme: anlegen, erkennen, starten, eigene Adresse, Schutz', async (t) 
   assert.equal((await call('/api/programs/start', { origin: `http://${host}`, body: { id: 'mein-tool' } })).code, 403);
   assert.equal((await call('/api/programs/start', { host: 'boese.de', body: { id: 'mein-tool' } })).code, 403);
   assert.equal(opened.length, 1);
-  assert.equal((await call('/api/programs/fetch?id=ueber-mich&url=http://127.0.0.1/geheim')).code, 400);
+  for (const url of ['http://127.0.0.1/geheim', 'http://[::1]/', 'http://192.168.2.1/', 'http://speedport.ip.box/', 'http://router/', 'file:///C:/x']) {
+    assert.equal((await call('/api/programs/fetch', { body: { id: 'ueber-mich', url } })).code, 400, url);
+  }
+  assert.equal(programs.isLocal('example.com'), false);
+  assert.equal((await call('/api/programs/write', { body: { id: 'ueber-mich', file: 'daten/a.txt', text: 'hallo' } })).code, 200);
+  assert.equal((await call('/api/programs/read', { body: { id: 'ueber-mich', file: 'daten/a.txt' } })).json().text, 'hallo');
+  assert.ok((await call('/api/programs/files', { body: { id: 'ueber-mich' } })).json().list.includes('daten/a.txt'));
+  for (const file of ['../x.txt', 'C:/x.txt', '', '.']) assert.equal((await call('/api/programs/write', { body: { id: 'ueber-mich', file, text: 'x' } })).code, 400, file);
+  assert.match(fs.readFileSync(path.join(programs.DIR, 'ADD-ON-GUIDE.md'), 'utf8'), /ophan\.cameras/);
+  assert.match(fs.readFileSync(path.join(programs.DIR, 'CLAUDE.md'), 'utf8'), /ADD-ON-GUIDE/);
 
   const neuDir = path.join(programs.DIR, 'Kaputt'); fs.mkdirSync(neuDir);
   fs.writeFileSync(path.join(neuDir, 'programm.json'), '{ kaputt');

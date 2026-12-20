@@ -6,7 +6,8 @@ import { clear, onSelection, select, selection } from './selection.js';
 import { tile } from './symbols.js';
 import { addLayerRow } from './ui/sidebar.js';
 import { pushAlert } from './ui/alerts.js';
-import { api, h, iconButton, store } from './util.js';
+import { api, h, iconButton, post, store } from './util.js';
+import { cameraTools } from './addon-cameras.js';
 import { t } from './i18n.js';
 
 const C = window.Cesium;
@@ -67,7 +68,8 @@ function toolkit(p, undo) {
     return { layer, reload: () => layer.reload?.(), remove };
   };
   return {
-    id: p.id, viewer, Cesium: C, h, render,
+    id: p.id, name: p.name, viewer, Cesium: C, h, render, layers, cameras: cameraTools(undo),
+    use: (file) => import(`/js/${String(file).replace(/^\/?(js\/)?/, '')}`),
     flyTo: (lat, lon, height = 50_000) => flyTo(lat, lon, height),
     addLayer: (o) => add(new ProgramLayer(`p-${p.id}-${++n}`, o)),
     addButton({ icon, title, onclick }) {
@@ -83,13 +85,24 @@ function toolkit(p, undo) {
       undo.push(off);
       return off;
     },
-    select: (entry, id) => { const it = entry.layer.items.get(id); if (it) select(entry.layer, it); },
-    async fetch(url, { type = 'json' } = {}) {
-      const { text } = await api(`/api/programs/fetch?id=${p.id}&url=${encodeURIComponent(url)}`);
-      return type === 'json' ? JSON.parse(text) : text;
+    select: (entry, id) => { const layer = typeof entry === 'string' ? layers.find((l) => l.id === entry) : entry.layer ?? entry, it = layer?.items.get(id); if (it) select(layer, it); },
+    async fetch(url, { type = 'json', method, headers, body } = {}) {
+      const r = await act('fetch', { id: p.id, url, method, headers, body: body == null || typeof body === 'string' ? body : JSON.stringify(body) });
+      const blob = await (await fetch(`data:${r.type.split(';')[0] || 'application/octet-stream'};base64,${r.data}`)).blob();
+      return type === 'blob' ? blob : type === 'json' ? JSON.parse(await blob.text()) : blob.text();
+    },
+    files: {
+      list: async () => (await act('files', { id: p.id })).list,
+      read: async (file) => (await act('read', { id: p.id, file })).text,
+      write: (file, text) => act('write', { id: p.id, file, text: typeof text === 'string' ? text : JSON.stringify(text, null, 2) }),
     },
     store: { get: (k, d) => store.get(`p.${p.id}.${k}`, d), set: (k, v) => store.set(`p.${p.id}.${k}`, v) },
     openWindow: () => openWindow(p),
+    onMessage(fn) {
+      const hear = (e) => { const w = windows.get(p.id); if (w && e.source === w.frame.contentWindow) fn(e.data); };
+      addEventListener('message', hear);
+      undo.push(() => removeEventListener('message', hear));
+    },
     notify: (title, text, o = {}) => pushAlert({ ...o, title, text, by: p.name }),
     every(seconds, fn) {
       const tick = async () => { try { await fn(); } catch (err) { console.error(`Program ${p.name}:`, err); setTimeout(() => { throw err; }); } };
@@ -99,7 +112,7 @@ function toolkit(p, undo) {
       return () => clearInterval(id);
     },
     items: (layerId) => [...(layers.find((l) => l.id === layerId)?.items.values() ?? [])].map((it) => ({ ...it, lat: it.lat2 ?? it.lat, lon: it.lon2 ?? it.lon })),
-    api: (path) => { if (!/^\/api\/[a-z/]+(\?|$)/.test(path)) throw new Error('only /api/… addresses'); return api(path); },
+    api: (path, body) => { if (!/^\/api\//.test(path)) throw new Error('only /api/… addresses'); return body === undefined ? api(path) : post(path, body); },
     onStop: (fn) => undo.push(fn),
   };
 }
@@ -157,7 +170,8 @@ const windows = new Map();
 let top = 1;
 export function openWindow(p) {
   const front = (el) => { el.style.zIndex = ++top; };
-  if (windows.has(p.id)) { front(windows.get(p.id)); return; }
+  if (!p.view) throw new Error('no window: "view" is missing in programm.json');
+  if (windows.has(p.id)) { front(windows.get(p.id).box); return windows.get(p.id); }
   const frame = h('iframe', { src: p.view, title: p.name, allow: 'fullscreen; clipboard-write' });
   const close = () => { windows.delete(p.id); box.remove(); };
   const head = h('div', { class: 'window-head' }, h('strong', { class: 'name' }, p.name),
@@ -180,7 +194,9 @@ export function openWindow(p) {
     head.addEventListener('pointermove', move);
     head.addEventListener('lostpointercapture', () => head.removeEventListener('pointermove', move), { once: true });
   });
-  windows.set(p.id, box);
+  const win = { box, frame, close, send: (data) => frame.contentWindow?.postMessage(data, '*') };
+  windows.set(p.id, win);
   $('windows').append(box);
   front(box);
+  return win;
 }

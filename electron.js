@@ -5,13 +5,8 @@ import path from 'node:path';
 if (app.isPackaged) delete process.env.OPHAN_TEST;
 if (process.env.OPHAN_TEST) app.setPath('userData', process.env.OPHAN_TEST_PROFILE || fs.mkdtempSync(path.join(app.getPath('temp'), 'ophan-test-')));
 
-const old = path.join(app.getPath('appData'), 'Orbis'), now = app.getPath('userData');
-if (!process.env.OPHAN_TEST && path.resolve(old).toLowerCase() !== path.resolve(now).toLowerCase() && fs.existsSync(old) && !fs.existsSync(now)) {
-  for (const f of ['daten', 'einstellungen.json', 'Local Storage']) {
-    try { if (fs.existsSync(path.join(old, f))) fs.cpSync(path.join(old, f), path.join(now, f), { recursive: true }); } catch {}
-  }
-}
 if (app.isPackaged) {
+  app.setAppUserModelId('com.moris2255.ophan');
   process.env.OPHAN_DATA = path.join(app.getPath('userData'), 'daten');
   process.env.OPHAN_SETTINGS = path.join(app.getPath('userData'), 'einstellungen.json');
 }

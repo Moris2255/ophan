@@ -37,7 +37,7 @@ export async function post(path, body = {}, signal) {
 }
 
 export const store = {
-  get(k, fallback) { try { return JSON.parse(localStorage.getItem(`ophan.${k}`) ?? localStorage.getItem(`orbis.${k}`)) ?? fallback; } catch { return fallback; } },
+  get(k, fallback) { try { return JSON.parse(localStorage.getItem(`ophan.${k}`)) ?? fallback; } catch { return fallback; } },
   set(k, v) { localStorage.setItem(`ophan.${k}`, JSON.stringify(v)); },
 };
 

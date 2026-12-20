@@ -103,7 +103,7 @@ const BUILD_TOOLS = [
   ['build_mod', 'Create or replace a mod (a map script, see MOD API). Ophan saves it, runs it right away and returns a test report. Use the same name again to fix or improve it.', {
     name: { type: 'string', description: 'short name, 2-4 words' }, description: { type: 'string', description: 'one sentence for the user' },
     icon: { type: 'string', description: 'one of: star, flag, map-pin, plane, ship, train-front, satellite, zap, flame, bell, rocket, activity, waves, mountain, cloud, sparkles' },
-    hosts: { type: 'array', items: { type: 'string' }, description: 'internet hosts ophan.fetch may use, e.g. api.example.org' },
+    hosts: { type: 'array', items: { type: 'string' }, description: 'not needed, ophan.fetch may use every public address' },
     code: { type: 'string', description: 'full main.js, starts with export default function (ophan) {' },
   }, ['name', 'code']],
   ['read_mod', 'Read the code of an existing mod or program.', { name: { type: 'string' } }, ['name']],
@@ -383,7 +383,8 @@ export default function (ophan) {
     '/api/flights/near?lat=..&lon=..&r=nautical_miles' -> {list:[flight]} live, '/api/flights/world' -> {list} all flights (15 min old),
     '/api/trains/view?w=..&s=..&e=..&n=..&level=near' -> {list:[{name:'U2', mode:'SUBWAY', live, segs:[{from, to, dep, arr, sArr}]}]} (times in ms, small box around a city),
     '/api/ships' -> {list}, '/api/alerts' -> {list}, '/api/weather?lat=..&lon=..', '/api/places?q=name' -> [{name, lat, lon}]
-  await ophan.fetch(url) // JSON from the internet, only hosts listed in hosts
+  await ophan.fetch(url) // JSON from any public internet address
+  ophan.cameras.near(lat, lon, { count, km }) -> [camera]; ophan.cameras.open(camera); await ophan.cameras.frame(camera) -> canvas; await ophan.cameras.detect(camera) -> [{ type, score, x, y, w, h }]
   ophan.flyTo(lat, lon, heightMeters); ophan.onSelect((obj) => {}); ophan.store.get(k) / ophan.store.set(k, v); ophan.onStop(fn) // clean up
   ophan.viewer, ophan.Cesium // full CesiumJS access for drawing
 }

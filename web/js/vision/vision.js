@@ -56,6 +56,12 @@ function detect(image, tiles) {
   });
 }
 
+export async function detectImage(source, tiles = 'all') {
+  await boot();
+  const { found } = await detect(await createImageBitmap(source), tiles);
+  return found.map(({ type, score, x, y, w, h: hh }) => ({ type, score, x, y, w, h: hh }));
+}
+
 class Reel {
   constructor(maxWidth) { this.maxWidth = maxWidth; this.list = []; this.free = []; }
   get newest() { return this.list[this.list.length - 1]; }

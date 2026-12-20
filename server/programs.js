@@ -1,13 +1,10 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { get, ROOT } from './util.js';
+import { ROOT } from './util.js';
 
 export const DIR = process.env.OPHAN_PROGRAMS || path.join(os.homedir(), 'Ophan', 'Programme');
-if (!process.env.OPHAN_PROGRAMS) {
-  const old = path.join(os.homedir(), 'Orbis', 'Programme');
-  try { if (fs.existsSync(old) && !fs.existsSync(DIR)) { fs.mkdirSync(path.dirname(DIR), { recursive: true }); fs.renameSync(old, DIR); } } catch {}
-}
 const fail = (message, code = 400) => Object.assign(new Error(message), { code });
 const isUrl = (s) => /^https?:\/\//.test(s);
 const text = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -23,6 +20,12 @@ function copy(template, to, name) {
 
 export function prepare() {
   fs.mkdirSync(DIR, { recursive: true });
+  const guide = path.join(DIR, 'ADD-ON-GUIDE.md'), text = fs.readFileSync(path.join(ROOT, 'vorlagen', 'add-on-guide.txt'), 'utf8');
+  try { if (!fs.existsSync(guide) || fs.readFileSync(guide, 'utf8') !== text) fs.writeFileSync(guide, text); } catch {}
+  for (const f of ['CLAUDE.md', 'AGENTS.md']) {
+    const file = path.join(DIR, f);
+    try { if (!fs.existsSync(file)) fs.writeFileSync(file, 'This folder holds the add-ons of Ophan. Read ADD-ON-GUIDE.md completely before you build or change one, and follow it.\n\n@ADD-ON-GUIDE.md\n'); } catch {}
+  }
 }
 
 const slug = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
@@ -114,16 +117,60 @@ export async function action(name, body, hooks) {
     const label = text(body.name, 60);
     if (!label) throw fail('Name missing');
     copy('neu', freeFolder(label), label);
+  } else if (name === 'fetch') {
+    return fetchFor(body.id, body.url, body);
+  } else if (name === 'files') {
+    return { list: fs.readdirSync(need(body.id).folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).slice(0, 1000).map((f) => path.relative(need(body.id).folder, path.join(f.parentPath, f.name)).replaceAll(path.sep, '/')) };
+  } else if (name === 'read') {
+    try { return { text: fs.readFileSync(inside(body.id, body.file), 'utf8') }; } catch (err) { if (err.code === 'ENOENT') throw fail('file not found', 404); throw err; }
+  } else if (name === 'write') {
+    const file = inside(body.id, body.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, String(body.text ?? ''));
   } else throw fail('unknown', 404);
   return { ok: true };
 }
 
-export async function fetchFor(id, address) {
-  const p = need(id);
+const LOCAL = new net.BlockList();
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) LOCAL.addSubnet(ip, bits, 'ipv4');
+for (const [ip, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10]]) LOCAL.addSubnet(ip, bits, 'ipv6');
+export function isLocal(hostname) {
+  const name = hostname.replace(/^\[|\]$/g, '').toLowerCase(), v = net.isIP(name);
+  if (v) return LOCAL.check(name, v === 6 ? 'ipv6' : 'ipv4');
+  return !name.includes('.') || /\.(localhost|local|lan|home|internal|box)\.?$/.test(name);
+}
+
+const MAX_FETCH = 30_000_000;
+export async function fetchFor(id, address, { method = 'GET', headers = {}, body } = {}) {
+  const p = need(id), verb = String(method).toUpperCase();
   let url;
   try { url = new URL(address); } catch { throw fail('Invalid address'); }
-  if (!/^https?:$/.test(url.protocol) || !p.hosts.includes(url.hostname)) throw fail(`${url.hostname || address} is not listed under "hosts" in programm.json`);
-  return { text: await get(url.href, { type: 'text' }) };
+  let send = { method: verb, headers: { 'User-Agent': 'Ophan/0.9', ...headers }, body: ['GET', 'HEAD'].includes(verb) ? undefined : body ?? undefined };
+  for (let hop = 0; hop < 6; hop++) {
+    if (!/^https?:$/.test(url.protocol)) throw fail('Invalid address');
+    if (isLocal(url.hostname) && !p.hosts.includes(url.hostname)) throw fail(`${url.hostname} is in your own network, list it under "hosts" in programm.json first`);
+    const res = await fetch(url, { ...send, redirect: 'manual', signal: AbortSignal.timeout(60_000) });
+    const next = res.status >= 300 && res.status < 400 && res.headers.get('location');
+    if (next) {
+      const to = new URL(next, url);
+      const keep = to.origin === url.origin ? send.headers : { 'User-Agent': 'Ophan/0.9' };
+      send = [307, 308].includes(res.status) && to.origin === url.origin ? { ...send, headers: keep } : { method: verb === 'HEAD' ? 'HEAD' : 'GET', headers: keep };
+      url = to;
+      continue;
+    }
+    if (!res.ok) throw fail(`${url.hostname}: HTTP ${res.status}`, 502);
+    if (Number(res.headers.get('content-length')) > MAX_FETCH) throw fail('Answer is too large', 413);
+    const data = Buffer.from(await res.arrayBuffer());
+    if (data.length > MAX_FETCH) throw fail('Answer is too large', 413);
+    return { type: res.headers.get('content-type') ?? '', data: data.toString('base64') };
+  }
+  throw fail('Too many redirects', 502);
+}
+
+function inside(id, file) {
+  const { folder } = need(id), full = path.resolve(folder, text(file, 200));
+  if (!text(file) || !full.startsWith(folder + path.sep)) throw fail('file must be inside the add-on folder');
+  return full;
 }
 
 const HOST = /^[a-z0-9.-]+\.[a-z]{2,}$/;

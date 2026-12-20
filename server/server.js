@@ -112,7 +112,6 @@ const API = {
   '/api/earth/layers': () => earth.layers(),
   '/api/earth/legend': (u) => earth.legend(u.searchParams.get('cm')),
   '/api/earth/value': (u) => earth.value(u.searchParams.get('l'), u.searchParams.get('t'), num(u, 'lat'), num(u, 'lon')),
-  '/api/programs/fetch': (u) => programs.fetchFor(word(u, 'id'), u.searchParams.get('url')),
 };
 
 function send(res, code, body) {
@@ -199,7 +198,7 @@ async function handle(req, res) {
     }
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
     if (req.method === 'POST') {
-      const body = await readBody(req, ['/api/ai/chat', '/api/ai/warm'].includes(url.pathname) ? 400_000 : url.pathname === '/api/mods' ? 80_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
+      const body = await readBody(req, ['/api/ai/chat', '/api/ai/warm'].includes(url.pathname) ? 400_000 : url.pathname === '/api/mods' ? 80_000 : /^\/api\/programs\/(fetch|write)$/.test(url.pathname) ? 10_000_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
       const gone = new AbortController();
       res.on('close', () => { if (!res.writableEnded) gone.abort(); });
       if (url.pathname === '/api/settings') return send(res, 200, changeSettings(body));

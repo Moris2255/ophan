@@ -184,8 +184,9 @@ function buildOwn() {
   grip.addEventListener('pointerdown', (e) => {
     const from = e.clientY, start = list.offsetHeight;
     grip.setPointerCapture(e.pointerId);
-    const move = (m) => size(Math.max(40, Math.min(innerHeight * 0.6, start + m.clientY - from)));
-    const end = () => { grip.removeEventListener('pointermove', move); if (list.style.height) store.set('own.height', parseInt(list.style.height, 10)); };
+    let moved = false;
+    const move = (m) => { if (!moved && Math.abs(m.clientY - from) < 3) return; moved = true; size(Math.max(40, start + m.clientY - from)); };
+    const end = () => { grip.removeEventListener('pointermove', move); if (moved) { size(list.offsetHeight); store.set('own.height', list.offsetHeight); } };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('lostpointercapture', end, { once: true });
   });
@@ -207,7 +208,7 @@ function buildLayers() {
   setOpen(store.get('layers.open', true));
 }
 
-const SECTIONS = { general: 'General', ai: 'AI', programs: 'Programs', sources: 'Sources', lock: 'Lock' };
+const SECTIONS = { general: 'General', ai: 'AI', programs: 'Add-ons', sources: 'Sources', lock: 'Lock' };
 export function openSettings(sec = store.get('settings.sec', 'general')) {
   if (!SECTIONS[sec]) sec = 'general';
   store.set('settings.sec', sec);

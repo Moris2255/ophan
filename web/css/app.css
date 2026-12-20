@@ -98,9 +98,10 @@ body.side-left #details { border-right: 0; border-left: 1px solid var(--bg); }
 .box-head:hover { color: var(--text); background: var(--panel-2); }
 .box-head .caret { display: grid; transition: transform .15s; }
 .box-head[aria-expanded="true"] .caret { transform: rotate(90deg); }
-#layers-box { flex: none; max-height: 48%; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
+#layers-box { flex: none; max-height: calc(100% - 220px); display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
 #layer-list, #own-list { overflow-y: auto; padding-bottom: 6px; }
-#own-list { flex: none; max-height: 60vh; }
+#layer-list { flex: 0 1000 auto; min-height: clamp(60px, 15vh, 150px); max-height: 42vh; }
+#own-list { flex: 0 1 auto; min-height: 40px; }
 #own-grip { flex: none; height: 8px; cursor: ns-resize; touch-action: none; display: grid; place-items: center; }
 #own-grip::after { content: ""; width: 28px; height: 2px; border-radius: 2px; background: var(--line); }
 #own-grip:hover::after { background: var(--accent); }

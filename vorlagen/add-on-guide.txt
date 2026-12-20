@@ -1,0 +1,124 @@
+# Building an add-on for Ophan
+
+Ophan is a live globe (flights, ships, trains, satellites, cameras). An add-on is **one folder next to this file** with a `programm.json` and a `main.js`. Ophan loads it and lists it in the sidebar under **Add-ons**. Ophan writes this guide itself and refreshes it with every update.
+
+## Rules
+
+1. Write only in `<this folder>/<name of the add-on>/`. **Never change Ophan's own source code**, its repository or its settings files. If something is impossible without that, stop and tell the user.
+2. Call `ophan.addLayer(...)`. Only layers show up under "Add-ons"; a button alone only lands in the map toolbar.
+3. Do not touch other add-ons unless the user asks for it.
+4. Plain browser JavaScript: no npm, no build step, no Node modules.
+5. No keys or passwords in the code. Use public sources.
+6. Add-ons may use everything in Ophan, including the cameras. Still off limits: recognising faces or licence plates, and following people or vehicles from camera to camera.
+7. Answer the user in their own language. Keep names and texts in the add-on short.
+
+## Files
+
+```
+Bike sharing Berlin/
+  programm.json
+  main.js
+```
+
+`programm.json`
+
+```json
+{
+  "name": "Bike sharing Berlin",
+  "description": "Nextbike stations in Berlin",
+  "icon": "map-pin",
+  "script": "main.js"
+}
+```
+
+Optional: `view` (an HTML file or address for an own window, with `width` and `height`), `hosts` (only for devices in the user's own network, e.g. `["192.168.1.5"]`; public addresses need no entry). Do not set `madeBy`.
+
+`main.js`
+
+```js
+export default function (ophan) {
+  ophan.addLayer({
+    name: 'Bike sharing Berlin',
+    icon: 'map-pin',
+    color: '#238551',
+    every: 600,
+    focus: 3000,
+    load: async () => {
+      const d = await ophan.fetch('https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bn/de/station_information.json');
+      return d.data.stations.map((s) => ({
+        id: s.station_id,
+        lat: s.lat,
+        lon: s.lon,
+        name: s.name,
+        info: { Bikes: s.capacity },
+      }));
+    },
+  });
+}
+```
+
+## Layers: `ophan.addLayer(options)`
+
+| Option | Meaning |
+|---|---|
+| `name`, `load` | required. `load` returns the complete list of points each time, points that are missing disappear |
+| `icon`, `color` | symbol and colour (`#rrggbb`) |
+| `every` | seconds between loads, default 3600 |
+| `groups` | sub-groups to switch on and off: `[{ id, name, color, icon }]` |
+| `size`, `focus`, `labelDistance` | symbol size (20), distance in metres when flying there (400000), distance in metres from which names show (2000000) |
+
+A point needs `id` (the same on every load), `lat`, `lon`. Optional: `name`, `alt` (metres), `size`, `group`, `info` (key/value pairs for the details bar), `image` and `link` (https only). Return a few thousand points at most. `addLayer` returns `{ layer, reload(), remove() }`.
+
+Icons: map-pin, star, flag, rocket, activity, bell, camera, cctv, car, bus, train-front, plane, ship, satellite, house, mountain, flame, waves, tornado, zap, cloud, cloud-rain, cloud-snow, wind, thermometer, sun, moon, globe, info, triangle-alert, puzzle, sparkles
+
+## Cameras: `ophan.cameras`
+
+| Call | Result |
+|---|---|
+| `all()` | every public camera that is loaded: `{ id, name, place, lat, lon, by, images, video, stream, live }` |
+| `near(lat, lon, { count, km })` | nearest cameras, with `distance` in metres (default 10 within 60 km) |
+| `get(id)` | one camera |
+| `open(camera)` | select it and show its picture |
+| `await frame(camera)` | the current picture as a canvas |
+| `await video(camera)` | `{ el, stop() }`, `el` is a playing `<video>` whose pixels can be read. Only for cameras with `video` or `stream`, call `stop()` when done |
+| `await detect(cameraOrPicture)` | `[{ type, score, x, y, w, h }]`, boxes as shares of the picture (0 to 1). `type`: person, bicycle, car, motorcycle, bus, truck. Runs on the user's PC |
+
+`camera` is a camera object or its `id`. Load pictures one after another and no camera more than once every 15 seconds, the operators are public services.
+
+## Everything else
+
+| Call | Does |
+|---|---|
+| `await ophan.fetch(url, { type, method, headers, body })` | data from any public address. `type`: `json` (default), `text`, `blob`. Use this instead of the normal `fetch`, which other servers often block |
+| `ophan.items('flights')` | what is loaded right now: `flights`, `ships`, `trains`, `satellites`, `severe`, `cameras`. Flights and trains only around the current view |
+| `await ophan.api(path)` / `ophan.api(path, body)` | Ophan's own server, reading / posting (list below) |
+| `ophan.select('flights', id)`, `ophan.onSelect(fn)` | select an object; be told about every selection (`null` = nothing selected) |
+| `ophan.flyTo(lat, lon, height)` | move the map, height in metres |
+| `ophan.addButton({ icon, title, onclick })` | button in the map toolbar |
+| `ophan.notify(title, text, { key, lat, lon })` | message under the bell, the same `key` at most every 30 minutes |
+| `ophan.every(seconds, fn)` | now and then regularly, at least every 15 seconds. Use it instead of `setInterval`, it stops with the add-on |
+| `ophan.store.get(key, fallback)` / `.set(key, value)` | remember small values |
+| `await ophan.files.list()` / `.read(file)` / `.write(file, textOrObject)` | text files in the add-on's own folder |
+| `ophan.openWindow()` | opens `view`, returns `{ frame, send(data), close() }`. The page receives `message` events and answers with `parent.postMessage(data, '*')`, which arrives in `ophan.onMessage(fn)` |
+| `ophan.viewer`, `ophan.Cesium`, `ophan.render()` | the CesiumJS map itself, for lines and areas. Call `render()` after changes |
+| `ophan.layers`, `await ophan.use('control.js')` | all layers as Ophan uses them, and any of Ophan's own browser modules. Both can change with updates, so prefer the calls above |
+| `ophan.onStop(fn)` | clean up when the add-on is switched off. Required for everything you put on the map or page yourself |
+
+Useful addresses for `ophan.api`:
+
+- `/api/flights/world`, `/api/flights/near?lat=&lon=&r=` (r in nautical miles), `/api/ships`, `/api/satellites`, `/api/cameras`
+- `/api/trains/view?w=&s=&e=&n=&level=near` (small box around a city), `/api/trains/route?flat=&flon=&tlat=&tlon=`
+- `/api/weather?lat=&lon=`, `/api/severe`, `/api/alerts`, `/api/news?q=&lang=`, `/api/places?q=`
+- `/api/elevation?pts=lat,lon;lat,lon`, `/api/sea/route?flat=&flon=&tlat=&tlon=`
+- `/api/ai/chat` with `{ messages: [{ role: 'user', content: '…' }] }` asks the AI model that is set up in Ophan
+
+Stored keys cannot be read by anyone, not even by Ophan's own pages.
+
+## Check before you say it is done
+
+1. The folder lies directly next to this file and contains `programm.json` (valid JSON) and `main.js`.
+2. `main.js` has `export default function (ophan)`, calls `ophan.addLayer`, and `load` returns points with `id`, `lat`, `lon`.
+3. You really requested the address once and the field names are right.
+4. Nothing outside the add-on's folder has changed.
+
+Then tell the user: **in Ophan, gear icon → Add-ons → Reload (round arrow)**. The add-on then stands in the sidebar under "Add-ons". Errors show up in the same place in the settings.

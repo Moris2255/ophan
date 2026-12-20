@@ -30,12 +30,12 @@ function row(p) {
 export function paint() {
   $('program-error').textContent = message;
   $('program-error').hidden = !message;
-  $('program-list').replaceChildren(...(programs.length ? programs.map(row) : [h('div', { class: 'empty' }, t('No programs yet'))]));
+  $('program-list').replaceChildren(...(programs.length ? programs.map(row) : [h('div', { class: 'empty' }, t('No add-ons yet'))]));
   for (const b of document.querySelectorAll('.only-app')) b.hidden = !inApp;
 }
 
 export function initPrograms() {
-  const name = h('input', { class: 'field', type: 'text', placeholder: 'Name', maxlength: '60', 'aria-label': t('Name of the new program') });
+  const name = h('input', { class: 'field', type: 'text', placeholder: 'Name', maxlength: '60', 'aria-label': t('Name of the new add-on') });
   const form = h('form', { class: 'key-form', hidden: true, onsubmit: (e) => {
     e.preventDefault();
     if (!name.value.trim()) return;
@@ -46,7 +46,7 @@ export function initPrograms() {
       h('button', { class: 'btn only-app', type: 'button', title: t('Add an EXE, script, shortcut or HTML file'), onclick: attempt(async () => { if ((await act('add')).ok) await loadPrograms(); }) }, icon('plus', 14), t('Add')),
       h('button', { class: 'btn', type: 'button', title: t('Create your own script from a template'), onclick: () => { form.hidden = !form.hidden; if (!form.hidden) name.focus(); } }, icon('file-plus', 14), t('New')),
       h('span', { class: 'gap' }),
-      h('button', { class: 'icon-btn only-app', type: 'button', title: t('Open programs folder'), 'aria-label': t('Open programs folder'), onclick: attempt(() => act('folder')) }, icon('folder-open')),
+      h('button', { class: 'icon-btn only-app', type: 'button', title: t('Open add-ons folder'), 'aria-label': t('Open add-ons folder'), onclick: attempt(() => act('folder')) }, icon('folder-open')),
       iconButton('refresh-cw', t('Reload'), reload)),
     form, h('div', { id: 'program-error', class: 'error', hidden: true }));
   reload();
