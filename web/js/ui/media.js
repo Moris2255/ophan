@@ -2,9 +2,24 @@ import { icon } from '../icons.js';
 import { clock, h } from '../util.js';
 import { createVision } from '../vision/vision.js';
 import { createRoadMap } from './roadmap.js';
+import { entry as entryOf } from './menu.js';
 import { t } from '../i18n.js';
 
 const via = (m, url) => (m.analyse || m.proxy ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
+const parked = new Map();
+function park(id, x) {
+  take(id)?.drop();
+  x.drop = () => { x.hls?.destroy(); x.video.pause(); x.video.removeAttribute('src'); };
+  x.timer = setTimeout(() => { if (parked.get(id) === x) parked.delete(id); x.drop(); }, 5000);
+  parked.set(id, x);
+}
+function take(id, url) {
+  const x = parked.get(id);
+  if (!x || (url && x.url !== url)) return null;
+  clearTimeout(x.timer);
+  parked.delete(id);
+  return x;
+}
 const fresh = (url) => `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`;
 
 export function createMedia(m) {
@@ -16,16 +31,24 @@ export function createMedia(m) {
   const stage = h('div', { class: 'stage' }), note = h('span', { class: 'muted' });
   const tabs = h('div', { class: 'views' });
   const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: t('Enlarge'), 'aria-label': t('Enlarge'), onclick: () => enlarge() }, icon('maximize-2'));
-  const vision = m.analyse ? createVision(stage, m.where, { mini: !!m.mini }) : null;
+  const vision = m.analyse ? createVision(stage, { ...m.where, id: m.id }, { mini: !!m.mini }) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
-  let timer = null, hls = null, current = 0, watch = null, again = null, tries = 0;
-  const put = (node) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null); };
+  let timer = null, hls = null, hear = null, current = 0, watch = null, again = null, tries = 0;
+  const put = (node, given) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null, given); };
 
   function halt() {
     clearInterval(timer); clearInterval(watch); clearTimeout(again);
     hls?.destroy();
     hls = null;
     stage.querySelector('video')?.pause();
+  }
+  function handOver() {
+    const v = views[current], video = stage.querySelector('video');
+    if (!vision || m.id == null || !video || video.readyState < 2 || (v?.kind === 'stream' ? !hls : v?.kind !== 'video')) return;
+    if (hls) hls.off(hear.event, hear);
+    video.onerror = null;
+    park(m.id, { url: v.url, video, hls, state: vision.state() });
+    hls = null;
   }
   function fail(v) {
     const i = views.indexOf(v);
@@ -58,16 +81,25 @@ export function createMedia(m) {
       if (m.refresh) timer = setInterval(() => { if (!document.hidden) { if (!stage.contains(img)) put(img); load(); } }, m.refresh * 1000);
       return;
     }
-    const video = h('video', { muted: true, autoplay: true, playsInline: true, loop: v.kind === 'video', controls: true });
-    put(video);
+    const had = vision && m.id != null ? take(m.id, v.url) : null;
+    const video = had?.video ?? h('video', { muted: true, autoplay: true, playsInline: true, loop: v.kind === 'video', controls: true });
+    put(video, had?.state);
     note.textContent = v.kind === 'stream' ? t('Live stream') : t('Short clip, new every few minutes');
-    if (v.kind === 'video') { video.src = via(m, v.url); video.onerror = () => fail(v); return; }
-    const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
-    if (current !== i || !stage.contains(video)) return;
-    hls = new Hls({ maxBufferLength: 15 });
-    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } });
-    hls.loadSource(via(m, v.url));
-    hls.attachMedia(video);
+    if (v.kind === 'video') { if (!had) video.src = via(m, v.url); video.onerror = () => fail(v); if (had) resume(video); return; }
+    if (had) hls = had.hls;
+    else {
+      const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
+      if (current !== i || !stage.contains(video)) return;
+      hls = new Hls({ maxBufferLength: 15 });
+    }
+    hear = (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } };
+    hear.event = 'hlsError';
+    hls.on(hear.event, hear);
+    if (had) resume(video);
+    else {
+      hls.loadSource(via(m, v.url));
+      hls.attachMedia(video);
+    }
     let last = -1, still = 0;
     watch = setInterval(() => {
       if (document.hidden || video.paused && video.readyState >= 2) return;
@@ -75,6 +107,7 @@ export function createMedia(m) {
       if ((still += 5) >= 20) { console.warn('Live video: stalled'); hls?.destroy(); hls = null; fail(v); }
     }, 5000);
   }
+  const resume = (video) => queueMicrotask(() => { if (stage.contains(video)) video.play().catch(() => {}); });
   let dlg = null, minis = [], map = null, shown = [];
   const entry = (cam, mark, vis, out) => ({ cam, mark, sight: () => vis?.sight() ?? null, live: !!(cam.stream || cam.video), say: (s) => { if (out.textContent !== s) out.textContent = s; } });
   function enlarge() {
@@ -126,7 +159,7 @@ export function createMedia(m) {
       const said = h('span', { class: 'muted' });
       shown.push(entry(n.cam, i ? 'right' : 'left', mini.vision, said));
       const km = n.m < 1000 ? `${n.m} m` : `${(n.m / 1000).toFixed(n.m < 10_000 ? 1 : 0)} km`;
-      slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam) },
+      slot.append(h('button', { type: 'button', class: 'lb-pick', title: t('Switch to this camera'), onclick: () => m.pick(n.cam), oncontextmenu: (e) => { e.preventDefault(); mini.vision.menu(e.clientX, e.clientY, [entryOf('maximize-2', t('Switch to this camera'), () => m.pick(n.cam))]); } },
         mini.el, h('span', { class: 'lb-name two' }, h('span', { title: n.cam.name }, n.cam.name), said, h('span', { class: 'muted' }, km))));
     });
     map?.draw();
@@ -134,5 +167,5 @@ export function createMedia(m) {
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
-  return { el, enlarge, shrink, vision, stop() { shrink(); halt(); vision?.destroy(); } };
+  return { el, enlarge, shrink, vision, stop() { handOver(); shrink(); halt(); vision?.destroy(); } };
 }

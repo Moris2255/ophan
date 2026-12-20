@@ -82,6 +82,10 @@ Icons: map-pin, star, flag, rocket, activity, bell, camera, cctv, car, bus, trai
 | `await frame(camera)` | the current picture as a canvas |
 | `await video(camera)` | `{ el, stop() }`, `el` is a playing `<video>` whose pixels can be read. Only for cameras with `video` or `stream`, call `stop()` when done |
 | `await detect(cameraOrPicture)` | `[{ type, score, x, y, w, h }]`, boxes as shares of the picture (0 to 1). `type`: person, bicycle, car, motorcycle, bus, truck. Runs on the user's PC |
+| `screens()` | the camera pictures open right now (the large one and the small ones beside it): `{ camera, large, live, vehicles(), mark(id, color), track(id), picture() }`. `vehicles()` gives `[{ id, type, score, x, y, w, h, kmh, mark, tracked }]`, `mark(id, null)` removes a mark, `track(null)` stops, `picture()` is a canvas |
+| `addMenu({ icon, title, show, onclick })` | own entry in the right-click menu of a vehicle. `onclick({ camera, vehicle })`, `show(vehicle)` is optional and decides whether the entry appears |
+
+A vehicle `id` only counts for one camera and only while the vehicle is in its picture.
 
 `camera` is a camera object or its `id`. Load pictures one after another and no camera more than once every 15 seconds, the operators are public services.
 

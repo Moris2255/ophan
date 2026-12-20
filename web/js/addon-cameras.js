@@ -1,6 +1,6 @@
 import cameras, { nearCameras, usable } from './layers/cameras.js';
 import { select } from './selection.js';
-import { detectImage } from './vision/vision.js';
+import { detectImage, engine, menuExtras } from './vision/vision.js';
 import { h } from './util.js';
 
 const via = (url) => `/api/vision/frame?url=${encodeURIComponent(url)}`;
@@ -58,5 +58,13 @@ export const cameraTools = (undo) => ({
   open: (cam) => select(cameras, given(cam)),
   frame,
   async video(cam) { const v = await video(cam); undo.push(v.stop); return v; },
+  screens: () => [...(engine.all ?? [])].map((x) => x.screen),
+  addMenu(o) {
+    if (!o?.title || typeof o.onclick !== 'function') throw new Error('addMenu needs title and onclick');
+    const item = { ...o, onclick: ({ camera, vehicle }) => o.onclick({ camera: cameras.items.has(camera) ? show(cameras.items.get(camera)) : null, vehicle }) }, remove = () => menuExtras.delete(item);
+    menuExtras.add(item);
+    undo.push(remove);
+    return { remove };
+  },
   detect: async (x) => detectImage(isCam(x) ? await frame(x) : x),
 });

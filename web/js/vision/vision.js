@@ -6,9 +6,12 @@ import { Sight } from './heading.js';
 import { chase, cropOf, fitZoom, glide, panBy, place, zoomAt } from './zoom.js';
 import { upscale, upscaler } from './upscale.js';
 import { icon } from '../icons.js';
+import { contextMenu, entry } from '../ui/menu.js';
 
 const NAME = { person: [t('Person'), t('People')], bicycle: [t('Bicycle'), t('Bicycles')], car: [t('Car'), t('Cars')], motorcycle: [t('Motorbike'), t('Motorbikes')], bus: [t('Bus'), t('Buses')], truck: [t('Truck'), t('Trucks')] };
 const COLOR = { person: '#f2c14e', bicycle: '#5dcaa5', motorcycle: '#5dcaa5', car: '#4fd1e8', bus: '#a99cf5', truck: '#a99cf5' };
+const MARKS = [['#ff4d4f', t('Red')], ['#ffd23f', t('Yellow')], ['#52c41a', t('Green')], ['#4c90f0', t('Blue')]];
+export const menuExtras = new Set();
 const ORDER = ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,13 +69,13 @@ class Reel {
   constructor(maxWidth) { this.maxWidth = maxWidth; this.list = []; this.free = []; }
   get newest() { return this.list[this.list.length - 1]; }
   get size() { return this.list.length; }
-  add(video, t, want) {
+  add(video, t, want, media = 0) {
     if (!video.videoWidth || (this.newest && t - this.newest.t < want / 24)) return;
     const k = Math.min(1, this.maxWidth / video.videoWidth), w = Math.round(video.videoWidth * k), hh = Math.round(video.videoHeight * k);
     const f = this.free.pop() ?? (() => { const c = new OffscreenCanvas(w, hh); return { c, g: c.getContext('2d', { alpha: false }) }; })();
     if (f.c.width !== w || f.c.height !== hh) { f.c.width = w; f.c.height = hh; }
     try { f.g.drawImage(video, 0, 0, w, hh); } catch { return; }
-    f.t = t;
+    f.t = t; f.media = media;
     this.list.push(f);
     if (this.list.length > 40) this.free.push(this.list.shift());
   }
@@ -89,8 +92,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   stage.append(canvas);
   let on = false, lastTime = 0, el = null, shown = [], tracker = null, picked = null, busy = false, again = false, raf = 0, ms = 0, frameAt = 0, failed = '', askedAt = 0, lastShot = 0, showing = null, drawn = [];
   const reel = new Reel(mini ? 640 : 1280), delay = new Delay();
-  const sight = new Sight();
-  const meter = new Speedometer(regionOf(where?.lat, where?.lon));
+  let sight = new Sight();
+  let meter = new Speedometer(regionOf(where?.lat, where?.lon));
+  let marks = new Map(), aimed = null, shotMedia = 0, joined = false, pending = null;
   let unit = store.get('speedUnit', 'kmh');
   const onUnit = () => { unit = store.get('speedUnit', 'kmh'); };
   addEventListener('ophan:speed-unit', onUnit);
@@ -109,7 +113,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     let changed = 0;
     for (let i = 0; i < 576; i++) if (Math.abs(g[i] - bg[i]) > 28) changed++;
     if (changed / 576 > 0.45) {
-      if (++moving >= 2) { meter.reset(); sight.reset(); tracker = new Tracker(); bg = g; moving = 0; movedAt = now; moves++; }
+      if (++moving >= 2) { meter.reset(); sight.reset(); tracker = new Tracker(); marks.clear(); bg = g; moving = 0; movedAt = now; moves++; }
     } else {
       moving = 0;
       for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1;
@@ -142,17 +146,28 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     return chasing && picked != null && seen ? ahead() : null;
   };
   let seen = null;
-  const ahead = () => { const dt = Math.max(0, Math.min(1200, (showing?.t ?? seen.t) - seen.t)); return { ...seen, x: seen.x + (seen.vx ?? 0) * dt, y: seen.y + (seen.vy ?? 0) * dt }; };
-  function keep(T) {
-    const v = tracker.tracks.find((x) => x.id === picked);
-    if (v) { if (v.hits > 1) { const b = tracker.where(v, T); seen = { id: v.id, type: v.type, t: T, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, vx: v.vx, vy: v.vy }; } return true; }
-    if (!chasing || seen?.id !== picked) return false;
-    const p = ahead();
-    if (T - seen.t > 1200 || p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99) return false;
+  const ahead = (was = seen) => { const dt = Math.max(0, Math.min(1200, (showing?.t ?? was.t) - was.t)); return { ...was, x: was.x + (was.vx ?? 0) * dt, y: was.y + (was.vy ?? 0) * dt }; };
+  function hold(id, was, T) {
+    const v = tracker.tracks.find((x) => x.id === id);
+    if (v) { if (v.hits < 2) return { id, was }; const b = tracker.where(v, T); return { id, was: { id, type: v.type, t: T, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, vx: v.vx, vy: v.vy } }; }
+    if (was?.id !== id) return null;
+    const p = ahead(was);
+    if (T - was.t > 1200 || p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99) return null;
     const off = (x) => Math.hypot(x.x + x.w / 2 - p.x, x.y + x.h / 2 - p.y) / Math.max(p.w, x.w), size = (x) => (x.w * x.h) / (p.w * p.h);
-    const same = tracker.tracks.filter((x) => kind(x.type) === kind(p.type) && x.first > seen.t - 900 && off(x) < 1 && size(x) > 0.4 && size(x) < 2.5).sort((x, y) => off(x) - off(y))[0];
-    if (same) { picked = same.id; seen = { ...p, id: same.id, t: T }; }
+    const same = tracker.tracks.filter((x) => kind(x.type) === kind(p.type) && x.first > was.t - 900 && off(x) < 1 && size(x) > 0.4 && size(x) < 2.5).sort((x, y) => off(x) - off(y))[0];
+    return same ? { id: same.id, was: { ...p, id: same.id, t: T } } : { id, was };
+  }
+  function keep(T) {
+    if (!chasing && !tracker.tracks.some((x) => x.id === picked)) return false;
+    const r = hold(picked, seen, T);
+    if (!r) return false;
+    picked = r.id; seen = r.was;
     return true;
+  }
+  function keepMarks(T) {
+    const next = new Map();
+    for (const [id, m] of marks) { const r = hold(id, m.was, T); if (r && !next.has(r.id)) next.set(r.id, { color: m.color, was: r.was }); }
+    marks = next;
   }
   const choose = (id) => { if (id == null && auto && chasing) leaving = view.z > 1; else if (id != null) { leaving = false; fill = FILL; goal = 0; } picked = id; chasing = id != null; };
   function follow(b, ms) {
@@ -183,7 +198,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => whole() }, t('Whole picture'));
   const whole = () => { view = START; leaving = false; if (auto) chasing = false; };
   const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); } }, t('Upscaler'));
-  const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Click a vehicle and the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; } }, t('Auto zoom'));
+  const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Right-click a vehicle and choose Track: the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; } }, t('Auto zoom'));
   const bar = mini ? null : h('div', { class: 'zoom-bar' }, autoBtn, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
   if (bar) stage.append(bar);
   canvas.addEventListener('wheel', (e) => {
@@ -268,7 +283,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
       if (video) {
-        if (src.currentTime < lastTime) tracker = new Tracker();
+        if (src.currentTime < lastTime) { tracker = new Tracker(); marks.clear(); }
+        else if (joined) { const gap = shot - joined.shot - (pic.media - joined.media) * 1000; if (gap > 0) { tracker.shift(gap); if (seen) seen.t += gap; for (const m of marks.values()) if (m.was) m.was.t += gap; } }
+        joined = false; shotMedia = pic.media;
         lastTime = src.currentTime;
         tracker.update(r.found, shot);
         delay.result(shot, performance.now());
@@ -287,6 +304,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
         }
         panCheck(src, shot);
       } else {
+        marks.clear(); picked = null;
         shown = r.found.sort((a, b) => a.x - b.x).map((d, i) => ({ ...d, id: i + 1 }));
         frameAt = Date.now();
       }
@@ -321,20 +339,23 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       if (s) { ctx.drawImage(s.img, a.x + (s.c.x / s.W) * a.w, a.y + (s.c.y / s.H) * a.h, (s.c.w / s.W) * a.w, (s.c.h / s.H) * a.h); T = s.T; }
     }
     const list = drawn = a ? (isVideo() ? tracker.at(T) : shown) : [];
-    if (picked != null && !(isVideo() ? keep(T) : list.some((d) => d.id === picked))) choose(null);
-    if (a) for (const d of list) box(a, d, d.id === picked);
+    if (joined && T - joined.shot > 8000) joined = false;
+    if (isVideo() && marks.size && !joined) keepMarks(T);
+    if (picked != null && !joined && !(isVideo() ? keep(T) : list.some((d) => d.id === picked))) choose(null);
+    if (a) for (const d of list) box(a, d, d.id === picked, marks.get(d.id)?.color, d.id === aimed);
     hud(a, list);
     if (big && a) info(T, now);
     if (bar) controls();
     if (on) raf = requestAnimationFrame(draw);
   }
 
-  function box(a, d, sel) {
-    const x = a.x + d.x * a.w, y = a.y + d.y * a.h, w = d.w * a.w, hh = d.h * a.h, c = sel ? '#ffffff' : COLOR[d.type];
+  function box(a, d, sel, mark, aim) {
+    const x = a.x + d.x * a.w, y = a.y + d.y * a.h, w = d.w * a.w, hh = d.h * a.h, c = mark ?? (sel || aim ? '#ffffff' : COLOR[d.type]);
     const k = Math.max(4, Math.min(12, Math.min(w, hh) * 0.3));
-    ctx.lineWidth = sel ? 2 : 1.25;
+    ctx.lineWidth = sel || mark || aim ? 2 : 1.25;
     ctx.strokeStyle = c;
-    ctx.globalAlpha = sel ? 0.5 : 0.28;
+    if (mark) { ctx.fillStyle = mark; ctx.globalAlpha = 0.16; ctx.fillRect(x, y, w, hh); }
+    ctx.globalAlpha = mark ? 1 : sel || aim ? 0.5 : 0.28;
     ctx.strokeRect(x, y, w, hh);
     ctx.globalAlpha = 1;
     ctx.beginPath();
@@ -348,7 +369,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       ctx.moveTo(x + w / 2, a.y); ctx.lineTo(x + w / 2, y); ctx.moveTo(x + w / 2, y + hh); ctx.lineTo(x + w / 2, a.y + a.h);
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
-    if (w < 14 && !sel) return;
+    if (w < 14 && !sel && !mark) return;
     const speed = !mini && unit !== 'off' && d.kmh >= 8 ? ` · ${km(d.kmh)}` : '';
     const label = `${NAME[d.type][0].toUpperCase()} ${String(d.id).padStart(2, '0')}${speed}${sel ? ` · ${Math.round(d.score * 100)} %` : ''}`;
     ctx.font = '500 10px "Noto Sans Variable", sans-serif';
@@ -398,22 +419,47 @@ export function createVision(stage, where = null, { mini = false } = {}) {
 
   canvas.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; }
-    const a = el && area();
-    if (!a) return;
-    const r = stage.getBoundingClientRect(), mx = (e.clientX - r.left - a.x) / a.w, my = (e.clientY - r.top - a.y) / a.h;
-    const hit = drawn.filter((d) => mx >= d.x && mx <= d.x + d.w && my >= d.y && my <= d.y + d.h).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-    if (hit && hit.id === picked && !chasing && (auto || view.z > 1)) { chasing = true; goal = 0; return; }
-    choose(hit && hit.id !== picked ? hit.id : null);
+    const hit = under(e.clientX, e.clientY);
+    if (hit && hit.id === picked && !chasing && (auto || view.z > 1)) { chasing = true; goal = 0; }
   });
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(e.clientX, e.clientY); });
+
+  function under(cx, cy) {
+    const a = el && area();
+    if (!a) return null;
+    const r = stage.getBoundingClientRect(), px = cx - r.left - a.x, py = cy - r.top - a.y;
+    const off = (d) => Math.hypot(Math.max(d.x * a.w - px, 0, px - (d.x + d.w) * a.w), Math.max(d.y * a.h - py, 0, py - (d.y + d.h) * a.h));
+    return drawn.filter((d) => kind(d.type) !== 'p' && off(d) <= 12).sort((p, q) => off(p) - off(q) || p.w * p.h - q.w * q.h)[0] ?? null;
+  }
+  const paintCar = (id, color) => { if (color) marks.set(id, { color, was: null }); else marks.delete(id); redraw(); };
+  const plainCar = (d) => ({ id: d.id, type: d.type, score: d.score, x: d.x, y: d.y, w: d.w, h: d.h, kmh: !mini && d.kmh >= 8 ? Math.round(d.kmh) : null, mark: marks.get(d.id)?.color ?? null, tracked: d.id === picked });
+  function menu(cx, cy, more = []) {
+    if (!on) return;
+    const d = under(cx, cy), home = stage.closest('dialog') ?? document.body, parts = [];
+    if (d) {
+      const own = marks.get(d.id)?.color, mine = d.id === picked;
+      parts.push(h('div', { class: 'cx-head' }, icon({ bus: 'bus', truck: 'truck', car: 'car' }[d.type] ?? 'bike', 15), h('b', {}, `${NAME[d.type][0]} ${String(d.id).padStart(2, '0')}`), !mini && unit !== 'off' && d.kmh >= 8 && h('span', { class: 'muted' }, km(d.kmh).toLowerCase())));
+      parts.push(isVideo() ? entry('locate-fixed', mine ? t('Stop tracking') : t('Track vehicle'), () => choose(mine ? null : d.id)) : h('div', { class: 'cx-note muted' }, t('Tracking needs live video, this is a still image')));
+      const dots = MARKS.map(([c, name]) => { const b = entry('check', '', () => paintCar(d.id, own === c ? null : c), { class: 'cx-dot', title: name, 'aria-label': name, 'aria-pressed': String(own === c) }); b.style.background = c; return b; });
+      parts.push(h('div', { class: 'cx-marks' }, h('span', {}, t('Mark')), ...dots));
+      if (own) parts.push(entry('x', t('Remove mark'), () => paintCar(d.id, null)));
+      for (const x of menuExtras) if (!x.show || x.show(plainCar(d))) parts.push(entry(x.icon ?? 'puzzle', x.title, () => x.onclick({ camera: where?.id, vehicle: plainCar(d) })));
+    } else parts.push(h('div', { class: 'cx-note muted' }, t('Right-click a car or truck to mark or track it')));
+    if (picked != null && d?.id !== picked) parts.push(entry('x', t('Stop tracking'), () => choose(null)));
+    if (marks.size > 1 || (marks.size && !marks.has(d?.id))) parts.push(entry('trash-2', t('Remove all marks'), () => { marks.clear(); redraw(); }));
+    parts.push(...more);
+    aimed = d?.id ?? null;
+    contextMenu(cx, cy, parts, { home, closed: () => { aimed = null; redraw(); } });
+  }
 
   const onLoad = () => analyse();
   function toggle(v) {
     on = v;
     canvas.hidden = !v;
     if (isVideo()) el.controls = !v;
-    if (!v) { cancelAnimationFrame(raf); raf = 0; picked = null; return; }
+    if (!v) { cancelAnimationFrame(raf); raf = 0; picked = null; marks.clear(); return; }
     boot().then(() => analyse()).catch(() => {});
-    watch(el);
+    watch(el, pending);
     raf ||= requestAnimationFrame(draw);
   }
   const redraw = () => { if (on && !raf) raf = requestAnimationFrame(draw); };
@@ -423,23 +469,29 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!v.requestVideoFrameCallback) return;
     const next = (now, meta) => {
       if (v !== el || !on) return;
-      if (engine.state === 'bereit') reel.add(v, meta.expectedDisplayTime ?? now, delay.want);
+      if (engine.state === 'bereit') reel.add(v, meta.expectedDisplayTime ?? now, delay.want, meta.mediaTime);
       v.requestVideoFrameCallback(next);
     };
     v.requestVideoFrameCallback(next);
   }
 
-  function watch(next) {
+  function watch(next, given = null) {
     if (el && el !== next) el.removeEventListener('load', onLoad);
     el = next;
     if (!stage.contains(canvas)) stage.append(canvas);
     if (bar && !stage.contains(bar)) stage.append(bar);
     blur();
     choose(null);
-    shown = []; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; lastShot = 0; showing = null; drawn = [];
+    shown = []; tracker = new Tracker(); failed = ''; lastTime = 0; frameAt = 0; lastShot = 0; showing = null; drawn = []; marks = new Map(); aimed = null; joined = false;
     reel.clear(); delay.reset();
     meter.reset(); sight.reset(); bg = null; moving = 0; movedAt = -1e9;
     if (!el) return;
+    pending = on ? null : given;
+    if (on && given?.el === el) {
+      ({ tracker, meter, sight, marks, seen } = given);
+      joined = given.joined; lastTime = given.lastTime;
+      if (given.picked != null) choose(given.picked);
+    }
     if (isVideo()) { el.controls = !on; frames(el); } else el.addEventListener('load', onLoad);
     if (on) analyse();
   }
@@ -449,16 +501,26 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     lag: () => tracker?.lag ?? 0,
     look: () => { const a = el && area(), d = a && [...drawn].sort((p, q) => q.w * q.h - p.w * p.h)[0]; return { box: d ? { x: a.x + (d.x + d.w / 2) * a.w, y: a.y + (d.y + d.h / 2) * a.h, id: d.id } : null, on, el: el?.tagName, shown: shown.length, tracks: isVideo() ? drawn.length : 0, total: tracker?.total, picked, ms: Math.round(ms), failed, backend, delay: Math.round(delay.value), frames: reel.size }; },
     pick: choose,
+    marks: () => [...marks].map(([id, m]) => [id, m.color]),
     auto: () => ({ auto, goal, leaving, fill, box: aim() }),
     target: () => ({ picked, chasing, at: aim(), path: tracker?.tracks.map((x) => [x.id, x.hits, x.vx, x.vy, x.x, x.y]) }),
     zoom: () => ({ ...view, fps: fps(lastShown, performance.now()), sharp: sharp && { ...sharp.c, age: Math.round(performance.now() - sharp.at), behind: Math.round((showing?.t ?? 0) - sharp.T) }, reason, ms: Math.round(upscaler.ms), max: Math.round(upscaler.maxPixels), failed: upscaler.failed }),
   });
-  const test = { mini, stage, lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
+  const screen = {
+    get camera() { return where?.id ?? null; }, large: !mini, get live() { return isVideo(); },
+    vehicles: () => drawn.filter((d) => kind(d.type) !== 'p').map(plainCar),
+    mark: (id, color = MARKS[0][0]) => paintCar(id, color),
+    track: (id) => { if (isVideo() || id == null) choose(id ?? null); },
+    picture: () => { const src = showing?.c ?? el; if (!src) return null; const c = document.createElement('canvas'); c.width = src.width || src.naturalWidth; c.height = src.height || src.naturalHeight; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; },
+  };
+  const test = { mini, stage, screen, tracked: () => picked, marked: () => [...marks.keys()], lines: () => [...sight.lines.values()], look: () => ({ el: el?.tagName, at: frameAt, boxes: drawn.length, failed }), snap: () => showing && { pic: showing.c, t: showing.t, boxes: drawn, video: isVideo(), ms: Math.round(ms), delay: Math.round(delay.value) } };
   (engine.all ??= new Set()).add(test);
   engine.detect = detect;
   queueMicrotask(() => toggle(true));
   return {
     watch,
+    menu,
+    state: () => (on && isVideo() && lastShot ? { el, tracker, meter, sight, marks, seen, picked, lastTime, joined: joined || { shot: lastShot, media: shotMedia } } : null),
     sight: () => sight.solve(performance.now()),
     destroy() { on = false; blur(); engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };

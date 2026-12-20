@@ -384,7 +384,7 @@ export default function (ophan) {
     '/api/trains/view?w=..&s=..&e=..&n=..&level=near' -> {list:[{name:'U2', mode:'SUBWAY', live, segs:[{from, to, dep, arr, sArr}]}]} (times in ms, small box around a city),
     '/api/ships' -> {list}, '/api/alerts' -> {list}, '/api/weather?lat=..&lon=..', '/api/places?q=name' -> [{name, lat, lon}]
   await ophan.fetch(url) // JSON from any public internet address
-  ophan.cameras.near(lat, lon, { count, km }) -> [camera]; ophan.cameras.open(camera); await ophan.cameras.frame(camera) -> canvas; await ophan.cameras.detect(camera) -> [{ type, score, x, y, w, h }]
+  ophan.cameras.near(lat, lon, { count, km }) -> [camera]; ophan.cameras.open(camera); await ophan.cameras.frame(camera) -> canvas; await ophan.cameras.detect(camera) -> [{ type, score, x, y, w, h }]; ophan.cameras.screens() -> open camera pictures with vehicles(), mark(id, color), track(id); ophan.cameras.addMenu({ icon, title, onclick({ camera, vehicle }) }) -> own entry in the right-click menu of a vehicle
   ophan.flyTo(lat, lon, heightMeters); ophan.onSelect((obj) => {}); ophan.store.get(k) / ophan.store.set(k, v); ophan.onStop(fn) // clean up
   ophan.viewer, ophan.Cesium // full CesiumJS access for drawing
 }

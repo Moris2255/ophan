@@ -64,6 +64,9 @@ export class Tracker {
       this.tracks.push(t);
     });
   }
+  shift(ms) {
+    for (const t of this.tracks) { t.t += ms; t.first += ms; for (const p of t.path) p.t += ms; }
+  }
   at(T) {
     const out = [];
     for (const t of this.tracks) {

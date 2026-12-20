@@ -28,6 +28,18 @@ test('Rahmen sitzen auf dem Auto, schnelle und stark belastete Grafikkarte', () 
   }
 });
 
+test('Nach einer Pause beim Umschalten bleibt es dasselbe Auto', () => {
+  const tr = new Tracker();
+  for (let t = 0; t <= 1000; t += 100) tr.update([car(t)], t);
+  const id = tr.tracks[0].id;
+  tr.shift(1900);
+  tr.update([car(1100)], 3000);
+  assert.equal(tr.tracks.length, 1);
+  assert.equal(tr.tracks[0].id, id);
+  const b = tr.at(2950)[0], real = car(1050);
+  assert.ok(Math.abs(b.x - real.x) < 0.02);
+});
+
 test('Verschwundenes Auto hinterlässt keinen Geister-Rahmen', () => {
   const tr = new Tracker();
   for (let t = 0; t <= 500; t += 100) tr.update([car(t)], t);
