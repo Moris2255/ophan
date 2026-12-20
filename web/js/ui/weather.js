@@ -44,6 +44,8 @@ function list(box, w) {
 }
 
 const NEAR = 2_500_000;
+let centre = null;
+export const centreWeather = (v) => (centre && distance(centre.lat, centre.lon, v.lat, v.lon) < Math.max(20_000, v.dist * 0.1) ? centre.w : null);
 function initChip() {
   const chip = h('button', { id: 'weather', class: 'weather-chip', type: 'button', hidden: true, 'aria-haspopup': 'dialog', title: t('Weather at the map centre') });
   const pop = h('div', { id: 'weather-pop', role: 'dialog', hidden: true });
@@ -55,7 +57,7 @@ function initChip() {
     const d = describe(w);
     chip.replaceChildren(icon(d.icon, 16), h('b', {}, `${fmt(w.temp)}°`), h('span', {}, `${fmt(w.wind)} km/h ${compass(w.windDir)}`));
     chip.title = t('{w} at the map centre', { w: d.text });
-    chip.hidden = false;
+    chip.hidden = !store.get('weather.chip', true);
     if (!pop.hidden) fillPop();
   };
   const fillPop = () => {
@@ -78,7 +80,7 @@ function initChip() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.hidden = true; });
 
   const check = async () => {
-    if (document.hidden || busy || !store.get('weather.chip', true)) return;
+    if (document.hidden || busy ) return;
     const v = getView();
     if (!Number.isFinite(v.lat) || v.dist > NEAR) { chip.hidden = true; pop.hidden = true; last = null; return; }
     const key = `${v.lat.toFixed(2)},${v.lon.toFixed(2)}`;
@@ -86,7 +88,7 @@ function initChip() {
     if (still < 1) return;
     if (last && distance(last.lat, last.lon, v.lat, v.lon) < Math.max(8000, v.dist * 0.05) && Date.now() - last.t < 10 * 60e3) return;
     busy = true;
-    try { show(await api(`/api/weather?lat=${v.lat.toFixed(3)}&lon=${v.lon.toFixed(3)}`)); last = { lat: v.lat, lon: v.lon, t: Date.now() }; } catch {}
+    try { show(await api(`/api/weather?lat=${v.lat.toFixed(3)}&lon=${v.lon.toFixed(3)}`)); last = { lat: v.lat, lon: v.lon, t: Date.now() }; centre = { ...last, w: current }; } catch {}
     busy = false;
   };
   setInterval(check, 700);

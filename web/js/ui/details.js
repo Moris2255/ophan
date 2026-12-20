@@ -43,6 +43,7 @@ function paint() {
   $('idle').hidden = !!it;
   $('finder').hidden = !finding;
   $('d-empty').hidden = finding;
+  $('overview').hidden = finding;
   $('d-scroll').hidden = !it;
   $('d-tools').hidden = !it && !finding;
   $('d-fly').hidden = !it;
