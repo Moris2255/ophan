@@ -432,3 +432,37 @@ test('Einstellungen: Schlüssel landen verschlüsselt in der Datei (Windows-Vers
   await util.useVault(fake);
   assert.equal(util.settings.keys.windy, 'neu-geheim');
 });
+
+test('Add-ons: changes are undone, also when two replace the same function', async () => {
+  const { changeTools } = await import('../web/js/addon-change.js');
+  const a = [], b = [];
+  class Thing { constructor() { this.n = 2; } get(x) { return x * this.n; } }
+  const thing = new Thing();
+  changeTools(a).replace(thing, 'get', (old) => (x) => old(x) + 1);
+  assert.equal(thing.get(3), 7);
+  changeTools(b).replace(thing, 'get', (old) => (x) => old(x) * 10);
+  assert.equal(thing.get(3), 70);
+  a.forEach((f) => f());
+  assert.equal(thing.get(3), 60);
+  b.forEach((f) => f());
+  assert.equal(thing.get(3), 6);
+  const c = [], o = { color: 'red' };
+  const off = changeTools(c).replace(o, 'color', 'blue');
+  assert.equal(o.color, 'blue');
+  off(); o.color = 'green'; c.forEach((f) => f());
+  assert.equal(o.color, 'green');
+});
+
+test('Add-on guide: every named part, colour and module exists', () => {
+  const read = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
+  const guide = read('vorlagen/add-on-guide.txt'), part = guide.slice(guide.indexOf('## Changing Ophan itself'), guide.indexOf('## Cameras:'));
+  const html = read('web/index.html'), theme = read('web/css/theme.css');
+  for (const [, id] of part.matchAll(/`#([a-z-]+)`/g)) assert.ok(html.includes(`id="${id}"`), id);
+  for (const [, v] of part.matchAll(/`(--[a-z0-9-]+)`/g)) assert.ok(theme.includes(`${v}:`), v);
+  let n = 0;
+  for (const [, file, names] of part.matchAll(/`((?:ui\/)?[a-z]+\.js)` \(([^)]*(?:\([^)]*\)[^)]*)*)\)/g)) {
+    const code = read(`web/js/${file}`);
+    for (const [, name] of names.matchAll(/`([A-Za-z]+)[^`]*`/g)) { n++; assert.match(code, new RegExp(`export (async )?(function|const|let) ${name}\\b`), `${file}: ${name}`); }
+  }
+  assert.ok(n > 20);
+});

@@ -8,6 +8,7 @@ import { addLayerRow } from './ui/sidebar.js';
 import { pushAlert } from './ui/alerts.js';
 import { api, h, iconButton, post, store } from './util.js';
 import { cameraTools } from './addon-cameras.js';
+import { changeTools } from './addon-change.js';
 import { t } from './i18n.js';
 
 const C = window.Cesium;
@@ -68,7 +69,7 @@ function toolkit(p, undo) {
     return { layer, reload: () => layer.reload?.(), remove };
   };
   return {
-    id: p.id, name: p.name, viewer, Cesium: C, h, render, layers, cameras: cameraTools(undo),
+    id: p.id, name: p.name, viewer, Cesium: C, h, render, layers, cameras: cameraTools(undo), ...changeTools(undo),
     use: (file) => import(`/js/${String(file).replace(/^\/?(js\/)?/, '')}`),
     flyTo: (lat, lon, height = 50_000) => flyTo(lat, lon, height),
     addLayer: (o) => add(new ProgramLayer(`p-${p.id}-${++n}`, o)),
@@ -117,6 +118,18 @@ function toolkit(p, undo) {
   };
 }
 
+export const paused = () => sessionStorage.getItem('ophan.addons-paused') === '1';
+export function setPaused(on) {
+  if (on) sessionStorage.setItem('ophan.addons-paused', '1'); else sessionStorage.removeItem('ophan.addons-paused');
+  location.reload();
+}
+addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || !e.shiftKey || e.altKey || e.code !== 'KeyA') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  setPaused(!paused());
+}, true);
+
 const running = new Map();
 export const isOn = (p) => store.get(`program.${p.id}`, true);
 export const errorOf = (p) => p.error ?? running.get(p.id)?.error ?? null;
@@ -144,7 +157,7 @@ async function run(p) {
 export async function setOn(p, on) {
   store.set(`program.${p.id}`, on);
   stop(p.id);
-  if (on && p.script) await run(p);
+  if (on && p.script && !paused()) await run(p);
 }
 
 export let programs = [];
@@ -156,7 +169,7 @@ export async function loadPrograms() {
     const p = programs.find((x) => x.id === id);
     if (!p?.script || p.script !== r.script || r.error) stop(id);
   }
-  await Promise.all(programs.filter((p) => p.script && isOn(p) && !running.has(p.id)).map(run));
+  if (!paused()) await Promise.all(programs.filter((p) => p.script && isOn(p) && !running.has(p.id)).map(run));
 }
 
 export async function act(name, body = {}) {

@@ -387,6 +387,9 @@ export default function (ophan) {
   ophan.cameras.near(lat, lon, { count, km }) -> [camera]; ophan.cameras.open(camera); await ophan.cameras.frame(camera) -> canvas; await ophan.cameras.detect(camera) -> [{ type, score, x, y, w, h }]; ophan.cameras.screens() -> open camera pictures with vehicles(), mark(id, color), track(id); ophan.cameras.addMenu({ icon, title, onclick({ camera, vehicle }) }) -> own entry in the right-click menu of a vehicle
   ophan.flyTo(lat, lon, heightMeters); ophan.onSelect((obj) => {}); ophan.store.get(k) / ophan.store.set(k, v); ophan.onStop(fn) // clean up
   ophan.viewer, ophan.Cesium // full CesiumJS access for drawing
+  ophan.style(css) // change how Ophan looks. Colours are variables on :root: --bg --panel --panel-2 --panel-3 --line --text --muted --accent --accent-bg. Parts: #topbar #sidebar #details #map #tools #zoom #statusbar
+  ophan.place('#topbar', element, 'start' | 'end' | 'before' | 'after' | 'instead'); ophan.on(target, event, fn) // own elements and listeners on the page, removed when the mod is turned off
+  ophan.replace(object, 'method', (original) => (...args) => original(...args)) // change how a part of Ophan works, e.g. a layer from ophan.layers
 }
 Things that should always be visible are layers. Things the user starts by click are buttons.
 "Tell me / notify me when X happens" for anything the watch tool cannot do: a mod with ophan.every (60-120 s) that checks the data and calls ophan.notify once X is true. Keep mods short and simple.`;

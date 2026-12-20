@@ -2,7 +2,7 @@ import { viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
-import { select } from '../selection.js';
+import { clear, select, selection } from '../selection.js';
 import { ago, api, fmt, h, store } from '../util.js';
 import { t } from '../i18n.js';
 
@@ -66,18 +66,22 @@ function showPin(a) {
   pin.show = true;
 }
 
+let latest = null;
 export async function open(a) {
   if (a.lat == null || a.lon == null) return;
+  latest = a;
+  clear();
   if (a.kind === 'squawk' || a.ref?.layer === 'flights') {
     pin && (pin.show = false);
     flyTo(a.lat, a.lon, 250_000);
     const flights = layers.find((l) => l.id === 'flights');
     for (let i = 0; i < 40; i++) {
-      const it = flights?.on && flights.items.get(a.ref.id);
+      if (latest !== a || selection.it) return;
+      const it = flights?.items.get(a.ref.id);
       if (it) return select(flights, it);
       await new Promise((r) => setTimeout(r, 300));
     }
-    showPin(a);
+    if (latest === a && !selection.it) showPin(a);
     return;
   }
   showPin(a);

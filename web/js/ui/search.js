@@ -1,7 +1,7 @@
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
-import { focus, select } from '../selection.js';
+import { clear, focus, select } from '../selection.js';
 import { api, distance, h } from '../util.js';
 import { lang, t } from '../i18n.js';
 
@@ -22,6 +22,7 @@ export function findObjects(term, max = 7) {
 }
 
 function openPlace(p) {
+  clear();
   if (p.extent) {
     const [w, n, e, s] = p.extent;
     const size = distance(s, w, n, e);

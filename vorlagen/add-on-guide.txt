@@ -4,7 +4,7 @@ Ophan is a live globe (flights, ships, trains, satellites, cameras). An add-on i
 
 ## What an add-on can do
 
-Anything. An add-on runs with full rights inside Ophan: the map, all layers, the cameras, Ophan's own server, its browser modules and the whole page. The user decides what it does. The calls below are the comfortable way, not a limit.
+Anything. An add-on runs with full rights inside Ophan: the map, all layers, the cameras, Ophan's own server, its browser modules and the whole page. The user decides what it does: new data on the map, a different look, moved or removed parts, new functions, or Ophan's own functions working differently. `document`, `window`, CSS, canvas, WebGL, sound and libraries from the internet all work. The calls below are the comfortable way, not a limit. Only Node.js, files outside the add-on's folder and other programs on the PC are out of reach.
 
 Good to know:
 
@@ -71,6 +71,55 @@ A point needs `id` (the same on every load), `lat`, `lon`. Optional: `name`, `al
 
 Icons: map-pin, star, flag, rocket, activity, bell, camera, cctv, car, bus, train-front, plane, ship, satellite, house, mountain, flame, waves, tornado, zap, cloud, cloud-rain, cloud-snow, wind, thermometer, sun, moon, globe, info, triangle-alert, puzzle, sparkles
 
+## Changing Ophan itself
+
+| Call | Does |
+|---|---|
+| `ophan.style(css)` | own CSS for the whole app |
+| `ophan.place(target, element, where)` | puts an element on the page. `target` is a selector or element, `where` is `start`, `end` (default), `before`, `after` or `instead` (hides the original) |
+| `ophan.on(target, event, fn)` | listens on `window`, `document`, an element or a selector, also for own keys |
+| `ophan.replace(object, name, make)` | replaces a function of Ophan: `make(original)` returns the new function. For plain values pass the new value |
+| `ophan.h(tag, props, ...children)` | creates an element, e.g. `ophan.h('button', { class: 'btn', onclick: run }, 'Start')` |
+
+All of them return a function that undoes the change, and Ophan undoes them by itself when the add-on is switched off.
+
+```js
+export default function (ophan) {
+  ophan.style(':root { --bg: #0b1d13; --panel: #12291c; --accent: #3ddc84; --radius: 10px } #statusbar { display: none }');
+  ophan.place('#topbar h1', ophan.h('strong', {}, 'My globe'), 'instead');
+  ophan.on(window, 'keydown', (e) => { if (e.key === 'F8') ophan.flyTo(52.52, 13.4, 20_000); });
+
+  const flights = ophan.layers.find((l) => l.id === 'flights');
+  ophan.replace(flights, 'label', (original) => (it) => `✈ ${original(it)}`);
+  ophan.replace(flights, 'details', (original) => (it) => {
+    const d = original(it);
+    return { ...d, rows: [['My row', it.type ?? '–'], ...d.rows] };
+  });
+}
+```
+
+**Colours and sizes** are variables on `:root`: `--bg`, `--panel`, `--panel-2`, `--panel-3` (surfaces), `--line`, `--text`, `--muted`, `--accent`, `--accent-bg`, `--ok`, `--warn`, `--bad`, `--note`, `--font`, `--text-size`, `--small`, `--radius`, `--row`, `--top` (height of the top bar), `--left` (width of the layers bar), `--right` (width of the selection bar), `--shadow`.
+
+**Parts of the page**
+
+| Selector | Part |
+|---|---|
+| `#topbar`, `#counts`, `#search-wrap`, `#clock` | top bar with counters, search and clock |
+| `#sidebar`, `#layer-list`, `#own-list`, `#panel-analyst` | layers, add-ons and the analyst |
+| `#details`, `#overview`, `#d-scroll`, `#d-title`, `#d-head`, `#d-rows`, `#sec-media`, `#sec-weather`, `#sec-plan` | selection bar |
+| `#map`, `#globe`, `#tools`, `#zoom`, `#statusbar`, `#windows`, `#tip` | map with its buttons, status line and windows |
+| `#settings`, `#settings-list` | settings |
+
+Ready-made classes: `btn`, `btn primary`, `icon-btn`, `field`, `tool-group`, `row`, `muted`, `empty`. `body` has `side-left` (bars swapped), `folded` / `folded-details` (bar folded in), `has-details` (something is selected), `cam-big` (large camera). Ophan fills the inside of lists such as `#d-rows` and `#layer-list` itself and may overwrite changes there, so place own elements beside them.
+
+**A layer** in `ophan.layers` (`flights`, `ships`, `trains`, `satellites`, `severe`, `cameras`) has `items` (Map), `groups` (Map with `name`, `color`, `image`, `on`), `setOn(on)`, `setGroup(id, on)`, `setFilter(facet, values)`, `refresh()`, and the replaceable functions `label(it)` (name on the map), `details(it)` (`{ title, subtitle, head, rows, media }`), `imageOf(it)` (symbol as an image address), `lines(it)` (lines of the selected object) and `passes(it)` (is it shown at all). After a change to `imageOf`: `for (const it of layer.items.values()) if (it.mark) layer.paint(it)`, then `ophan.render()`.
+
+**Modules** for `await ophan.use(…)`: `globe.js` (`setBasemap`, `setLabels`, `setBorders`, `setDaylight`, `getView`), `control.js` (`flyTo`, `home`, `zoom`, `track`, `release`), `selection.js` (`select`, `clear`, `focus`, `follow`), `config.js` (`CONFIG`, e.g. an own entry in `CONFIG.basemaps`), `drawings.js` (`addDrawing`), `tools.js` (`setTool`, `setGrid`), `symbols.js` (`tile(icon, color)`, `arrow('plane' | 'heli' | 'ship', color)`), `ui/menu.js` (`contextMenu`, `entry`), `ui/sidebar.js` (`openSettings`), `ui/bars.js` (`setFold`), `ui/search.js` (`findObjects`). The functions of a module can be called but not replaced, replacing works on objects such as a layer.
+
+**The globe** is `ophan.viewer`: `viewer.scene.globe`, `viewer.scene.skyAtmosphere`, `viewer.scene.fog`, `viewer.imageryLayers`, `viewer.scene.postProcessStages` and everything else in CesiumJS. The map only draws when something changes, so animations on the map call `ophan.render()` for every picture. Put values back in `ophan.onStop`.
+
+If an add-on hides something important: **Ctrl + Shift + A** pauses all add-ons, pressing it again starts them.
+
 ## Cameras: `ophan.cameras`
 
 | Call | Result |
@@ -106,7 +155,7 @@ A vehicle `id` only counts for one camera and only while the vehicle is in its p
 | `ophan.openWindow()` | opens `view`, returns `{ frame, send(data), close() }`. The page receives `message` events and answers with `parent.postMessage(data, '*')`, which arrives in `ophan.onMessage(fn)` |
 | `ophan.viewer`, `ophan.Cesium`, `ophan.render()` | the CesiumJS map itself, for lines and areas. Call `render()` after changes |
 | `ophan.layers`, `await ophan.use('control.js')` | all layers as Ophan uses them, and any of Ophan's own browser modules. Both can change with updates |
-| `ophan.onStop(fn)` | clean up when the add-on is switched off, for everything you put on the map or page yourself |
+| `ophan.onStop(fn)` | clean up when the add-on is switched off, for everything that was not added through an `ophan` call |
 
 Useful addresses for `ophan.api`:
 

@@ -318,6 +318,8 @@ const DE = {
   "Law enforcement": "Polizei / Behörde",
   "Layers": "Ebenen",
   "Add-ons": "Add-ons",
+  "Add-ons are paused": "Add-ons sind pausiert",
+  "Something looks wrong? Ctrl + Shift + A pauses all add-ons.": "Etwas sieht kaputt aus? Strg + Umschalt + A pausiert alle Add-ons.",
   "Drag to resize, double-click to fit": "Ziehen ändert die Größe, Doppelklick passt sie an",
   "What the AI builds for you shows up here.": "Was die KI für dich baut, erscheint hier.",
   "Layers and data sources": "Ebenen und Datenquellen",

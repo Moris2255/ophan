@@ -8,7 +8,7 @@ const C = window.Cesium;
 export const selection = { layer: null, it: null };
 const listeners = new Set();
 export const onSelection = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const changed = () => { for (const fn of listeners) fn(selection); };
+const changed = () => { for (const fn of listeners) try { fn(selection); } catch (err) { console.error('Selection:', err); } };
 
 const marker = viewer.entities.add({
   show: false,

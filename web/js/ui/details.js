@@ -37,6 +37,17 @@ function fill(box, rows) {
   return list.length;
 }
 
+let broken = null;
+function detailsOf(layer, it) {
+  try { return layer.details(it); } catch (err) {
+    if (broken !== it) console.error(`Details ${layer.id}:`, err);
+    broken = it;
+    let title = String(it.name ?? it.id);
+    try { title = layer.label(it) || title; } catch {}
+    return { title, subtitle: layer.name, head: [], rows: [] };
+  }
+}
+
 function paint() {
   const { layer, it } = selection;
   if (it !== last) { last = it; small = false; }
@@ -50,7 +61,7 @@ function paint() {
   $('d-what').textContent = t(!it && finding ? 'Find flights' : 'Selection');
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
-  const d = layer.details(it);
+  const d = detailsOf(layer, it);
   if (!d.media) nearby(layer, it, d);
   $('d-title').textContent = d.title;
   $('d-sub').textContent = d.subtitle ?? '';
@@ -68,7 +79,7 @@ function paint() {
   if (key !== mediaKey) {
     media?.stop();
     mediaKey = key;
-    media = d.media ? createMedia(withSides(d.media, layer.id === 'cameras' ? it : near.hit?.cam)) : null;
+    media = d.media ? createMedia(withSides(d.media, layer.id === 'cameras' ? it : d.media.analyse ? near.hit?.cam : null)) : null;
     $('media-slot').replaceChildren(...(media ? [media.el] : []));
     if (media && !small && (reopen === it || (layer.id === 'cameras' && bigCams()))) media.enlarge();
     if (media || reopen !== it) reopen = null;

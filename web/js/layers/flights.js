@@ -86,7 +86,7 @@ class Flights extends Layer {
   }
 
   lines(it) {
-    if (!it.route) return [];
+    if (!it.route?.origin || !it.route.destination) return [];
     const { origin: o, destination: d } = it.route, here = [it.lat2, it.lon2, it.alt];
     return [
       { points: arc([o.latitude, o.longitude, 0], here), color: CONFIG.colors.route },
@@ -102,8 +102,8 @@ class Flights extends Layer {
       subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? t('On the ground') : t('Aircraft')),
       head: [
         [t('Last update'), ago(it.t)],
-        r && [t('From'), airport(r.origin)],
-        r && [t('To'), airport(r.destination)],
+        r && [t('From'), r.origin && airport(r.origin)],
+        r && [t('To'), r.destination && airport(r.destination)],
         [t('Source'), it.src],
       ],
       rows: [

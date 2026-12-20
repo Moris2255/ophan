@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import { act, errorOf, inApp, isOn, loadPrograms, openWindow, programs, setOn } from '../programs.js';
+import { act, errorOf, inApp, isOn, loadPrograms, openWindow, paused, programs, setOn, setPaused } from '../programs.js';
 import { h, iconButton } from '../util.js';
 import { t } from '../i18n.js';
 
@@ -48,6 +48,8 @@ export function initPrograms() {
       h('span', { class: 'gap' }),
       h('button', { class: 'icon-btn only-app', type: 'button', title: t('Open add-ons folder'), 'aria-label': t('Open add-ons folder'), onclick: attempt(() => act('folder')) }, icon('folder-open')),
       iconButton('refresh-cw', t('Reload'), reload)),
+    paused() ? h('div', { id: 'program-paused', class: 'key-form' }, h('span', { class: 'name' }, t('Add-ons are paused')), h('button', { class: 'btn primary', type: 'button', onclick: () => setPaused(false) }, t('Turn on')))
+      : h('div', { class: 'muted', id: 'program-hint' }, t('Something looks wrong? Ctrl + Shift + A pauses all add-ons.')),
     form, h('div', { id: 'program-error', class: 'error', hidden: true }));
   reload();
 }

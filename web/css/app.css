@@ -136,7 +136,8 @@ body.side-left #details { border-right: 0; border-left: 1px solid var(--bg); }
 #layer-all { margin-bottom: 8px; padding-top: 4px; border-bottom: 1px solid var(--bg); }
 
 #program-actions { padding: 4px 14px 12px; border-bottom: 1px solid var(--bg); font-size: var(--small); }
-#program-actions .key-form { margin-top: 8px; }
+#program-actions .key-form, #program-hint { margin-top: 8px; }
+#program-paused { align-items: center; }
 #program-error { margin-top: 8px; overflow-wrap: anywhere; }
 .program-buttons { display: flex; align-items: center; gap: 6px; }
 .program .program-buttons { margin-top: 8px; }
