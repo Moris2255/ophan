@@ -2,15 +2,15 @@
 
 Ophan is a live globe (flights, ships, trains, satellites, cameras). An add-on is **one folder next to this file** with a `programm.json` and a `main.js`. Ophan loads it and lists it in the sidebar under **Add-ons**. Ophan writes this guide itself and refreshes it with every update.
 
-## Rules
+## What an add-on can do
 
-1. Write only in `<this folder>/<name of the add-on>/`. **Never change Ophan's own source code**, its repository or its settings files. If something is impossible without that, stop and tell the user.
-2. Call `ophan.addLayer(...)`. Only layers show up under "Add-ons"; a button alone only lands in the map toolbar.
-3. Do not touch other add-ons unless the user asks for it.
-4. Plain browser JavaScript: no npm, no build step, no Node modules.
-5. No keys or passwords in the code. Use public sources.
-6. Add-ons may use everything in Ophan, including the cameras. Still off limits: recognising faces or licence plates, and following people or vehicles from camera to camera.
-7. Answer the user in their own language. Keep names and texts in the add-on short.
+Anything. An add-on runs with full rights inside Ophan: the map, all layers, the cameras, Ophan's own server, its browser modules and the whole page. The user decides what it does. The calls below are the comfortable way, not a limit.
+
+Good to know:
+
+- An add-on lives in `<this folder>/<its name>/`. Changes to Ophan's own source code also work, but the next update overwrites them, so an add-on is the lasting way.
+- Layers (`ophan.addLayer`) show up in the sidebar under "Add-ons". Buttons land in the map toolbar.
+- The code is browser JavaScript and is loaded as it is, without a build step.
 
 ## Files
 
@@ -67,7 +67,7 @@ export default function (ophan) {
 | `groups` | sub-groups to switch on and off: `[{ id, name, color, icon }]` |
 | `size`, `focus`, `labelDistance` | symbol size (20), distance in metres when flying there (400000), distance in metres from which names show (2000000) |
 
-A point needs `id` (the same on every load), `lat`, `lon`. Optional: `name`, `alt` (metres), `size`, `group`, `info` (key/value pairs for the details bar), `image` and `link` (https only). Return a few thousand points at most. `addLayer` returns `{ layer, reload(), remove() }`.
+A point needs `id` (the same on every load), `lat`, `lon`. Optional: `name`, `alt` (metres), `size`, `group`, `info` (key/value pairs for the details bar), `image` and `link` (https only). A few thousand points stay smooth, far more can make the map slow. `addLayer` returns `{ layer, reload(), remove() }`.
 
 Icons: map-pin, star, flag, rocket, activity, bell, camera, cctv, car, bus, train-front, plane, ship, satellite, house, mountain, flame, waves, tornado, zap, cloud, cloud-rain, cloud-snow, wind, thermometer, sun, moon, globe, info, triangle-alert, puzzle, sparkles
 
@@ -87,26 +87,26 @@ Icons: map-pin, star, flag, rocket, activity, bell, camera, cctv, car, bus, trai
 
 A vehicle `id` only counts for one camera and only while the vehicle is in its picture.
 
-`camera` is a camera object or its `id`. Load pictures one after another and no camera more than once every 15 seconds, the operators are public services.
+`camera` is a camera object or its `id`. Most cameras renew their picture every 15 to 60 seconds, and some operators block addresses that ask much faster.
 
 ## Everything else
 
 | Call | Does |
 |---|---|
-| `await ophan.fetch(url, { type, method, headers, body })` | data from any public address. `type`: `json` (default), `text`, `blob`. Use this instead of the normal `fetch`, which other servers often block |
-| `ophan.items('flights')` | what is loaded right now: `flights`, `ships`, `trains`, `satellites`, `severe`, `cameras`. Flights and trains only around the current view |
+| `await ophan.fetch(url, { type, method, headers, body })` | data from any public address. `type`: `json` (default), `text`, `blob`. The normal `fetch` also works, but other servers often block it |
+| `ophan.items('flights')` | what is loaded right now: `flights`, `ships`, `trains`, `satellites`, `severe`, `cameras`. Trains only around the current view |
 | `await ophan.api(path)` / `ophan.api(path, body)` | Ophan's own server, reading / posting (list below) |
 | `ophan.select('flights', id)`, `ophan.onSelect(fn)` | select an object; be told about every selection (`null` = nothing selected) |
 | `ophan.flyTo(lat, lon, height)` | move the map, height in metres |
 | `ophan.addButton({ icon, title, onclick })` | button in the map toolbar |
-| `ophan.notify(title, text, { key, lat, lon })` | message under the bell, the same `key` at most every 30 minutes |
-| `ophan.every(seconds, fn)` | now and then regularly, at least every 15 seconds. Use it instead of `setInterval`, it stops with the add-on |
+| `ophan.notify(title, text, { key, lat, lon })` | message under the bell. The same message (same `key`, or the same text without one) comes every 30 minutes at most, `again: minutes` changes that |
+| `ophan.every(seconds, fn)` | now and then regularly. Unlike `setInterval` it stops with the add-on |
 | `ophan.store.get(key, fallback)` / `.set(key, value)` | remember small values |
 | `await ophan.files.list()` / `.read(file)` / `.write(file, textOrObject)` | text files in the add-on's own folder |
 | `ophan.openWindow()` | opens `view`, returns `{ frame, send(data), close() }`. The page receives `message` events and answers with `parent.postMessage(data, '*')`, which arrives in `ophan.onMessage(fn)` |
 | `ophan.viewer`, `ophan.Cesium`, `ophan.render()` | the CesiumJS map itself, for lines and areas. Call `render()` after changes |
-| `ophan.layers`, `await ophan.use('control.js')` | all layers as Ophan uses them, and any of Ophan's own browser modules. Both can change with updates, so prefer the calls above |
-| `ophan.onStop(fn)` | clean up when the add-on is switched off. Required for everything you put on the map or page yourself |
+| `ophan.layers`, `await ophan.use('control.js')` | all layers as Ophan uses them, and any of Ophan's own browser modules. Both can change with updates |
+| `ophan.onStop(fn)` | clean up when the add-on is switched off, for everything you put on the map or page yourself |
 
 Useful addresses for `ophan.api`:
 
@@ -116,13 +116,12 @@ Useful addresses for `ophan.api`:
 - `/api/elevation?pts=lat,lon;lat,lon`, `/api/sea/route?flat=&flon=&tlat=&tlon=`
 - `/api/ai/chat` with `{ messages: [{ role: 'user', content: '…' }] }` asks the AI model that is set up in Ophan
 
-Stored keys cannot be read by anyone, not even by Ophan's own pages.
+Keys saved in Ophan's settings are encrypted and only Ophan's server uses them. An add-on that needs a key brings its own.
 
 ## Check before you say it is done
 
 1. The folder lies directly next to this file and contains `programm.json` (valid JSON) and `main.js`.
-2. `main.js` has `export default function (ophan)`, calls `ophan.addLayer`, and `load` returns points with `id`, `lat`, `lon`.
+2. `main.js` has `export default function (ophan)`, and if it has a layer, `load` returns points with `id`, `lat`, `lon`.
 3. You really requested the address once and the field names are right.
-4. Nothing outside the add-on's folder has changed.
 
 Then tell the user: **in Ophan, gear icon → Add-ons → Reload (round arrow)**. The add-on then stands in the sidebar under "Add-ons". Errors show up in the same place in the settings.

@@ -60,7 +60,10 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
     signal: AbortSignal.timeout(timeout),
     headers: { 'User-Agent': `Ophan/0.9${contact}`, ...headers },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const s = Number(res.headers.get('x-rate-limit-retry-after-seconds') ?? res.headers.get('retry-after'));
+    throw Object.assign(new Error(`HTTP ${res.status}`), s > 0 && { retry: Math.min(s, 86400) * 1000 });
+  }
   if (type === 'json') return res.json();
   if (type === 'buffer') return Buffer.from(await res.arrayBuffer());
   return res.text();
@@ -82,7 +85,7 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000 } = {
   }
   const now = Date.now();
   if (e.value !== undefined && now - e.time < ttl) return e;
-  if (now - e.failed < retry) {
+  if (now - e.failed < Math.max(retry, e.error?.retry ?? 0)) {
     if (e.value !== undefined) return e;
     throw e.error;
   }

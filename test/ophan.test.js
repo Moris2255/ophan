@@ -18,10 +18,13 @@ globalThis.document = {};
 
 const util = await import('../server/util.js');
 const { normalize } = await import('../server/sources/flights.js');
+const { Sky, TILES } = await import('../server/sources/flights-sky.js');
 const { parse } = await import('../server/sources/satellites.js');
 const { mergeTrips, saneLine, tripFromLeg, joinSegs } = await import('../server/sources/trains.js');
 const { parseNz, parse511, withoutDoubles } = await import('../server/sources/cameras.js');
 const { atPlaces, parseRivers, parseVolcanoes } = await import('../server/sources/cameras-usa.js');
+const { parseKeelung, parseTaiwan, roadName } = await import('../server/sources/cameras-taiwan.js');
+const { Frames } = await import('../web/js/ui/mjpeg.js');
 const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
 const ships = await import('../server/sources/ships.js');
@@ -135,6 +138,46 @@ test('Kameras USA: Blickrichtungen an einem Ort, nichts doppelt, nichts Veraltet
   assert.deepEqual(parseVolcanoes([v, { ...v, lastImageTimestamp: 1 }], now).map((c) => c?.place ?? null), ['Kilauea, USA', null]);
   const at = (g, url) => ({ g, images: [{ url }] });
   assert.equal(withoutDoubles([at('seattle', 'u1'), at('wsdot', 'u1'), at('wsdot', 'u2')]).length, 2);
+});
+
+test('Kameras Taiwan: Liste, Namen und Streams', () => {
+  assert.deepEqual(['台62線', '台9丁線', '國道1號', '172', '中山路'].map((n) => roadName(n, '9K+020')), ['Highway 62, km 9.0', 'Highway 9D, km 9.0', 'Freeway 1, km 9.0', 'County road 172, km 9.0', '中山路, km 9.0']);
+  const one = (id, url) => `<CCTV><CCTVID>${id}</CCTVID><VideoStreamURL>${url}</VideoStreamURL><PositionLon>121.7</PositionLon><PositionLat>25.1</PositionLat><RoadName>台62線</RoadName><LocationMile>+0</LocationMile></CCTV>`;
+  const l = parseTaiwan(`<CCTVs>${one('a', 'https://x.test/a')}${one('a', 'https://x.test/a')}${one('b', 'http://x.test/b')}</CCTVs>`);
+  assert.deepEqual(l.map((c) => c && [c.id, c.name, c.lat, c.feed]), [['taiwan-a', 'Highway 62', 25.1, 'mjpeg'], null, null]);
+  assert.equal(parseKeelung('\uFEFFCCTVID,VideoStreamURL,PositionLon,PositionLat,SurveillanceDescription,RoadName\r\nT1,https://x.test/1,121.7,25.1,Hafen,Weg')[0].name, 'Hafen');
+});
+
+test('Flüge weltweit: volle Gebiete zuerst, Änderungen und gelandete Flugzeuge', () => {
+  const now = 1e12, s = new Sky([[50, 10, 5], [40, -74, 900], [0, 0, 0]]), f = (id, lat, lon, t = now, src = 'adsb.fi') => ({ id, lat, lon, t, src });
+  assert.equal(s.next(now).lon, -74);
+  s.area(s.tiles[1], [f('a', 40, -74), f('b', 41, -75)], now);
+  assert.equal(s.next(now).lat, 50);
+  s.missed(s.tiles[0], now); s.area(s.tiles[2], [], now);
+  assert.equal(s.filling, false);
+  assert.equal(s.next(now), null);
+  s.take([f('os', 40, -73, now, 'OpenSky'), f('alt', 1, 1, now - 21 * 60e3)], now + 1);
+  assert.deepEqual(s.since(0, now + 2).list.map((x) => x.id), ['a', 'b', 'os']);
+  const later = now + 120e3;
+  assert.equal(s.next(later).lat, 50);
+  s.area(s.tiles[1], [f('a', 40.1, -74, later)], later);
+  const d = s.since(now + 2, later);
+  assert.deepEqual([d.list.map((x) => x.id), d.gone], [['a'], ['b']]);
+  const copy = new Sky([[50, 10, 5], [40, -74, 900], [0, 0, 0]]);
+  copy.unpack(JSON.parse(JSON.stringify(s.pack())), later);
+  assert.equal(copy.planes.size, 2);
+  assert.equal(s.since(0, later + 30 * 60e3).list.length, 0);
+  assert.ok(TILES.length > 100 && TILES.every(([a, b, n]) => Math.abs(a) < 80 && Math.abs(b) <= 180 && n >= 0));
+});
+
+test('Bilderstrom: zerteilte Bilder werden wieder ganz, Rest bleibt liegen', () => {
+  const jpg = (n) => [0xff, 0xd8, 0xff, n, 0xff, 0x00, n, 0xff, 0xd9], text = [...Buffer.from('--x\r\nContent-Type: image/jpeg\r\n\r\n')];
+  const all = Uint8Array.from([1, 2, 3].flatMap((n) => [...text, ...jpg(n)]).concat(text, 0xff, 0xd8, 0xff));
+  for (const size of [1, 2, 3, 7, 50, 1000]) {
+    const f = new Frames(), out = [];
+    for (let i = 0; i < all.length; i += size) out.push(...f.push(all.slice(i, i + size)));
+    assert.deepEqual(out.map((x) => [...x]), [1, 2, 3].map(jpg), `Stücke zu ${size}`);
+  }
 });
 
 test('Geometrie: Strecke, Richtung und gepackte Linien', () => {

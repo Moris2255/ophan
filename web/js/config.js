@@ -68,7 +68,7 @@ export const CONFIG = {
     trainsCity: 150_000,
   },
 
-  poll: { flightsWorld: 60_000, flightsNear: 6_000, ships: 20_000, trainsGps: 20_000, trainsView: 60_000 },
+  poll: { flightsWorld: 4_000, flightsNear: 6_000, ships: 20_000, trainsGps: 20_000, trainsView: 60_000 },
 
   maxLabels: 150,
 };

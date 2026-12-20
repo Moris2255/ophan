@@ -17,9 +17,10 @@ export const refreshAlerts = () => recheck();
 
 let local = store.get('alerts.local', []).filter((a) => Date.now() - a.t < 6 * 3600e3);
 const lastKey = new Map();
-export function pushAlert({ key, title, text = '', lat, lon, link, by = '' }) {
+export function pushAlert({ key, again = 30, title, text = '', lat, lon, link, by = '' }) {
+  const now = Date.now();
   key = String(key ?? `${title}|${text}`);
-  if (Date.now() - (lastKey.get(key) ?? 0) < 30 * 60e3) return false;
+  if (now - (lastKey.get(key) ?? 0) < again * 60e3) return false;
   lastKey.set(key, Date.now());
   const a = { id: `m-${key}-${Date.now()}`, kind: 'mod', level: 'watch', t: Date.now(), title: String(title).slice(0, 120), text: String(text).slice(0, 300), by: String(by).slice(0, 60),
     lat: Number.isFinite(+lat) && lat !== null ? +lat : undefined, lon: Number.isFinite(+lon) && lon !== null ? +lon : undefined, link: /^https:\/\//.test(link ?? '') ? link : undefined };

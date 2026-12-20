@@ -107,7 +107,7 @@ function toolkit(p, undo) {
     every(seconds, fn) {
       const tick = async () => { try { await fn(); } catch (err) { console.error(`Program ${p.name}:`, err); setTimeout(() => { throw err; }); } };
       tick();
-      const id = setInterval(tick, Math.max(15, Number(seconds) || 60) * 1000);
+      const id = setInterval(tick, Math.max(0.05, Number(seconds) || 60) * 1000);
       undo.push(() => clearInterval(id));
       return () => clearInterval(id);
     },

@@ -1,5 +1,6 @@
 import { cached, get, report } from '../util.js';
 import * as watch from '../watch.js';
+import { turn } from './flights.js';
 
 report('squawk', { name: 'adsb.fi (emergency codes)', what: 'Aircraft squawking 7500, 7600 or 7700', every: 'every minute', link: 'https://adsb.fi' });
 report('usgs', { name: 'USGS Earthquakes', what: 'Earthquakes from magnitude 5', every: 'every 5 min', link: 'https://earthquake.usgs.gov' });
@@ -29,6 +30,7 @@ async function squawks() {
     for (const code of Object.keys(SQUAWKS)) {
       let d = null;
       for (const url of [`https://opendata.adsb.fi/api/v2/sqk/${code}`, `https://api.adsb.lol/v2/sqk/${code}`]) {
+        if (url.includes('adsb.fi')) await turn();
         try { d = await get(url, { timeout: 10000 }); if (d?.ac) break; } catch {}
       }
       if (!d?.ac) throw new Error('no response');

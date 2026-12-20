@@ -23,18 +23,18 @@ class Flights extends Layer {
   }
 
   start() {
-    let worldTime = 0;
+    let since = 0;
     poll(this, CONFIG.poll.flightsWorld, async () => {
-      const d = await api('/api/flights/world');
-      if (d.time === worldTime) return this.expire();
-      worldTime = d.time;
+      const d = await api(`/api/flights/world?since=${since}&on=${+this.on}`);
+      since = d.time;
       const now = Date.now();
+      for (const id of d.gone) if (now - (this.items.get(id)?.t ?? now) > 60e3) this.remove(id);
       for (const f of d.list) {
         const old = this.items.get(f.id);
-        if (now - f.t < MAX_AGE && (!old || old.t < f.t)) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air', src: 'OpenSky' });
+        if (now - f.t < MAX_AGE && (!old || old.t < f.t)) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air' });
       }
       this.expire();
-    });
+    }, { always: true });
 
     poll(this, CONFIG.poll.flightsNear, async () => {
       const v = getView();
@@ -44,7 +44,7 @@ class Flights extends Layer {
       for (const f of d.list) {
         ids.add(f.id);
         const old = this.items.get(f.id);
-        if (!old || old.t < f.t) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air', src: 'adsb.lol' });
+        if (!old || old.t < f.t) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air' });
       }
       const now = Date.now();
       for (const it of this.items.values()) {
@@ -143,7 +143,7 @@ export const FLIGHT_FACETS = [
 ];
 
 export default new Flights({
-  id: 'flights', name: t('Flights'), icon: 'plane', sources: ['opensky', 'adsb', 'aircraft-db'], facets: FLIGHT_FACETS, quick: 'kind', size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
+  id: 'flights', name: t('Flights'), icon: 'plane', sources: ['adsb', 'opensky', 'aircraft-db'], facets: FLIGHT_FACETS, quick: 'kind', size: CONFIG.size.flights, labelDistance: 350_000, focus: 60_000,
   groups: [
     { id: 'air', name: t('Airborne'), color: CONFIG.colors.flights, image: arrow('plane', CONFIG.colors.flights) },
     { id: 'ground', name: t('On the ground'), color: CONFIG.colors.flightsGround, image: arrow('plane', CONFIG.colors.flightsGround) },

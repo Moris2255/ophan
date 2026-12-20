@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cached, get, report, settings } from '../util.js';
 import { cam, facing, https, m3u8, pool } from './camera-base.js';
 import { buoys, illinois, kentucky, michigan, northdakota, oregon, rivers, texas, volcanoes, wsdot } from './cameras-usa.js';
+import { taiwan } from './cameras-taiwan.js';
 
 export { facing };
 
@@ -242,12 +243,12 @@ const SITES_511 = [
   ['newyork', 'New York 511', '511ny.org', 'New York'],
   ['georgia', 'Georgia 511', '511ga.org', 'Georgia'],
   ['arizona', 'Arizona 511', 'az511.gov', 'Arizona'],
-  ['nevada', 'Nevada 511', 'www.nvroads.com', 'Nevada'],
+  ['nevada', 'Nevada 511 (live video)', 'www.nvroads.com', 'Nevada'],
   ['utah', 'Utah 511', 'udottraffic.utah.gov', 'Utah'],
   ['wisconsin', 'Wisconsin 511', '511wi.gov', 'Wisconsin'],
   ['alaska', 'Alaska 511', '511.alaska.gov', 'Alaska'],
   ['idaho', 'Idaho 511', '511.idaho.gov', 'Idaho'],
-  ['louisiana', 'Louisiana 511', '511la.org', 'Louisiana'],
+  ['louisiana', 'Louisiana 511 (live video)', '511la.org', 'Louisiana'],
   ['connecticut', 'Connecticut (CTroads)', 'ctroads.org', 'Connecticut'],
   ['northcarolina', 'North Carolina (DriveNC)', 'www.drivenc.gov', 'North Carolina'],
 ];
@@ -268,6 +269,7 @@ const SOURCES = [
   ['iowa', 'Iowa (Iowa DOT)', iowa, 'https://511ia.org/'],
   ['delaware', 'Delaware (DelDOT)', delaware, 'https://deldot.gov/'],
   ['seattle', 'Seattle (SDOT)', seattle, 'https://web.seattle.gov/travelers/'],
+  ['taiwan', 'Taiwan (Highway Bureau, live video)', taiwan, 'https://168.thb.gov.tw/'],
   ['wsdot', 'Washington State (WSDOT)', wsdot, 'https://wsdot.com/travel/real-time/'],
   ['oregon', 'Oregon (TripCheck)', oregon, 'https://www.tripcheck.com/'],
   ['illinois', 'Illinois (Travel Midwest)', illinois, 'https://www.travelmidwest.com/'],

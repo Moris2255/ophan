@@ -3,6 +3,7 @@ import { clock, h } from '../util.js';
 import { createVision } from '../vision/vision.js';
 import { createRoadMap } from './roadmap.js';
 import { entry as entryOf } from './menu.js';
+import { Mjpeg } from './mjpeg.js';
 import { t } from '../i18n.js';
 
 const via = (m, url) => (m.analyse || m.proxy ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
@@ -10,7 +11,7 @@ const parked = new Map();
 function park(id, x) {
   take(id)?.drop();
   x.drop = () => { x.hls?.destroy(); x.video.pause(); x.video.removeAttribute('src'); };
-  x.timer = setTimeout(() => { if (parked.get(id) === x) parked.delete(id); x.drop(); }, 5000);
+  x.timer = setTimeout(() => { if (parked.get(id) === x) parked.delete(id); x.drop(); }, x.hls instanceof Mjpeg ? 1500 : 5000);
   parked.set(id, x);
 }
 function take(id, url) {
@@ -89,7 +90,7 @@ export function createMedia(m) {
     if (v.kind === 'video') { if (!had) video.src = via(m, v.url); video.onerror = () => fail(v); if (had) resume(video); return; }
     if (had) hls = had.hls;
     else {
-      const { default: Hls } = await import('/vendor/hls/hls.light.min.mjs');
+      const { default: Hls } = m.feed === 'mjpeg' ? { default: Mjpeg } : await import('/vendor/hls/hls.light.min.mjs');
       if (current !== i || !stage.contains(video)) return;
       hls = new Hls({ maxBufferLength: 15 });
     }

@@ -221,11 +221,11 @@ export function placeLabels(layers, view) {
   for (const l of layers) if (l.labels) l.updateLabels(view, free);
 }
 
-export function poll(layer, ms, fn) {
-  let busy = false, last = 0;
+export function poll(layer, ms, fn, { always = false } = {}) {
+  let busy = false, last = 0, first = true;
   const run = async () => {
-    if (busy || !layer.on || document.hidden) return;
-    busy = true; last = Date.now();
+    if (busy || document.hidden || !(layer.on || first || always)) return;
+    busy = true; last = Date.now(); first = false;
     try { await fn(); layer.error = null; } catch (err) { layer.error = err.message; }
     layer.loaded = true;
     busy = false;

@@ -113,8 +113,8 @@ export async function frame(req, res, raw) {
     up = await fetch(url, { signal: ac.signal, headers: { 'User-Agent': 'Ophan/0.9', 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) } });
   } catch (err) { clearTimeout(timer); throw Object.assign(new Error(ac.signal.aborted ? 'Camera: no answer' : `Camera: ${err.message}`), { code: 504 }); }
   const type = up.headers.get('content-type') || '';
-  if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl/i.test(type)) throw Object.assign(new Error(`Camera: HTTP ${up.status}`), { code: up.status === 404 ? 404 : 502 });
-  const head = { 'Content-Type': type, 'Cache-Control': 'no-store' };
+  if (!up.ok || !/^(image|video)\/|octet-stream|mpegurl|x-mixed-replace/i.test(type)) throw Object.assign(new Error(`Camera: HTTP ${up.status}`), { code: up.status === 404 ? 404 : 502 });
+  const head = { 'Content-Type': /x-mixed-replace/i.test(type) ? 'application/octet-stream' : type, 'Cache-Control': 'no-store' };
   if (/mpegurl/i.test(type)) {
     const text = rewritePlaylist(await up.text().finally(() => clearTimeout(timer)), url);
     res.writeHead(200, { ...head, 'Content-Length': Buffer.byteLength(text) });

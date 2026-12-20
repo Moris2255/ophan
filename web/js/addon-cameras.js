@@ -1,6 +1,7 @@
 import cameras, { nearCameras, usable } from './layers/cameras.js';
 import { select } from './selection.js';
 import { detectImage, engine, menuExtras } from './vision/vision.js';
+import { Mjpeg } from './ui/mjpeg.js';
 import { h } from './util.js';
 
 const via = (url) => `/api/vision/frame?url=${encodeURIComponent(url)}`;
@@ -22,9 +23,9 @@ async function video(cam) {
     el.addEventListener('loadeddata', () => ok(), { once: true });
     el.addEventListener('error', () => no(new Error('camera video does not play')), { once: true });
     if (!it.stream) { el.src = via(url); return; }
-    import('/vendor/hls/hls.light.min.mjs').then(({ default: Hls }) => {
+    (it.feed === 'mjpeg' ? Promise.resolve({ default: Mjpeg }) : import('/vendor/hls/hls.light.min.mjs')).then(({ default: Hls }) => {
       hls = new Hls({ maxBufferLength: 15 });
-      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) no(new Error(`camera video: ${d.details}`)); });
+      hls.on('hlsError', (_, d) => { if (d.fatal) no(new Error(`camera video: ${d.details}`)); });
       hls.loadSource(via(url));
       hls.attachMedia(el);
     }).catch(no);
@@ -53,7 +54,7 @@ async function frame(cam) {
 const isCam = (x) => typeof x === 'string' || typeof x === 'number' || (x?.id != null && !(x instanceof Element));
 export const cameraTools = (undo) => ({
   all: () => [...cameras.items.values()].filter(usable).map(show),
-  near: (lat, lon, { count = 10, km = 60 } = {}) => nearCameras(lat, lon, count, null, km).map(({ cam, m }) => ({ ...show(cam), distance: m })),
+  near: (lat, lon, { count = 10, km = 60 } = {}) => nearCameras(lat, lon, count, null, km, true).map(({ cam, m }) => ({ ...show(cam), distance: m })),
   get: (id) => show(given(id)),
   open: (cam) => select(cameras, given(cam)),
   frame,

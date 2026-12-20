@@ -84,7 +84,7 @@ async function places(url) {
 }
 
 const API = {
-  '/api/flights/world': () => flights.world(),
+  '/api/flights/world': (u) => flights.world(Number(u.searchParams.get('since')) || 0, u.searchParams.get('on') !== '0'),
   '/api/flights/near': (u) => flights.near(num(u, 'lat'), num(u, 'lon'), num(u, 'r')),
   '/api/flights/info': (u) => flights.info(word(u, 'hex'), word(u, 'cs')),
   '/api/ships': () => ships.ships(),

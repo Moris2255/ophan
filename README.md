@@ -17,7 +17,7 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Flights:** live aircraft worldwide. Filter by kind (passenger, cargo, business jet, helicopter, military …), airline, manufacturer, model, size, altitude and country. Most common models come with a scale drawing from above and from the side.
 - **Ships, trains and buses:** vessels from AIS. Trains in Finland, the US and Canada by GPS, most other trains and buses calculated from timetables and live delays.
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
-- **Public cameras:** thousands of cameras published by road authorities and operators. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
+- **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
 - **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar and the weather at any spot.
 - **Earth data:** NASA and EUMETSAT satellite imagery, such as clouds, night lights, fires, snow and sea temperature.
 - **AI analyst:** ask the map in plain language ("What is flying over Berlin right now?", "Show only Lufthansa"). It runs locally with Qwen 4 through llama.cpp. When it researches a topic, it searches the web.

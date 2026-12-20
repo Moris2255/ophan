@@ -376,11 +376,11 @@ const MOD_API = `MOD API (main.js is an ES module, browser JavaScript, no import
 export default function (ophan) {
   ophan.addLayer({ name, icon, color: '#hex', every: seconds, load: async () => [{ id, lat, lon, name, alt, size, group, info: {key: value}, link }] , groups: [{ id, name, color }] }) // own points on the map, user can switch the layer on/off
   ophan.addButton({ icon, title, onclick }) // a button in the map toolbar for things done on demand
-  ophan.every(seconds, async () => {}) // runs now and then every N seconds (min 15), for checks
+  ophan.every(seconds, async () => {}) // runs now and then every N seconds , for checks
   ophan.notify(title, text, { key, lat, lon }) // notification under the bell + Windows notification. Same key only once per 30 min, so use a key per event
-  ophan.items('flights' | 'ships' | 'trains' | 'satellites' | 'cameras') // objects Ophan has loaded now. only near the current view! flights: cs (callsign), reg, type, desc, alt (m), gs (m/s), sq; ships: name, sog; trains: name, mode, live, segs[{from,to,dep,arr,sArr}] (delay = arr - sArr in ms)
+  ophan.items('flights' | 'ships' | 'trains' | 'satellites' | 'cameras') // objects Ophan has loaded now. trains only near the current view! flights: cs (callsign), reg, type, desc, alt (m), gs (m/s), sq; ships: name, sog; trains: name, mode, live, segs[{from,to,dep,arr,sArr}] (delay = arr - sArr in ms)
   await ophan.api(path) // Ophan data anywhere, independent of the view:
-    '/api/flights/near?lat=..&lon=..&r=nautical_miles' -> {list:[flight]} live, '/api/flights/world' -> {list} all flights (15 min old),
+    '/api/flights/near?lat=..&lon=..&r=nautical_miles' -> {list:[flight]} live, '/api/flights/world' -> {list} all flights (a few minutes old),
     '/api/trains/view?w=..&s=..&e=..&n=..&level=near' -> {list:[{name:'U2', mode:'SUBWAY', live, segs:[{from, to, dep, arr, sArr}]}]} (times in ms, small box around a city),
     '/api/ships' -> {list}, '/api/alerts' -> {list}, '/api/weather?lat=..&lon=..', '/api/places?q=name' -> [{name, lat, lon}]
   await ophan.fetch(url) // JSON from any public internet address

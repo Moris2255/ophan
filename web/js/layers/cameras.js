@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { tile } from '../symbols.js';
-import { api, coord, distance } from '../util.js';
+import { api, coord, distance, store } from '../util.js';
 import { Layer, poll } from './layer.js';
 import { t } from '../i18n.js';
 
@@ -15,6 +15,8 @@ class Cameras extends Layer {
     });
   }
   async load(it) { if (it.lookup) it.images = (await api(`/api/cameras/lookup?id=${it.id}`)).images; }
+  passes(it, except) { return it === this.pinned || super.passes(it, except); }
+  reveal(it) { this.pinned = it; super.reveal(it); it.mark.show = this.visible(it); }
   searchText(it) { return `${it.name} ${it.place}`; }
   details(it) {
     return {
@@ -42,7 +44,7 @@ export function kindsOf(it) {
 }
 export const CAMERA_FACETS = [
   { id: 'kind', name: t('Kind'), get: kindsOf },
-  { id: 'video', name: t('Picture'), get: (it) => (it.stream ? t('Live video') : it.video ? t('Short clips') : t('Still images')) },
+  { id: 'video', name: t('Picture'), show: t, get: (it) => (it.stream ? ['Moving', 'Live video'] : it.video ? ['Moving', 'Short clips'] : 'Still images') },
   { id: 'place', name: t('Place'), get: (it) => it.place?.split(', ').filter(Boolean) },
 ];
 
@@ -51,7 +53,7 @@ const GROUPS = [
   ['windy', t('Webcams worldwide (Windy)')],
   ['california', t('California (live video)')], ['london', t('London (video)')], ['finland', t('Finland')], ['iceland', t('Iceland')],
   ['canada', t('British Columbia')], ['hongkong', t('Hong Kong')], ['newzealand', t('New Zealand')], ['singapore', t('Singapore')],
-  ['iowa', t('Iowa (live video)')], ['delaware', t('Delaware (live video)')], ['seattle', t('Seattle')],
+  ['taiwan', t('Taiwan (live video)')], ['iowa', t('Iowa (live video)')], ['delaware', t('Delaware (live video)')], ['seattle', t('Seattle')],
   ['sweden', t('Sweden')], ['nsw', t('New South Wales')], ['wsdot', t('Washington State')], ['ohio', t('Ohio')],
   ['oregon', 'Oregon'], ['illinois', 'Illinois'], ['michigan', 'Michigan'], ['kentucky', 'Kentucky'], ['texas', 'Texas'], ['northdakota', 'North Dakota'],
   ['rivers', t('US rivers')], ['volcanoes', t('US volcanoes')], ['buoys', t('Ocean buoys')],
@@ -67,18 +69,18 @@ export function nearestCamera(lat, lon, maxKm = 3) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
   for (const c of layer.items.values()) {
     if (Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
-    if (!layer.groups.get(c.g).on || !usable(c)) continue;
+    if (!layer.groups.get(c.g).on || !usable(c) || !layer.passes(c)) continue;
     const d = distance(lat, lon, c.lat, c.lon);
     if (d < bestD) { bestD = d; best = c; }
   }
   return best && { cam: best, m: Math.round(bestD) };
 }
 
-export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
+export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60, all = false) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180))), out = [];
   for (const c of cameras.items.values()) {
     if (c === not || Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
-    if (!cameras.groups.get(c.g).on || !usable(c)) continue;
+    if (!cameras.groups.get(c.g).on || !usable(c) || !(all || cameras.passes(c))) continue;
     const m = distance(lat, lon, c.lat, c.lon);
     if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
   }
@@ -87,6 +89,11 @@ export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60) {
   return (not?.stream || not?.video) && live.length ? [...live, ...out.filter((x) => !live.includes(x))].slice(0, n) : out.slice(0, n);
 }
 
+if (!store.get('cam.moving', false)) {
+  const was = store.get('layer.cameras', {});
+  store.set('layer.cameras', { ...was, filter: { ...was.filter, video: ['Moving'] } });
+  store.set('cam.moving', true);
+}
 const cameras = new Cameras({
   id: 'cameras', name: t('Public cameras'), icon: 'cctv', facets: CAMERA_FACETS, quick: 'video', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
   sources: GROUPS.map(([id]) => `cam-${id}`),
