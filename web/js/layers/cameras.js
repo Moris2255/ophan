@@ -11,7 +11,7 @@ class Cameras extends Layer {
       for (const c of d.list) { ids.add(c.id); this.put(c.id, c); }
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       clearTimeout(this.again);
-      if (d.loading) this.again = setTimeout(() => this.reload(), 30000);
+      if (d.loading || d.failed) this.again = setTimeout(() => this.reload(), d.loading ? 30000 : 6 * 60e3);
     });
   }
   async load(it) { if (it.lookup) it.images = (await api(`/api/cameras/lookup?id=${it.id}`)).images; }
@@ -27,7 +27,7 @@ class Cameras extends Layer {
   }
 }
 
-const WINDY_KIND = { traffic: 'Road / traffic', city: 'City', square: 'City', building: 'City', beach: 'Beach', coast: 'Beach', mountain: 'Mountain', forest: 'Landscape', landscape: 'Landscape', meteo: 'Weather', airport: 'Airport', harbor: 'Harbor / port', marina: 'Harbor / port', lake: 'Lake / river', river: 'Lake / river', sportArea: 'Sports', resort: 'Resort', camping: 'Resort', island: 'Beach', golf: 'Sports', village: 'City', park: 'Landscape', water: 'Lake / river', indoor: 'Indoor', underwater: 'Underwater', animals: 'Animals', bridge: 'Bridge', observatory: 'Weather', pool: 'Sports' };
+const WINDY_KIND = { traffic: 'Road / traffic', city: 'City', square: 'City', building: 'City', beach: 'Beach', coast: 'Beach', mountain: 'Mountain', forest: 'Landscape', landscape: 'Landscape', meteo: 'Weather', airport: 'Airport', harbor: 'Harbor / port', marina: 'Harbor / port', lake: 'Lake / river', river: 'Lake / river', sportArea: 'Sports', resort: 'Resort', camping: 'Resort', island: 'Beach', golf: 'Sports', village: 'City', park: 'Landscape', water: 'Lake / river', indoor: 'Indoor', underwater: 'Underwater', animals: 'Animals', bridge: 'Bridge', observatory: 'Weather', pool: 'Sports', volcano: 'Volcano', sea: 'Sea' };
 export function kindsOf(it) {
   if (it.cats?.length) return [...new Set(it.cats.map((c) => WINDY_KIND[c]).filter(Boolean))].map((k) => t(k));
   const n = `${it.name} ${it.place}`;
@@ -53,9 +53,11 @@ const GROUPS = [
   ['canada', t('British Columbia')], ['hongkong', t('Hong Kong')], ['newzealand', t('New Zealand')], ['singapore', t('Singapore')],
   ['iowa', t('Iowa (live video)')], ['delaware', t('Delaware (live video)')], ['seattle', t('Seattle')],
   ['sweden', t('Sweden')], ['nsw', t('New South Wales')], ['wsdot', t('Washington State')], ['ohio', t('Ohio')],
+  ['oregon', 'Oregon'], ['illinois', 'Illinois'], ['michigan', 'Michigan'], ['kentucky', 'Kentucky'], ['texas', 'Texas'], ['northdakota', 'North Dakota'],
+  ['rivers', t('US rivers')], ['volcanoes', t('US volcanoes')], ['buoys', t('Ocean buoys')],
   ['ontario', 'Ontario'], ['alberta', 'Alberta'], ['newbrunswick', 'New Brunswick'], ['novascotia', 'Nova Scotia'], ['yukon', 'Yukon'],
   ['newyork', 'New York'], ['georgia', 'Georgia'], ['arizona', 'Arizona'], ['nevada', 'Nevada'], ['utah', 'Utah'], ['wisconsin', 'Wisconsin'],
-  ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'],
+  ['alaska', 'Alaska'], ['idaho', 'Idaho'], ['louisiana', 'Louisiana'], ['connecticut', 'Connecticut'], ['northcarolina', 'North Carolina'],
 ];
 const group = (id, name) => ({ id, name, color: CONFIG.colors.cameras, image });
 export const usable = (c) => !!(c.images.length || c.stream || c.video || c.lookup);

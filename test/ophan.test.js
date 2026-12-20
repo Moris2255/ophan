@@ -20,7 +20,8 @@ const util = await import('../server/util.js');
 const { normalize } = await import('../server/sources/flights.js');
 const { parse } = await import('../server/sources/satellites.js');
 const { mergeTrips, saneLine, tripFromLeg, joinSegs } = await import('../server/sources/trains.js');
-const { parseNz, parse511 } = await import('../server/sources/cameras.js');
+const { parseNz, parse511, withoutDoubles } = await import('../server/sources/cameras.js');
+const { atPlaces, parseRivers, parseVolcanoes } = await import('../server/sources/cameras-usa.js');
 const programs = await import('../server/programs.js');
 const { start } = await import('../server/server.js');
 const ships = await import('../server/sources/ships.js');
@@ -121,6 +122,19 @@ test('Kameras 511: neues und altes Format, ohne Bild fällt raus', () => {
 test('Kameras Neuseeland: Position der Kamera, nicht die der Strecke', () => {
   const [c] = parseNz('<camera><id>7</id><journey><latitude>-1</latitude></journey><imageUrl>/camera/7.jpg</imageUrl><latitude>-43.5</latitude><longitude>172.6</longitude><name>A &amp; B</name><offline>false</offline></camera>');
   assert.deepEqual([c.lat, c.lon, c.name, c.images[0].url], [-43.5, 172.6, 'A & B', 'https://trafficnz.info/camera/7.jpg']);
+});
+
+test('Kameras USA: Blickrichtungen an einem Ort, nichts doppelt, nichts Veraltetes', () => {
+  const rows = [['a', 'N', 'n.jpg'], ['a', 'E', 'e.jpg'], ['a', 'E', 'e.jpg'], ['b', 'W', 'w.jpg', 42], ['b', 'W', 'x.jpg', 43]];
+  const list = atPlaces('illinois', rows, ([id, d, f, lat = 41]) => ({ id, name: `I-90 ${id}`, lat, lon: -87, url: `https://x.test/${f}`, label: d === 'N' ? 'North' : d === 'E' ? 'East' : 'West', rest: { place: 'Illinois' } }));
+  assert.deepEqual(list.map((c) => [c.id, c.images.map((i) => i.label), c.facing]), [['illinois-a', ['North', 'East'], undefined], ['illinois-b', ['West'], 270]]);
+  const now = Date.parse('2026-12-20T12:00:00Z'), river = { camId: 'IL_X', camName: 'X', lat: '39.7', lng: '-89.7', stateAbrv: 'IL', newestImageDT: '2026-12-20T11:00:00Z', smallDir: 'https://usgs.test/720/IL_X/' };
+  const r = parseRivers([river, { ...river, hideCam: true }, { ...river, newestImageDT: '2026-11-01T00:00:00Z' }], now);
+  assert.deepEqual([r[0].place, r[0].images[0].url, r[1], r[2]], ['Illinois, USA', 'https://usgs.test/720/IL_X/IL_X_newest.jpg', null, null]);
+  const v = { webcamCode: 'k', webcamName: 'K', latitude: 19.4, longitude: -155.3, vName: 'Kilauea', lastImageTimestamp: now / 1000 - 60, currentImageUrl: 'https://usgs.test/k.jpg' };
+  assert.deepEqual(parseVolcanoes([v, { ...v, lastImageTimestamp: 1 }], now).map((c) => c?.place ?? null), ['Kilauea, USA', null]);
+  const at = (g, url) => ({ g, images: [{ url }] });
+  assert.equal(withoutDoubles([at('seattle', 'u1'), at('wsdot', 'u1'), at('wsdot', 'u2')]).length, 2);
 });
 
 test('Geometrie: Strecke, Richtung und gepackte Linien', () => {

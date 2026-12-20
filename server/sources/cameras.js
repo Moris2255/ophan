@@ -1,29 +1,16 @@
 import { createHash } from 'node:crypto';
 import { cached, get, report, settings } from '../util.js';
+import { cam, facing, https, m3u8, pool } from './camera-base.js';
+import { buoys, illinois, kentucky, michigan, northdakota, oregon, rivers, texas, volcanoes, wsdot } from './cameras-usa.js';
+
+export { facing };
 
 const key = (id) => settings.keys?.[id] || '';
-const https = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : undefined);
-const m3u8 = (u) => (https(u) && /\.m3u8(\?|$)/.test(u) ? u : undefined);
-async function pool(items, n, fn) {
-  const out = []; let i = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
-  return out;
-}
 async function post(url, body, headers = {}) {
   const res = await fetch(url, { method: 'POST', body, signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'Ophan/0.9', ...headers } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
-
-const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
-const WINDS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-export function facing(v) {
-  const s = String(v ?? '').trim().toUpperCase().replace(/^.*\bLOOKING\b/, 'FACING');
-  const short = /FACING/.test(s) ? [['NORTH', 'N'], ['SOUTH', 'S'], ['EAST', 'E'], ['WEST', 'W']].filter(([w]) => s.includes(w)).map((x) => x[1]).join('') : s;
-  const i = WINDS.indexOf(short);
-  return i < 0 ? undefined : i * 45;
-}
-const cam = (g, id, name, lat, lon, rest) => ({ id: `${g}-${id}`, g, name, lat: num(lat), lon: num(lon), images: [], ...rest });
 
 async function london() {
   return (await get('https://api.tfl.gov.uk/Place/Type/JamCam')).map((c) => {
@@ -228,14 +215,6 @@ async function nsw() {
   }));
 }
 
-async function wsdot() {
-  const d = await get(`https://wsdot.wa.gov/Traffic/api/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson?AccessCode=${encodeURIComponent(key('wsdot'))}`, { timeout: 60000 });
-  return d.map((c) => (c.IsActive === false ? null : cam('wsdot', c.CameraID, c.Title, c.CameraLocation?.Latitude, c.CameraLocation?.Longitude, {
-    place: `${c.CameraLocation?.RoadName ? `${c.CameraLocation.RoadName}, ` : ''}Washington`, refresh: 120, by: 'WSDOT',
-    images: https(c.ImageURL) ? [{ label: 'Image', url: c.ImageURL }] : [],
-  })));
-}
-
 async function ohio() {
   const d = await get(`https://publicapi.ohgo.com/api/v1/cameras?page-all=true&api-key=${encodeURIComponent(key('ohio'))}`, { timeout: 60000 });
   return (d.results ?? []).map((c) => cam('ohio', c.id, c.location || c.description, c.latitude, c.longitude, {
@@ -270,6 +249,7 @@ const SITES_511 = [
   ['idaho', 'Idaho 511', '511.idaho.gov', 'Idaho'],
   ['louisiana', 'Louisiana 511', '511la.org', 'Louisiana'],
   ['connecticut', 'Connecticut (CTroads)', 'ctroads.org', 'Connecticut'],
+  ['northcarolina', 'North Carolina (DriveNC)', 'www.drivenc.gov', 'North Carolina'],
 ];
 const site511 = ([id, name, host, place]) => async () => {
   const path = id === 'newyork' ? 'api/getcameras' : 'api/v2/get/cameras';
@@ -288,19 +268,33 @@ const SOURCES = [
   ['iowa', 'Iowa (Iowa DOT)', iowa, 'https://511ia.org/'],
   ['delaware', 'Delaware (DelDOT)', delaware, 'https://deldot.gov/'],
   ['seattle', 'Seattle (SDOT)', seattle, 'https://web.seattle.gov/travelers/'],
+  ['wsdot', 'Washington State (WSDOT)', wsdot, 'https://wsdot.com/travel/real-time/'],
+  ['oregon', 'Oregon (TripCheck)', oregon, 'https://www.tripcheck.com/'],
+  ['illinois', 'Illinois (Travel Midwest)', illinois, 'https://www.travelmidwest.com/'],
+  ['michigan', 'Michigan (MDOT)', michigan, 'https://mdotjboss.state.mi.us/MiDrive/map'],
+  ['kentucky', 'Kentucky (KYTC)', kentucky, 'https://goky.ky.gov/'],
+  ['texas', 'Texas (Austin, Arlington)', texas, 'https://data.austintexas.gov/'],
+  ['northdakota', 'North Dakota (NDDOT)', northdakota, 'https://travel.dot.nd.gov/'],
+  ['rivers', 'US rivers (USGS)', rivers, 'https://apps.usgs.gov/hivis/'],
+  ['volcanoes', 'US volcanoes (USGS)', volcanoes, 'https://volcview.wr.usgs.gov/ashcam-gui/'],
+  ['buoys', 'Ocean buoys (NOAA)', buoys, 'https://www.ndbc.noaa.gov/buoycams.shtml'],
   ['windy', 'Windy Webcams (worldwide)', windy, 'https://api.windy.com/webcams', { signup: 'https://api.windy.com/keys', site: 'api.windy.com', ttl: 7, v: 2 }],
   ['sweden', 'Sweden (Trafikverket)', sweden, 'https://api.trafikinfo.trafikverket.se/', { signup: 'https://api.trafikinfo.trafikverket.se/Account/Register', site: 'api.trafikinfo.trafikverket.se' }],
   ['nsw', 'New South Wales (Transport for NSW)', nsw, 'https://opendata.transport.nsw.gov.au/', { signup: 'https://opendata.transport.nsw.gov.au/user/register', site: 'opendata.transport.nsw.gov.au' }],
-  ['wsdot', 'Washington State (WSDOT)', wsdot, 'https://wsdot.wa.gov/traffic/api/', { signup: 'https://wsdot.wa.gov/traffic/api/', site: 'wsdot.wa.gov/traffic/api' }],
   ['ohio', 'Ohio (OHGO)', ohio, 'https://publicapi.ohgo.com/', { signup: 'https://publicapi.ohgo.com/accounts/registration', site: 'publicapi.ohgo.com' }],
-  ...SITES_511.map((x) => [x[0], x[1], site511(x), `https://${x[2]}/`, { signup: `https://${x[2]}/developers/doc`, site: `${x[2]}/developers` }]),
+  ...SITES_511.map((x) => [x[0], x[1], site511(x), `https://${x[2]}/`, x[0] === 'northcarolina' ? { signup: `https://${x[2]}/help/endpoint/cameras`, site: `${x[2]}/help` } : { signup: `https://${x[2]}/developers/doc`, site: `${x[2]}/developers` }]),
 ];
 for (const [id, name, , link, k] of SOURCES) report(`cam-${id}`, { name, what: 'Cameras', every: 'list daily, images live', link, ...(k && { needsKey: true, keyId: id, signup: k.signup, site: k.site, ok: null }) });
 export const SOURCE_IDS = SOURCES.map((x) => x[0]);
 export const KEY_SOURCES = SOURCES.filter((x) => x[4]).map((x) => x[0]);
 
+export function withoutDoubles(list) {
+  const seen = new Set(list.filter((c) => c.g === 'seattle').flatMap((c) => c.images.map((i) => i.url)));
+  return list.filter((c) => c.g !== 'wsdot' || !c.images.every((i) => seen.has(i.url)));
+}
+
 export async function cameras() {
-  let loading = false;
+  let loading = false, failed = false;
   const lists = await Promise.all(SOURCES.map(async ([id, , load, , k]) => {
     if (k && !key(id)) { report(`cam-${id}`, { ok: null, count: 0, last: null, error: null }); return []; }
     const tag = k ? `-${createHash('sha256').update(key(id)).digest('hex').slice(0, 8)}${k.v ? `-v${k.v}` : ''}` : '';
@@ -316,9 +310,10 @@ export async function cameras() {
       report(`cam-${id}`, { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
       return e.value;
     } catch (err) {
+      failed ||= !k;
       report(`cam-${id}`, { ok: false, error: k && /HTTP 40[013]/.test(err.message) ? 'Key not accepted' : err.message });
       return [];
     }
   }));
-  return { time: Date.now(), list: lists.flat(), loading };
+  return { time: Date.now(), list: withoutDoubles(lists.flat()), loading, failed };
 }

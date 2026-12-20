@@ -74,8 +74,9 @@ export function createMedia(m) {
     if (v.kind === 'image') {
       const img = h('img', { alt: v.label, referrerpolicy: 'no-referrer' });
       const load = () => { img.src = via(m, m.refresh ? fresh(v.url) : v.url); };
-      img.onload = () => { note.textContent = m.refresh ? t('Loaded at {time}, refreshes every {s} s', { time: clock(Date.now(), true), s: m.refresh }) : m.by ?? ''; };
-      img.onerror = () => { note.textContent = ''; if (stage.contains(img)) put(h('div', { class: 'empty' }, t('No image available right now'))); };
+      let misses = 0;
+      img.onload = () => { misses = 0; note.textContent = m.refresh ? t('Loaded at {time}, refreshes every {s} s', { time: clock(Date.now(), true), s: m.refresh }) : m.by ?? ''; };
+      img.onerror = () => { note.textContent = ''; if (stage.contains(img)) put(h('div', { class: 'empty' }, t('No image available right now'))); if (misses++ < 2) { clearTimeout(again); again = setTimeout(() => { if (current !== i) return; put(img); load(); }, 6000 * misses); } };
       put(img);
       load();
       if (m.refresh) timer = setInterval(() => { if (!document.hidden) { if (!stage.contains(img)) put(img); load(); } }, m.refresh * 1000);
