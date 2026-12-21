@@ -6,6 +6,7 @@ import { blueprint, facts } from './blueprint.js';
 import { createMedia } from './media.js';
 import cameras, { nearCameras, nearestCamera, usable } from '../layers/cameras.js';
 import { t } from '../i18n.js';
+import { isFavorite, toggleFavorite } from '../favorites.js';
 
 const $ = (id) => document.getElementById(id);
 let media = null, mediaKey = null;
@@ -58,6 +59,10 @@ function paint() {
   $('d-scroll').hidden = !it;
   $('d-tools').hidden = !it && !finding;
   $('d-fly').hidden = !it;
+  $('d-star').hidden = !it;
+  const fav = isFavorite(layer, it), favLabel = t(fav ? 'Remove from favorites' : 'Add to favorites');
+  $('d-star').setAttribute('aria-pressed', String(fav));
+  if ($('d-star').title !== favLabel) { $('d-star').title = favLabel; $('d-star').setAttribute('aria-label', favLabel); }
   $('d-what').textContent = t(!it && finding ? 'Find flights' : 'Selection');
   document.body.classList.toggle('has-details', !!it);
   if (!it) { media?.stop(); media = null; mediaKey = null; $('media-slot').replaceChildren(); return; }
@@ -127,7 +132,9 @@ function section(id) {
 export function initDetails() {
   const fly = iconButton('crosshair', t('Fly there'), () => { closeBig(); focus(); });
   fly.id = 'd-fly';
-  $('d-tools').append(fly, iconButton('x', t('Close'), () => { if (selection.it) clear(); else { finding = false; paint(); } }));
+  const star = iconButton('star', t('Add to favorites'), () => { if (selection.it) { toggleFavorite(selection.layer, selection.it); paint(); } });
+  star.id = 'd-star';
+  $('d-tools').append(star, fly, iconButton('x', t('Close'), () => { if (selection.it) clear(); else { finding = false; paint(); } }));
   addEventListener('ophan:find', () => { finding = true; clear(); setFold('details', false); paint(); });
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));

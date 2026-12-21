@@ -185,6 +185,13 @@ body.has-details.folded-details #fold-details { color: var(--accent); }
 .ov-row .count { flex: none; }
 .ov-row .sub { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--small); }
 button.ov-row:hover { background: var(--panel-3); }
+.ov-fav { position: relative; }
+.ov-fav.gone .ov-row .name { color: var(--muted); }
+.ov-unfav { position: absolute; right: -4px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; opacity: 0; }
+.ov-fav:hover .ov-unfav, .ov-unfav:focus-visible { opacity: 1; }
+.ov-fav:hover .ov-row .count { visibility: hidden; }
+#d-star[aria-pressed="true"] { color: var(--warn); }
+#d-star[aria-pressed="true"] svg { fill: currentColor; }
 
 #finder { padding: 8px; display: flex; flex-direction: column; gap: 4px; user-select: none; }
 #finder p { padding: 0 6px; font-size: var(--small); }
