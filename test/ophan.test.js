@@ -10,6 +10,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ophan-'));
 process.env.OPHAN_DATA = tmp;
 process.env.OPHAN_SETTINGS = path.join(tmp, 'einstellungen.json');
 process.env.OPHAN_PROGRAMS = path.join(tmp, 'Programme');
+process.env.OPHAN_CAPTURES = path.join(tmp, 'Aufnahmen');
 const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
 await new Promise((ok) => wss.once('listening', ok));
 process.env.AISSTREAM_URL = `ws://127.0.0.1:${wss.address().port}`;
@@ -465,4 +466,57 @@ test('Add-on guide: every named part, colour and module exists', () => {
     for (const [, name] of names.matchAll(/`([A-Za-z]+)[^`]*`/g)) { n++; assert.match(code, new RegExp(`export (async )?(function|const|let) ${name}\\b`), `${file}: ${name}`); }
   }
   assert.ok(n > 20);
+});
+
+test('Camera clips: the WebM file has head, cues that point at clusters, and the right length', async () => {
+  const { webm } = await import('../web/js/webm.js');
+  const frames = Array.from({ length: 45 }, (_, i) => ({ t: 5000 + i * 66.7, key: i % 15 === 0, data: Uint8Array.from([i, 1, 2, 3]) }));
+  const b = new Uint8Array(await webm(frames, { width: 640, height: 360 }).arrayBuffer());
+  const vint = (o) => { let n = 1; while (!(b[o] & (0x80 >> (n - 1)))) n++; let v = b[o] & (0xff >> n); for (let i = 1; i < n; i++) v = v * 256 + b[o + i]; return [v, n]; };
+  const id = (o) => { let n = 1; while (!(b[o] & (0x80 >> (n - 1)))) n++; let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[o + i]; return [v, n]; };
+  const kids = (from, to) => { const out = []; for (let o = from; o < to;) { const [i, a] = id(o), [s, c] = vint(o + a); out.push({ id: i, at: o, body: o + a + c, end: o + a + c + s }); o += a + c + s; } return out; };
+  const top = kids(0, b.length);
+  assert.deepEqual(top.map((x) => x.id), [0x1A45DFA3, 0x18538067]);
+  assert.equal(top[1].end, b.length);
+  const seg = kids(top[1].body, top[1].end);
+  assert.deepEqual(seg.slice(0, 3).map((x) => x.id), [0x1549A966, 0x1654AE6B, 0x1C53BB6B]);
+  const clusters = seg.filter((x) => x.id === 0x1F43B675);
+  assert.equal(clusters.length, 3);
+  const pos = kids(seg[2].body, seg[2].end).map((cue) => { const tp = kids(cue.body, cue.end).find((x) => x.id === 0xB7); const p = kids(tp.body, tp.end).find((x) => x.id === 0xF1); return kids(p.at, p.end)[0]; });
+  const value = (x) => { let v = 0; for (let o = x.body; o < x.end; o++) v = v * 256 + b[o]; return v; };
+  assert.deepEqual(pos.map((p) => top[1].body + value(p)), clusters.map((c) => c.at));
+  const dur = kids(seg[0].body, seg[0].end).find((x) => x.id === 0x4489);
+  assert.ok(Math.abs(new DataView(b.buffer, dur.body, 8).getFloat64(0) - 45 * 66.7) < 2);
+  const blocks = kids(clusters[1].body, clusters[1].end).filter((x) => x.id === 0xA3);
+  assert.equal(blocks.length, 15);
+  assert.equal(b[blocks[0].body + 3], 0x80);
+  assert.equal(b[blocks[1].body + 3], 0);
+});
+
+test('Camera captures: safe file names, saved next to each other, only from Ophan itself', async (t) => {
+  const captures = await import('../server/captures.js');
+  assert.equal(captures.cleanName('I-35 @ MM 134: "Nord"/Süd'), 'I-35 @ MM 134 Nord Süd');
+  assert.equal(captures.cleanName('..\\..\\Windows'), 'Windows');
+  assert.equal(captures.cleanName('...'), 'Camera');
+  assert.equal(captures.cleanName('CON'), 'Camera');
+  const opened = [];
+  const { server, port } = await start(0, { open: async (x) => { opened.push(x); return ''; } });
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${port}`;
+  const post = (p, body, origin = base) => new Promise((ok, no) => {
+    const r = http.request(`${base}${p}`, { method: 'POST', headers: { origin } }, (res) => { let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => ok({ status: res.statusCode, json: async () => JSON.parse(d) })); });
+    r.on('error', no); r.end(Buffer.from(body));
+  });
+  const put = (q, body, origin) => post(`/api/captures?${q}`, body, origin);
+  const a = await put('name=Cam%201&ext=png', new Uint8Array([1, 2, 3]));
+  assert.equal(a.status, 200);
+  assert.equal((await a.json()).file, 'Cam 1.png');
+  assert.equal((await (await put('name=Cam%201&ext=png', new Uint8Array([4]))).json()).file, 'Cam 1 (2).png');
+  assert.deepEqual([...fs.readFileSync(path.join(process.env.OPHAN_CAPTURES, 'Cam 1.png'))], [1, 2, 3]);
+  assert.equal((await put('name=x&ext=exe', new Uint8Array([1]))).status, 400);
+  assert.equal((await put('name=x&ext=png', new Uint8Array([1]), 'http://evil.example')).status, 403);
+  assert.equal((await put('name=leer&ext=webm', new Uint8Array(0))).status, 400);
+  assert.ok(!fs.existsSync(path.join(process.env.OPHAN_CAPTURES, 'leer.webm')));
+  assert.equal((await post('/api/captures/folder', '{}')).status, 200);
+  assert.deepEqual(opened, [process.env.OPHAN_CAPTURES]);
 });

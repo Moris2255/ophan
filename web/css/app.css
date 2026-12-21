@@ -229,6 +229,14 @@ section { border-bottom: 1px solid var(--bg); }
 .stage { min-height: 120px; display: grid; place-items: center; background: #000; }
 .stage img, .stage video { display: block; width: 100%; height: auto; }
 .enlarge { position: absolute; right: 6px; top: 6px; background: rgb(17 20 24 / .7); color: #fff; }
+.cap-tools { position: absolute; left: 6px; top: 6px; z-index: 2; display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity .15s; }
+.stage-wrap:hover .cap-tools, .lb-main:hover .cap-tools, .cap-tools.busy, .cap-tools:focus-within { opacity: 1; }
+.cap-tools .icon-btn, .cap-time, .cap-note { background: rgb(17 20 24 / .7); color: #fff; }
+.cap-tools .icon-btn.on { color: var(--bad); }
+.cap-tools .icon-btn.on svg { fill: currentColor; }
+.cap-time { padding: 3px 8px; border-radius: var(--radius); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.cap-note { border: 0; padding: 4px 10px; border-radius: var(--radius); font-size: var(--small); cursor: default; }
+.cap-note.link { cursor: pointer; text-decoration: underline; }
 .stage { position: relative; }
 .vision { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
 .cx { position: fixed; z-index: 70; min-width: 200px; max-width: 280px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); }

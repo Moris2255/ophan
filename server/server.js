@@ -21,6 +21,7 @@ import * as lock from './lock.js';
 import * as vision from './vision.js';
 import * as ai from './ai.js';
 import * as watch from './watch.js';
+import * as captures from './captures.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -197,6 +198,7 @@ async function handle(req, res) {
       if (url.pathname === '/' || url.pathname === '/index.html') { res.writeHead(302, { Location: lockPage, 'Cache-Control': 'no-store' }); return res.end(); }
     }
     if (!url.pathname.startsWith('/api/')) return servePage(res, decodeURIComponent(url.pathname));
+    if (req.method === 'POST' && url.pathname === '/api/captures') return send(res, 200, await captures.save(req, url));
     if (req.method === 'POST') {
       const body = await readBody(req, ['/api/ai/chat', '/api/ai/warm'].includes(url.pathname) ? 400_000 : url.pathname === '/api/mods' ? 80_000 : /^\/api\/programs\/(fetch|write)$/.test(url.pathname) ? 10_000_000 : 5000), name = url.pathname.match(/^\/api\/programs\/(\w+)$/)?.[1];
       const gone = new AbortController();
@@ -208,6 +210,7 @@ async function handle(req, res) {
         '/api/ai/model': () => ai.getModel(String(body.id ?? '')),
         '/api/research/search': () => research.search(body), '/api/research/read': () => research.read(body),
         '/api/mods': () => programs.writeMod(body), '/api/mods/read': () => programs.readMod(String(body.name ?? '')),
+        '/api/captures/folder': () => captures.folder(hooks),
         '/api/watches': () => watch.add(body), '/api/watches/remove': () => watch.remove(String(body.id ?? '')),
       }[url.pathname];
       if (post) return send(res, 200, await post());

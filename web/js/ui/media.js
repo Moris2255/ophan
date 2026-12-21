@@ -4,6 +4,7 @@ import { createVision } from '../vision/vision.js';
 import { createRoadMap } from './roadmap.js';
 import { entry as entryOf } from './menu.js';
 import { Mjpeg } from './mjpeg.js';
+import { createCapture } from './capture.js';
 import { t } from '../i18n.js';
 
 const via = (m, url) => (m.analyse || m.proxy ? `/api/vision/frame?url=${encodeURIComponent(url)}` : url);
@@ -34,6 +35,8 @@ export function createMedia(m) {
   const big = h('button', { class: 'icon-btn enlarge', type: 'button', title: t('Enlarge'), 'aria-label': t('Enlarge'), onclick: () => enlarge() }, icon('maximize-2'));
   const vision = m.analyse ? createVision(stage, { ...m.where, id: m.id }, { mini: !!m.mini }) : null;
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
+  const cap = m.analyse && !m.mini ? createCapture(m, stage) : null;
+  if (cap) el.querySelector('.stage-wrap').append(cap.el);
   let timer = null, hls = null, hear = null, current = 0, watch = null, again = null, tries = 0;
   const put = (node, given) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null, given); };
 
@@ -119,6 +122,7 @@ export function createMedia(m) {
     const main = h('div', { class: 'lb-main' }, stage, h('button', { class: 'icon-btn close', type: 'button', title: t('Close'), 'aria-label': t('Close'), onclick: byUser }, icon('x')));
     const slots = m.side ? [h('div', { class: 'lb-side' }), h('div', { class: 'lb-side' })] : [];
     dlg.append(m.side ? h('div', { class: 'trio' }, main, ...slots) : main);
+    if (cap) main.append(cap.el);
     if (m.side) {
       const said = h('span', { class: 'muted' });
       main.append(h('div', { class: 'lb-name' }, h('span', {}, m.name), said));
@@ -142,6 +146,7 @@ export function createMedia(m) {
     document.removeEventListener('keydown', arrows);
     if (m.side) document.body.classList.remove('cam-big');
     el.querySelector('.stage-wrap').prepend(stage);
+    if (cap) el.querySelector('.stage-wrap').append(cap.el);
     dlg.remove(); dlg = null;
     stage.querySelector('video')?.play().catch(() => {});
     return true;
@@ -169,5 +174,5 @@ export function createMedia(m) {
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
-  return { el, enlarge, shrink, vision, stop() { handOver(); shrink(); halt(); vision?.destroy(); } };
+  return { el, enlarge, shrink, vision, stop() { cap?.stop(); handOver(); shrink(); halt(); vision?.destroy(); } };
 }
