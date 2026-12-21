@@ -520,3 +520,82 @@ test('Camera captures: safe file names, saved next to each other, only from Opha
   assert.equal((await post('/api/captures/folder', '{}')).status, 200);
   assert.deepEqual(opened, [process.env.OPHAN_CAPTURES]);
 });
+
+test('Search: the city comes before stops and stations that only start with its name', async () => {
+  const { onlyOnce, plain, rankObject, rankPlace, sorted } = await import('../web/js/rank.js');
+  const q = plain('Frankfurt');
+  const list = sorted([
+    { n: 'bike', rank: rankObject(q, 'Frankfurter Allee/Stasi') }, { n: 'bus', rank: rankObject(q, 'Prishtina to Frankfurt') },
+    { n: 'city', rank: rankPlace(q, 'Frankfurt am Main') }, { n: 'chile', rank: rankPlace(q, 'Frankfurt') }, { n: 'oder', rank: rankPlace(q, 'Frankfurt (Oder)') },
+  ]);
+  assert.deepEqual(list.map((x) => x.n), ['city', 'chile', 'oder', 'bike', 'bus']);
+  assert.equal(rankObject('dlh123', 'DLH123', 'DLH123 D-AIMA 3c6444'), 0);
+  assert.equal(rankObject('d-aim1', 'DLH123', 'DLH123 D-AIM1 3c6444'), 0);
+  assert.equal(rankObject('dlh', 'DLH123'), 2);
+  assert.ok(rankObject('ever', 'EVER GIVEN') < rankPlace('ever', 'Everett'));
+  assert.equal(rankPlace(plain('munchen'), 'München'), 1);
+  assert.equal(rankObject('xyz', 'DLH123'), -1);
+  assert.equal(onlyOnce([{ name: 'Frankfurt', info: 'Chile' }, { name: 'Frankfurt', info: 'Chile' }, { name: 'Frankfurt', info: 'Hesse' }]).length, 2);
+});
+
+test('Numbers: no minus zero, old data in days', () => {
+  assert.equal(web.fmt(-0.3), '0');
+  assert.equal(web.fmt(-3.4), '-3');
+  assert.equal(web.ago(Date.now() - 72 * 3600e3), '3 days ago');
+  assert.match(web.ago(Date.now() - 5 * 3600e3), /^5\.0 h ago$/);
+});
+
+test('Satellites: SatNOGS only replaces older, complete orbits', async () => {
+  const { epochOf, refresh } = await import('../server/sources/satellites.js');
+  const line = (n, body) => { const l = body.padEnd(68).slice(0, 68); let s = 0; for (const c of l) s += c === '-' ? 1 : /\d/.test(c) ? Number(c) : 0; return l + (s % 10); };
+  const one = (id, day) => line(1, `1 ${id}U 98067A   ${day}  .00012  00000-0  21906-3 0  999`), two = (id) => line(2, `2 ${id}  51.6321 118.3644 0006873 145.6901 214.4780 15.4989572954824`);
+  const now = Date.UTC(2026, 11, 21);
+  assert.equal(epochOf(one('25544', '26001.50000000')), Date.UTC(2026, 0, 1, 12));
+  const list = [{ id: '25544', name: 'ISS', l1: one('25544', '26350.00000000'), l2: two('25544') }, { id: '48274', name: 'Tiangong', l1: one('48274', '26350.00000000'), l2: two('48274') }];
+  const good = { tle1: one('25544', '26354.00000000'), tle2: two('25544') };
+  const r = refresh(list, [good, { tle1: one('48274', '26340.00000000'), tle2: two('48274') }, { tle1: one('48274', '26999.00000000'), tle2: two('48274') }, { tle1: `${one('48274', '26354.00000000').slice(0, 68)}x`, tle2: two('48274') }, {}], now);
+  assert.equal(r.n, 1);
+  assert.equal(r.list[0].l1, good.tle1);
+  assert.equal(r.list[0].src, 'SatNOGS DB');
+  assert.equal(r.list[1], list[1]);
+});
+
+test('Sources that refuse are left alone for longer, also after a restart, but not when the PC was offline', async () => {
+  let n = 0;
+  const load = (code) => async () => { n++; throw Object.assign(new Error('fetch failed'), { cause: { code } }); };
+  const pause = path.join(process.env.OPHAN_DATA, 'geduld.pause.json');
+  await assert.rejects(util.cached('geduld', 1000, load('UND_ERR_CONNECT_TIMEOUT'), { disk: true, retry: 3600e3, patient: true }));
+  await assert.rejects(util.cached('geduld', 1000, load('UND_ERR_CONNECT_TIMEOUT'), { disk: true, retry: 3600e3, patient: true }));
+  assert.equal(n, 1);
+  assert.equal(JSON.parse(fs.readFileSync(pause, 'utf8')).fails, 1);
+  fs.writeFileSync(path.join(process.env.OPHAN_DATA, 'geduld2.pause.json'), JSON.stringify({ failed: Date.now() - 2 * 3600e3, fails: 2, message: 'x' }));
+  await assert.rejects(util.cached('geduld2', 1000, load('X'), { disk: true, retry: 3600e3, patient: true }));
+  assert.equal(n, 1);
+  await assert.rejects(util.cached('geduld3', 1000, load('ENOTFOUND'), { disk: true, retry: 3600e3, patient: true }));
+  assert.ok(!fs.existsSync(path.join(process.env.OPHAN_DATA, 'geduld3.pause.json')));
+});
+
+test('Updates: compares versions and only links to our own releases', async () => {
+  const { CURRENT, newer, readRelease } = await import('../server/update.js');
+  assert.equal(CURRENT, JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../package.json'), 'utf8')).version);
+  assert.ok(newer('0.9.35', '0.9.34') && newer('0.10.0', '0.9.99') && newer('1.0', '0.9.9'));
+  assert.ok(!newer('0.9.34', '0.9.34') && !newer('0.9.4', '0.9.34'));
+  const page = 'https://github.com/Moris2255/ophan/releases/tag/v9.1.0', file = 'https://github.com/Moris2255/ophan/releases/download/v9.1.0/Ophan-Setup-9.1.0.exe';
+  assert.deepEqual(readRelease({ tag_name: 'v9.1.0', html_url: page, body: '### One\r\ntext\r\n### Two\n', assets: [{ name: 'Ophan-Setup-9.1.0.exe', browser_download_url: file }] }), { version: '9.1.0', page, file, points: ['One', 'Two'] });
+  const bad = readRelease({ tag_name: 'v9.1.0', html_url: 'https://evil.example/x', assets: [{ name: 'Ophan-Setup-9.1.0.exe', browser_download_url: 'https://evil.example/x.exe' }] });
+  assert.equal(bad.file, 'https://github.com/Moris2255/ophan/releases/latest');
+  assert.throws(() => readRelease({ message: 'rate limit' }));
+});
+
+test('Memory: settings and favourites survive when Ophan starts on another port', async () => {
+  const { readMemory, writeMemory } = await import('../server/memory.js');
+  const file = path.join(tmp, 'speicher.json');
+  assert.equal(readMemory(file), null);
+  assert.ok(writeMemory(file, { origin: 'http://127.0.0.1:4173', data: { 'ophan.lang': '"de"', x: 5 } }));
+  assert.deepEqual(readMemory(file), { origin: 'http://127.0.0.1:4173', unsure: false, data: { 'ophan.lang': '"de"' } });
+  assert.ok(writeMemory(file, { origin: 'http://127.0.0.1:5000', unsure: true, data: {} }));
+  assert.equal(readMemory(file).unsure, true);
+  assert.ok(!writeMemory(file, null) && !writeMemory(file, { origin: 'x', data: [] }));
+  fs.writeFileSync(file, 'kaputt');
+  assert.equal(readMemory(file), null);
+});

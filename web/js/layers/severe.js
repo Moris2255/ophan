@@ -94,7 +94,7 @@ export const SEVERE_FACETS = [
   { id: 'source', name: t('Source'), get: (it) => it.src },
 ];
 export default new Severe({
-  id: 'severe', name: t('Severe weather & warnings'), icon: 'triangle-alert', moves: false, size: CONFIG.size.cameras, farScale: 0.4, labelDistance: 900_000, focus: 400_000,
+  id: 'severe', name: t('Severe weather & warnings'), short: t('Warnings'), icon: 'triangle-alert', moves: false, size: CONFIG.size.cameras, farScale: 0.4, labelDistance: 900_000, focus: 400_000,
   sources: ['nws', 'spc', 'nhc', 'gdacs-map', 'dwd', 'faa-tfr'], facets: SEVERE_FACETS, filter: { severity: ['Extreme', 'Severe'] },
   groups: [
     group('tornado', t('Tornado'), c.tornado, 'tornado'),

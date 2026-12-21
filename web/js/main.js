@@ -16,6 +16,8 @@ import { initAlerts } from './ui/alerts.js';
 import { initAnalyst } from './ui/analyst.js';
 import { hoverEarth, initEarthUI } from './ui/earth.js';
 import { initEarth } from './earth.js';
+import { initUpdate } from './ui/update.js';
+import { initWelcome } from './ui/welcome.js';
 import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
@@ -35,6 +37,8 @@ initSearch();
 for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();
 initEarth();
+initUpdate();
+initWelcome();
 
 const hits = (pos) => { const id = scene.pick(pos, 9, 9)?.id; return id?.layer ? id : null; };
 const input = new C.ScreenSpaceEventHandler(scene.canvas);

@@ -22,6 +22,7 @@ import * as vision from './vision.js';
 import * as ai from './ai.js';
 import * as watch from './watch.js';
 import * as captures from './captures.js';
+import * as update from './update.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -104,6 +105,7 @@ const API = {
   '/api/watches': () => ({ list: watch.list() }),
   '/api/cameras/roads': (u) => roads(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon'))),
   '/api/cameras/lookup': (u) => cameras.lookup(u.searchParams.get('id')),
+  '/api/update': () => update.check(),
   '/api/status': () => ({ sources: status, settings: { aisstreamKey: !!settings.aisstreamKey, contact: settings.contact, keys: Object.fromEntries(Object.keys(settings.keys ?? {}).map((k) => [k, true])) } }),
   '/api/places': places,
   '/api/ai/live': () => ai.progress(),

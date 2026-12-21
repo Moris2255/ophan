@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, powerMonitor, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,6 +16,7 @@ process.on('unhandledRejection', note);
 process.on('uncaughtException', note);
 const { start } = await import('./server/server.js');
 const lock = await import('./server/lock.js');
+const { readMemory, writeMemory } = await import('./server/memory.js');
 
 const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
@@ -31,6 +32,10 @@ const hooks = {
     return r.filePaths[0];
   },
 };
+const memoryFile = path.join(app.getPath('userData'), 'speicher.json');
+const fromOphan = (e) => /^http:\/\/127\.0\.0\.1:\d+\//.test(e.senderFrame?.url ?? '');
+ipcMain.on('ophan:memory-read', (e) => { e.returnValue = fromOphan(e) ? readMemory(memoryFile) : null; });
+ipcMain.on('ophan:memory-write', (e, d) => { if (fromOphan(e)) try { writeMemory(memoryFile, d); } catch (err) { note(err); } });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(async () => {
@@ -41,6 +46,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 900, minHeight: 560, backgroundColor: '#111418', show: false,
     icon: path.join(import.meta.dirname, 'web/img/logo.png'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c2127', symbolColor: '#abb3bf', height: 45 },
   });
   win.setMenuBarVisibility(false);

@@ -47,9 +47,8 @@ class Ships extends Layer {
   details(it) {
     return {
       title: this.label(it), subtitle: kind(it.type)[1],
-      head: [[t('Last update'), ago(it.t)], [t('Destination'), it.dest], ['Status', NAV[it.nav]]],
+      head: [[t('Speed'), `${fmt(it.sog, 1)} kn (${fmt(it.sog * 1.852)} km/h)`], [t('Destination'), it.dest], ['Status', NAV[it.nav]], [t('Last update'), ago(it.t)]],
       rows: [
-        [t('Speed'), `${fmt(it.sog, 1)} kn (${fmt(it.sog * 1.852)} km/h)`],
         [t('Course'), `${fmt(it.cog)}°`],
         [t('Length × beam'), it.len ? `${it.len} × ${it.wid} m` : null],
         ['MMSI', String(it.id)],

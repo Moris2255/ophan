@@ -95,7 +95,7 @@ if (!store.get('cam.moving', false)) {
   store.set('cam.moving', true);
 }
 const cameras = new Cameras({
-  id: 'cameras', name: t('Public cameras'), icon: 'cctv', facets: CAMERA_FACETS, quick: 'video', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
+  id: 'cameras', name: t('Public cameras'), short: t('Cameras'), icon: 'cctv', facets: CAMERA_FACETS, quick: 'video', moves: false, farScale: 0.22, size: CONFIG.size.cameras, labelDistance: 12_000, focus: 4_000,
   sources: GROUPS.map(([id]) => `cam-${id}`),
   groups: GROUPS.map(([id, name]) => group(id, name)),
 });

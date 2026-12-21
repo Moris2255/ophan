@@ -36,7 +36,7 @@ async function loadSatcat() {
     const d = parseSatcat(await get('https://celestrak.org/pub/satcat.csv', { type: 'text', timeout: 120000 }));
     if (Object.keys(d).length < 1000) throw new Error('unexpected response');
     return d;
-  }, { disk: true, retry: 6 * 3600e3 });
+  }, { disk: true, retry: 6 * 3600e3, patient: true });
   owners = e.value ?? {};
   report('satcat', { ok: !e.error, last: e.time, count: Object.keys(owners).length, error: e.error?.message ?? null });
 }

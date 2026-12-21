@@ -72,12 +72,15 @@ export async function get(url, { type = 'json', timeout = 30000, headers = {} } 
 const mem = new Map();
 const MAX_ENTRIES = 300;
 
-export async function cached(key, ttl, load, { disk = false, retry = 60000 } = {}) {
+const OFFLINE = /^(ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN)$/;
+export async function cached(key, ttl, load, { disk = false, retry = 60000, patient = false } = {}) {
   const file = path.join(DATA_DIR, key.replace(/[^\w.-]/g, '_') + '.json');
+  const pause = file.replace(/\.json$/, '.pause.json');
   let e = mem.get(key);
   if (!e) {
     e = { time: 0, value: undefined, pending: null, failed: 0, error: null, disk };
     if (disk) try { Object.assign(e, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch {}
+    if (patient) try { const p = JSON.parse(fs.readFileSync(pause, 'utf8')); Object.assign(e, { failed: p.failed, fails: p.fails, error: new Error(p.message) }); } catch {}
     mem.set(key, e);
     if (mem.size > MAX_ENTRIES) {
       for (const [k, v] of mem) if (!v.disk && !v.pending && k !== key) { mem.delete(k); break; }
@@ -85,17 +88,23 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000 } = {
   }
   const now = Date.now();
   if (e.value !== undefined && now - e.time < ttl) return e;
-  if (now - e.failed < Math.max(retry, e.error?.retry ?? 0)) {
+  const wait = !patient ? retry : e.fails ? Math.min(Math.max(retry, 24 * 3600e3), retry * 3 ** (e.fails - 1)) : 60000;
+  if (now - e.failed < Math.max(wait, e.error?.retry ?? 0)) {
     if (e.value !== undefined) return e;
     throw e.error;
   }
   e.pending ??= (async () => {
     try {
       e.value = await load();
-      e.time = Date.now(); e.failed = 0; e.error = null;
+      e.time = Date.now(); e.failed = 0; e.fails = 0; e.error = null;
+      if (patient) fs.rmSync(pause, { force: true });
       if (disk) fs.writeFileSync(file, JSON.stringify({ time: e.time, value: e.value }));
     } catch (err) {
       e.failed = Date.now(); e.error = err;
+      if (patient && !OFFLINE.test(err.cause?.code ?? '')) {
+        e.fails = (e.fails ?? 0) + 1;
+        try { fs.writeFileSync(pause, JSON.stringify({ failed: e.failed, fails: e.fails, message: err.message })); } catch {}
+      }
       if (e.value === undefined) throw err;
     } finally { e.pending = null; }
     return e;

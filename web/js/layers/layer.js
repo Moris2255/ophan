@@ -10,8 +10,8 @@ export const names = { mode: store.get('names', 'near') };
 export function setNames(mode) { names.mode = mode; store.set('names', mode); }
 
 export class Layer {
-  constructor({ id, name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {}, quick = null }) {
-    Object.assign(this, { id, name, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick });
+  constructor({ id, name, short = name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {}, quick = null }) {
+    Object.assign(this, { id, name, short, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick });
     const saved = store.get(`layer.${id}`, {});
     this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(v)]));
     this.on = saved.on ?? CONFIG.layersOn[id] ?? true;

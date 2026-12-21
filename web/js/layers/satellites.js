@@ -1,12 +1,13 @@
 import { CONFIG } from '../config.js';
 import { scene } from '../globe.js';
-import { api, fmt } from '../util.js';
+import { ago, api, fmt } from '../util.js';
 import { Layer, names, poll } from './layer.js';
 import { t } from '../i18n.js';
 
 const C = window.Cesium;
 const scratch = new C.Cartesian3();
 const OMEGA = 7.292115e-5;
+const epochOf = (l1) => { const y = Number(l1.slice(18, 20)); return Date.UTC(y < 57 ? 2000 + y : 1900 + y, 0, 1) + (Number(l1.slice(20, 32)) - 1) * 864e5; };
 
 class Satellites extends Layer {
   constructor(o) {
@@ -41,7 +42,7 @@ class Satellites extends Layer {
       const ids = new Set(d.list.map((s) => s.id));
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       this.frame = null;
-      d.list.forEach((s, index) => { const { l1, l2, ...rest } = s; this.put(s.id, { ...rest, index, year: l1.slice(9, 11) }); });
+      d.list.forEach((s, index) => { const { l1, l2, ...rest } = s; this.put(s.id, { ...rest, src: s.src, index, year: l1.slice(9, 11), epoch: epochOf(l1) }); });
       worker.postMessage({ type: 'load', list: d.list });
       this.ask();
     });
@@ -85,7 +86,7 @@ class Satellites extends Layer {
     const year = Number(it.year);
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [[t('Altitude'), c && `${fmt(c.height / 1000)} km`], [t('Speed'), speed ? `${fmt(speed * 3.6)} km/h` : null], [t('Source'), 'CelesTrak']],
+      head: [[t('Altitude'), c && `${fmt(c.height / 1000)} km`], [t('Speed'), speed ? `${fmt(speed * 3.6)} km/h` : null], [t('Orbit data'), ago(it.epoch)], [t('Source'), it.src ?? 'CelesTrak']],
       rows: [
         [t('Orbital period'), it.minutes && (it.minutes > 120 ? `${fmt(it.minutes / 60, 1)} h` : `${fmt(it.minutes)} min`)],
         [t('Inclination'), it.incl != null ? `${fmt(it.incl, 1)}°` : null],
@@ -122,7 +123,7 @@ export const SAT_FACETS = [
   { id: 'year', name: t('Launch year'), get: (it) => { const y = Number(it.year); return String(y < 57 ? 2000 + y : 1900 + y); } },
 ];
 const layer = new Satellites({
-  id: 'satellites', name: t('Satellites'), icon: 'satellite', sources: ['celestrak', 'satcat'], facets: SAT_FACETS, size: 8, labelDistance: 1, focus: 0,
+  id: 'satellites', name: t('Satellites'), icon: 'satellite', sources: ['celestrak', 'satcat', 'satnogs'], facets: SAT_FACETS, size: 8, labelDistance: 1, focus: 0,
   groups: [
     { id: 'station', name: t('Space stations and capsules'), color: colors.station },
     { id: 'nav', name: 'Navigation (GPS, Galileo …)', color: colors.nav },

@@ -94,17 +94,16 @@ class Trains extends Layer {
     if (it.gps) {
       return {
         title: it.name, subtitle: it.op,
-        head: [[t('Last update'), ago(it.t)], [t('From'), it.from], [t('To'), it.to], [t('Source'), it.src]],
-        rows: [[t('Speed'), `${fmt(it.kmh)} km/h`], [t('Next stop'), it.next]],
+        head: [[t('Speed'), `${fmt(it.kmh)} km/h`], [t('From'), it.from], [t('To'), it.to], [t('Next stop'), it.next], [t('Last update'), ago(it.t)], [t('Source'), it.src]],
+        rows: [],
       };
     }
     const s = it.cur, late = s ? Math.round((s.arr - s.sArr) / 60e3) : 0;
     const moving = s && it.f > 0 && it.f < 1;
     return {
       title: it.name, subtitle: this.groups.get(it.g).name,
-      head: [[t('Last stop'), s?.from], [t('Next stop'), s?.to], [t('Arrival'), s && clock(s.arr)], [t('Source'), 'Transitous']],
+      head: [[t('Last stop'), s?.from], [t('Next stop'), s?.to], [t('Arrival'), s && clock(s.arr)], [t('Delay'), it.live ? (late > 0 ? `+${late} min` : t('on time')) : t('no live data')], [t('Source'), 'Transitous']],
       rows: [
-        [t('Delay'), it.live ? (late > 0 ? `+${late} min` : t('on time')) : t('no live data')],
         [t('Speed (estimated)'), moving ? t('about {n} km/h', { n: fmt(Math.round((it.v * 3.6) / 5) * 5) }) : s ? t('standing in the station') : null],
         [t('Average to the next stop'), moving && s.len > 20_000 ? `${fmt((s.len / (s.arr - s.dep)) * 3600)} km/h` : null],
         [t('Departure'), s && clock(s.dep)],
@@ -117,7 +116,7 @@ class Trains extends Layer {
 const { colors } = CONFIG;
 const group = (id, name, color, sym = 'train-front') => ({ id, name, color, image: tile(sym, color) });
 export default new Trains({
-  id: 'trains', name: t('Trains & public transport'), icon: 'train-front', facets: [
+  id: 'trains', name: t('Trains & public transport'), short: t('Trains'), icon: 'train-front', facets: [
     { id: 'line', name: t('Line'), get: (it) => it.name },
     { id: 'operator', name: t('Operator'), get: (it) => it.op },
   ], sources: ['transitous', 'amtraker', 'digitraffic-rail'], size: CONFIG.size.trains, farAt: 3_000_000, labelDistance: 250_000, focus: 20_000,

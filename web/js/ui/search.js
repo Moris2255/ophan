@@ -4,22 +4,29 @@ import { layers } from '../layers/index.js';
 import { clear, focus, select } from '../selection.js';
 import { api, distance, h } from '../util.js';
 import { lang, t } from '../i18n.js';
+import { onlyOnce, plain, rankObject, rankPlace, sorted } from '../rank.js';
 
 const input = document.getElementById('search'), box = document.getElementById('results');
-let results = [], active = 0, run = 0, timer;
+let results = [], active = 0, run = 0, timer, asked = '', moved = false, loading = null;
 
-export function findObjects(term, max = 7) {
-  const t = term.toLowerCase(), first = [], rest = [];
+function matches(term, max = 7) {
+  const q = plain(term), first = [], rest = [];
+  if (!q) return [];
   for (const layer of layers) {
+    const own = [];
     for (const it of layer.items.values()) {
-      const s = layer.searchText(it).toLowerCase();
-      const at = s.indexOf(t);
-      if (at === 0) first.push([layer, it]); else if (at > 0) rest.push([layer, it]);
-      if (first.length >= max * 4) break;
+      const text = layer.searchText(it);
+      if (!plain(text).includes(q)) continue;
+      own.push({ layer, it, rank: rankObject(q, layer.resultName?.(it) ?? layer.label(it), text) });
     }
+    const best = sorted(own);
+    first.push(...best.slice(0, 4));
+    rest.push(...best.slice(4, max));
   }
-  return [...first, ...rest].slice(0, max);
+  const top = sorted(first).slice(0, max);
+  return sorted([...top, ...sorted(rest).slice(0, max - top.length)]);
 }
+export const findObjects = (term, max) => matches(term, max).map(({ layer, it }) => [layer, it]);
 
 function openPlace(p) {
   clear();
@@ -47,27 +54,42 @@ function pick(i) {
   r.open();
 }
 
+const placeRow = (term) => (p) => ({ rank: rankPlace(term, p.name), icon: 'map-pin', name: p.name, info: p.info, open: () => openPlace(p) });
+function show(list) {
+  const kept = moved ? results[active]?.key : null;
+  results = sorted(list).map((r) => ({ ...r, key: `${r.icon}|${r.name}|${r.info}` }));
+  active = Math.max(0, kept == null ? 0 : results.findIndex((r) => r.key === kept));
+  paint();
+}
 async function search() {
-  const term = input.value.trim(), id = ++run;
+  const term = input.value.trim(), id = ++run, q = plain(term);
+  clearTimeout(timer);
+  asked = term; moved = false;
   if (!term) { results = []; paint(); return; }
-  const objects = term.length < 2 ? [] : findObjects(term).map(([layer, it]) => ({
-    icon: layer.icon, name: layer.resultName?.(it) ?? layer.label(it), info: layer.groups.get(it.g).name, open: async () => { select(layer, it); focus(); },
+  const objects = term.length < 2 ? [] : matches(term).map(({ layer, it, rank }) => ({
+    rank, icon: layer.icon, name: layer.resultName?.(it) ?? layer.label(it), info: layer.groups.get(it.g).name, open: async () => { select(layer, it); focus(); },
   }));
-  results = objects; active = 0;
-  if (objects.length) paint();
+  results = []; active = 0;
+  if (objects.length) show(objects);
   let places = [];
   try { places = await api(`/api/places?lang=${lang}&q=${encodeURIComponent(term)}`); } catch {}
-  if (id !== run) return;
-  results = [...objects, ...places.map((p) => ({ icon: 'map-pin', name: p.name, info: p.info, open: () => openPlace(p) }))];
-  paint();
+  if (id !== run || box.hidden && results.length) return;
+  show([...objects, ...onlyOnce(places).map(placeRow(q))]);
+}
+async function enter() {
+  const term = input.value.trim();
+  if (!term) return;
+  if (term !== asked) loading = search();
+  if (!moved && !(results[0]?.rank < 3)) await loading;
+  if (input.value.trim() === term) pick(active);
 }
 
 export function initSearch() {
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 250); });
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { loading = search(); }, 250); });
   input.addEventListener('focus', () => { if (input.value.trim()) paint(); });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % (results.length || 1); paint(); }
-    if (e.key === 'Enter') pick(active);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moved = true; active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % (results.length || 1); paint(); }
+    if (e.key === 'Enter') enter();
     if (e.key === 'Escape') { input.value = ''; results = []; box.hidden = true; input.blur(); }
   });
   document.addEventListener('click', (e) => { if (!document.getElementById('search-wrap').contains(e.target)) box.hidden = true; });

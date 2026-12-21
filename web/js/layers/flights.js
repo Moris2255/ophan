@@ -101,15 +101,15 @@ class Flights extends Layer {
       title: this.label(it),
       subtitle: r?.airline?.name || a?.registered_owner || (it.ground ? t('On the ground') : t('Aircraft')),
       head: [
-        [t('Last update'), ago(it.t)],
+        [t('Altitude'), it.ground ? t('on the ground') : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
+        [t('Speed'), `${fmt(it.gs * KMH)} km/h`],
         r && [t('From'), r.origin && airport(r.origin)],
         r && [t('To'), r.destination && airport(r.destination)],
+        [t('Last update'), ago(it.t)],
         [t('Source'), it.src],
       ],
       rows: [
         [t('Kind'), it.kind && [kinds(it)].flat().map((k) => t(k)).join(' · ')],
-        [t('Altitude'), it.ground ? t('on the ground') : `${fmt(it.alt)} m (${fmt(it.alt * FT)} ft)`],
-        [t('Speed'), `${fmt(it.gs * KMH)} km/h`],
         [t('Climb / descent'), `${fmt(it.vr, 1)} m/s`],
         [t('Track'), `${fmt(it.trk)}°`],
         [t('Airline'), it.airline],

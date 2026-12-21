@@ -36,19 +36,21 @@ export async function post(path, body = {}, signal) {
   return d;
 }
 
+export const firstRun = (() => { try { return !Object.keys(localStorage).some((k) => k.startsWith('ophan.')); } catch { return false; } })();
 export const store = {
   get(k, fallback) { try { return JSON.parse(localStorage.getItem(`ophan.${k}`)) ?? fallback; } catch { return fallback; } },
   set(k, v) { localStorage.setItem(`ophan.${k}`, JSON.stringify(v)); },
 };
 
-export const fmt = (n, digits = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const fmt = (n, digits = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative' });
 export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 export function ago(ms) {
   if (!ms) return '–';
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (s < 60) return t('{n} s ago', { n: s });
   if (s < 3600) return t('{n} min ago', { n: Math.round(s / 60) });
-  return t('{n} h ago', { n: fmt(s / 3600, 1) });
+  if (s < 172_800) return t('{n} h ago', { n: fmt(s / 3600, 1) });
+  return t('{n} days ago', { n: fmt(s / 86_400) });
 }
 export const coord = (lat, lon) => `${fmt(Math.abs(lat), 4)}° ${lat >= 0 ? 'N' : 'S'}, ${fmt(Math.abs(lon), 4)}° ${lon >= 0 ? (lang === 'de' ? 'O' : 'E') : 'W'}`;
 export const distText = (m) => (m < 1000 ? `${fmt(m)} m` : m < 100000 ? `${fmt(m / 1000, 1)} km` : `${fmt(m / 1000)} km`);

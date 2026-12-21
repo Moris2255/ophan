@@ -21,6 +21,7 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar and the weather at any spot.
 - **Earth data:** NASA and EUMETSAT satellite imagery, such as clouds, night lights, fires, snow and sea temperature.
 - **AI analyst:** ask the map in plain language ("What is flying over Berlin right now?", "Show only Lufthansa"). It runs locally with Qwen 4 through llama.cpp. When it researches a topic, it searches the web.
+- **Favourites and recordings:** keep anything on the map with a star, and save photos, videos or the last 20 seconds from a live camera.
 - **Your own add-ons:** write small map scripts, or describe an idea and let the AI build one.
 
 The app is available in English and German.
@@ -33,7 +34,7 @@ The app is available in English and German.
 
 Download the installer (`Ophan-Setup-….exe`) from the [latest release](https://github.com/Moris2255/ophan/releases/latest) and run it. You need 64-bit Windows 10 or 11.
 
-The installer is not signed, so Windows may show a "Windows protected your PC" notice. If you downloaded it from this page, choose **More info → Run anyway**. Updates are not automatic: to update, install the newer version over the old one.
+The installer is not signed, so Windows may show a "Windows protected your PC" notice. If you downloaded it from this page, choose **More info → Run anyway**. Ophan tells you when a new version is out. To update, install it over the old one. You can turn the check off under **Settings → General**.
 
 ### Run from source
 
@@ -53,13 +54,13 @@ Most layers work right away. A few sources, such as worldwide ships and some cam
 ## Good to know
 
 - **Not for navigation or safety decisions.** Positions can be late, missing or wrong. Trains and buses without GPS are estimates.
-- **Privacy:** vehicle detection and the AI model run on your PC, and camera pictures are never uploaded for analysis. To load data, Ophan contacts the public services listed in the app.
+- **Privacy:** vehicle detection and the AI model run on your PC, and camera pictures are never uploaded for analysis. To load data, Ophan contacts the public services listed in the app, and GitHub to look for a new version.
 - **No surveillance of people:** no face recognition, no licence plates, no tracking across cameras.
 - **Military aircraft** only show up if they openly broadcast their position, so this is never a complete picture.
 
 ## Data sources
 
-Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, the UCS Satellite Database, NASA GIBS, EUMETSAT, NWS, DWD, GDACS, USGS, Open-Meteo, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
+Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NWS, DWD, GDACS, USGS, Open-Meteo, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
 
 Each source has its own terms. Some of them, such as OpenSky, Transitous and Open-Meteo, only allow non-commercial use. Please keep the built-in request intervals so these free services stay available to everyone.
 

@@ -7,6 +7,8 @@ import { names, setNames } from '../layers/layer.js';
 import { ago, api, fmt, h, iconButton, post, store } from '../util.js';
 import { LANGS, lang, setLang, t } from '../i18n.js';
 import { earthRow } from './earth.js';
+import { checkUpdate, onUpdate, updatesOn, updateText } from './update.js';
+import { showWelcome } from './welcome.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -23,7 +25,7 @@ function eyeButton(isOn, toggle, name) {
     shown = on;
     b.replaceChildren(eye(on));
     b.classList.toggle('off', !on);
-    b.title = `${name} ${on ? 'ausblenden' : 'einblenden'}`;
+    b.title = t(on ? 'Hide {name}' : 'Show {name}', { name });
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-pressed', on);
   }];
@@ -38,13 +40,13 @@ export function addLayerRow(l, list = $('layer-list')) {
     kids.hidden = !kids.hidden;
     caret.setAttribute('aria-expanded', !kids.hidden);
     store.set('open', { ...store.get('open', {}), [l.id]: !kids.hidden });
-  } }, h('span', { class: 'caret' }, icon('chevron-right', 14)), icon(l.icon), h('span', { class: 'name' }, l.name), count, live);
+  } }, h('span', { class: 'caret' }, icon('chevron-right', 14)), icon(l.icon), h('span', { class: 'name', title: l.name }, l.short ?? l.name), count, live);
   const row = h('div', { class: 'row' }, caret, btn);
   const groupPaint = [...l.groups.values()].map((g) => {
     const [b, p] = eyeButton(() => g.on, (v) => l.setGroup(g.id, v), g.name);
     const c = h('span', { class: 'count' }), swatch = h('span', { class: 'swatch' });
     swatch.style.background = g.color;
-    const r = h('div', { class: 'row kid' }, h('div', { class: 'row-main' }, swatch, h('span', { class: 'name' }, g.name), c), b);
+    const r = h('div', { class: 'row kid' }, h('div', { class: 'row-main' }, swatch, h('span', { class: 'name', title: g.name }, g.name), c), b);
     kids.append(r);
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
@@ -65,7 +67,7 @@ export function addLayerRow(l, list = $('layer-list')) {
     live.className = `live ${l.on && good ? (bad.length ? 'warn' : 'ok') : l.on && (bad.length || l.error) ? (l.count ? 'warn' : 'bad') : ''}`;
     live.title = bad.length ? t('Problem with: {list}', { list: bad.map((s) => s.name).join(', ') }) : l.error ?? (good ? t('Receiving data') : '');
     sum.textContent = l.loaded ? fmt(l.count) : '–';
-    tally.title = `${l.name} ${l.on ? 'ausblenden' : 'einblenden'}`;
+    tally.title = t(l.on ? 'Hide {name}' : 'Show {name}', { name: l.name });
     tally.setAttribute('aria-label', `${tally.title} (${sum.textContent})`);
     tally.setAttribute('aria-pressed', l.on);
     tally.classList.toggle('trouble', l.on && !!(bad.length || l.error));
@@ -232,6 +234,13 @@ function segmented(options, get, set) {
 }
 export const side = () => store.get('side', 'right');
 const applySide = () => document.body.classList.toggle('side-left', side() === 'left');
+function updateRow() {
+  const state = h('span', { class: 'muted set-note' });
+  const paint = () => { state.textContent = updateText(); };
+  onUpdate(paint);
+  paint();
+  return row(t('Look for updates'), state, ...segmented([[true, t('On'), t('Asks GitHub every 6 hours whether there is a new version')], [false, t('Off')]], updatesOn, (v) => { store.set('update.check', v); checkUpdate(); }));
+}
 function buildSettings() {
   const modes = [['off', t('Off'), t('Never show names')], ['near', t('Near'), t('Names only when zoomed in')], ['always', t('Always'), t('Names at any distance, where there is room')]];
   $('settings-list').append(
@@ -242,6 +251,8 @@ function buildSettings() {
     row(t('Speed on cameras'), ...segmented([['off', t('Off'), t('No speed estimates on live cameras')], ['kmh', 'km/h'], ['mph', 'mph']], () => store.get('speedUnit', 'kmh'), (v) => { store.set('speedUnit', v); dispatchEvent(new Event('ophan:speed-unit')); })),
     row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     row(t('Replay on cameras'), ...segmented([[true, t('On'), t('Live cameras keep the last 20 seconds, so you can save what just happened')], [false, t('Off'), t('Nothing is kept')]], () => store.get('cam.replay', true), (v) => store.set('cam.replay', v))),
+    updateRow(),
+    row(t('Introduction'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); showWelcome(); } }, t('Show again'))),
     h('div', { class: 'set-label' }, t('Base map')));
   buildBasemaps();
   $('lock-slot').append(lockRow());
