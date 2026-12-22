@@ -54,7 +54,7 @@ async function frame(cam) {
 const isCam = (x) => typeof x === 'string' || typeof x === 'number' || (x?.id != null && !(x instanceof Element));
 export const cameraTools = (undo) => ({
   all: () => [...cameras.items.values()].filter(usable).map(show),
-  near: (lat, lon, { count = 10, km = 60 } = {}) => nearCameras(lat, lon, count, null, km, true).map(({ cam, m }) => ({ ...show(cam), distance: m })),
+  near: (lat, lon, { count = 10, km = 60 } = {}) => nearCameras(lat, lon, count, km, true).map(({ cam, m }) => ({ ...show(cam), distance: m })),
   get: (id) => show(given(id)),
   open: (cam) => select(cameras, given(cam)),
   frame,

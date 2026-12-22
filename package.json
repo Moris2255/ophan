@@ -1,6 +1,6 @@
 {
   "name": "ophan",
-  "version": "0.9.35",
+  "version": "0.9.36",
   "private": true,
   "description": "Live 3D globe for Windows: flights, ships, trains, satellites, weather and public cameras, with on-device vehicle detection and a local AI analyst",
   "main": "electron.js",
@@ -15,6 +15,7 @@
     "ws": "^8.23.3"
   },
   "author": "Moris2255",
+  "license": "MIT",
   "devDependencies": {
     "@fontsource-variable/noto-sans": "^5.3.1",
     "cesium": "^1.148.1",
@@ -39,6 +40,7 @@
     "files": [
       "electron.js",
       "preload.cjs",
+      "LICENSE",
       "server/**",
       "web/**",
       "vorlagen/**",

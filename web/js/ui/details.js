@@ -4,7 +4,7 @@ import { clear, focus, follow, following, onSelection, select, selection } from 
 import { h, iconButton, store } from '../util.js';
 import { blueprint, facts } from './blueprint.js';
 import { createMedia } from './media.js';
-import cameras, { nearCameras, nearestCamera, usable } from '../layers/cameras.js';
+import cameras, { nearestCamera, sideCameras, usable } from '../layers/cameras.js';
 import { t } from '../i18n.js';
 import { isFavorite, toggleFavorite } from '../favorites.js';
 
@@ -110,9 +110,9 @@ function nearby(layer, it, d) {
 function withSides(m, cam) {
   if (!cam || cam.lat == null) return m;
   return { ...m, where: { lat: cam.lat, lon: cam.lon, name: cam.name }, side: async () => {
-    const list = nearCameras(cam.lat, cam.lon, 2, cam);
-    await Promise.all(list.map(({ cam: c }) => (c.lookup && !c.images.length ? cameras.load(c).catch(() => {}) : null)));
-    return list.filter(({ cam: c }) => c.images.length || c.stream || c.video);
+    const list = sideCameras(cam);
+    await Promise.all(list.filter(Boolean).map(({ cam: c }) => (c.lookup && !c.images.length ? cameras.load(c).catch(() => {}) : null)));
+    return list.map((x) => (x && (x.cam.images.length || x.cam.stream || x.cam.video) ? x : null));
   },
   others: () => { const out = []; for (const c of cameras.items.values()) if (cameras.visible(c) && usable(c)) out.push(c); return out; },
   pick: (c) => { reopen = c; select(cameras, c); },

@@ -599,3 +599,22 @@ test('Memory: settings and favourites survive when Ophan starts on another port'
   fs.writeFileSync(file, 'kaputt');
   assert.equal(readMemory(file), null);
 });
+
+test('Camera neighbours: one per direction along the same road', async () => {
+  const { besides, roadsOf } = await import('../web/js/along.js');
+  const m = (a, b) => Math.round(Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111320);
+  const cam = (name, lat, lon, place = 'I-80, Iowa') => ({ name, lat, lon, place });
+  const i80 = [cam('I-80 @ MM 64.4', 41.49667, -94.86833), cam('I-80 @ MM 66.1', 41.496747, -94.83509), cam('I-80 @ MM 69.1', 41.496159, -94.777263), cam('I-80 @ MM 70.1', 41.497242, -94.758107), cam('I-80 @ MM 71.7', 41.496319, -94.728167)];
+  const sides = (c, all) => besides(c, all.filter((x) => x !== c).map((x) => ({ cam: x, m: m(c, x) }))).map((x) => x?.cam.name ?? null);
+  assert.deepEqual(sides(i80[2], i80), ['I-80 @ MM 66.1', 'I-80 @ MM 70.1']);
+  assert.deepEqual(sides(i80[3], i80), ['I-80 @ MM 69.1', 'I-80 @ MM 71.7']);
+  assert.deepEqual(sides(i80[4], i80), ['I-80 @ MM 70.1', null]);
+  const cross = cam('US 71 @ MM 60', 41.4975, -94.78, 'US 71, Iowa');
+  assert.deepEqual(sides(i80[2], [...i80, cross]), ['I-80 @ MM 66.1', 'I-80 @ MM 70.1']);
+  const curve = [cam('Highway 65, km 10.1', 25, 121.500, 'Taiwan'), cam('Highway 65, km 10.4', 25.002, 121.501, 'Taiwan'), cam('Highway 65, km 10.8', 25.0025, 121.4975, 'Taiwan'), cam('Highway 65, km 11.0', 25.001, 121.4965, 'Taiwan')];
+  assert.deepEqual(sides(curve[1], curve).sort(), ['Highway 65, km 10.1', 'Highway 65, km 10.8']);
+  const north = [cam('I-5 at MP 1', 45, -122, 'Washington'), cam('I-5 at MP 2', 45.0145, -122.001, 'Washington'), cam('I-5 at MP 3', 45.029, -122.002, 'Washington')];
+  assert.deepEqual(sides(north[1], north), ['I-5 at MP 1', 'I-5 at MP 3']);
+  assert.deepEqual(besides(i80[0], []), [null, null]);
+  assert.deepEqual(roadsOf({ name: '(C015) I-8 : Just West Of Taylor Street', place: 'San Diego' }), [{ kind: 'I', no: '8' }]);
+});

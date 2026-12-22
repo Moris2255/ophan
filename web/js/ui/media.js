@@ -160,7 +160,7 @@ export function createMedia(m) {
     if (!dlg) return;
     slots.forEach((slot, i) => {
       const n = list[i];
-      if (!n) { slot.append(h('div', { class: 'lb-none muted' }, i ? '' : t('No other camera nearby'))); return; }
+      if (!n) { slot.append(h('div', { class: 'lb-none muted' }, list.some(Boolean) ? t('No other camera on this side') : i ? '' : t('No other camera nearby'))); return; }
       const mini = createMedia({ ...n.cam, analyse: true, mini: true, where: { lat: n.cam.lat, lon: n.cam.lon, name: n.cam.name } });
       minis.push(mini);
       const said = h('span', { class: 'muted' });

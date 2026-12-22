@@ -280,6 +280,7 @@ const DE = {
   "Hide empty": "Leere ausblenden",
   "{n} more without entries": "{n} weitere ohne Einträge",
   "No other camera nearby": "Keine andere Kamera in der Nähe",
+  "No other camera on this side": "Auf dieser Seite keine weitere Kamera",
   "Shown cameras": "Gezeigte Kameras",
   "Open cameras large": "Kameras groß öffnen",
   "Show {name}": "{name} einblenden",

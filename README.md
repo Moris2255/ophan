@@ -66,6 +66,10 @@ Each source has its own terms. Some of them, such as OpenSky, Transitous and Ope
 
 Built with [CesiumJS](https://cesium.com/platform/cesiumjs/), [Electron](https://www.electronjs.org), [ONNX Runtime Web](https://onnxruntime.ai), [RF-DETR](https://github.com/roboflow/rf-detr), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), [llama.cpp](https://github.com/ggml-org/llama.cpp) and [Lucide](https://lucide.dev) icons (ISC licence).
 
+## Licence
+
+The code of Ophan is under the [MIT licence](LICENSE): you may use, change and share it freely. The libraries, models and data it uses keep their own licences and terms, as listed above.
+
 ## For developers
 
 ```

@@ -2,6 +2,7 @@ import { CONFIG } from '../config.js';
 import { tile } from '../symbols.js';
 import { api, coord, distance, store } from '../util.js';
 import { Layer, poll } from './layer.js';
+import { besides } from '../along.js';
 import { t } from '../i18n.js';
 
 class Cameras extends Layer {
@@ -76,7 +77,7 @@ export function nearestCamera(lat, lon, maxKm = 3) {
   return best && { cam: best, m: Math.round(bestD) };
 }
 
-export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60, all = false) {
+function around(lat, lon, not, maxKm, all) {
   const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.1, Math.cos((lat * Math.PI) / 180))), out = [];
   for (const c of cameras.items.values()) {
     if (c === not || Math.abs(c.lat - lat) > dLat || Math.abs(c.lon - lon) > dLon) continue;
@@ -84,9 +85,14 @@ export function nearCameras(lat, lon, n = 2, not = null, maxKm = 60, all = false
     const m = distance(lat, lon, c.lat, c.lon);
     if (m > 1 && m <= maxKm * 1000) out.push({ cam: c, m: Math.round(m) });
   }
-  out.sort((a, b) => a.m - b.m);
-  const live = out.filter(({ cam: c }) => c.stream || c.video);
-  return (not?.stream || not?.video) && live.length ? [...live, ...out.filter((x) => !live.includes(x))].slice(0, n) : out.slice(0, n);
+  return out.sort((a, b) => a.m - b.m);
+}
+export const nearCameras = (lat, lon, n = 2, maxKm = 60, all = false) => around(lat, lon, null, maxKm, all).slice(0, n);
+export function sideCameras(cam) {
+  const list = around(cam.lat, cam.lon, cam, 60, false), every = besides(cam, list);
+  if (!cam.stream && !cam.video) return every;
+  const live = besides(cam, list.filter(({ cam: c }) => c.stream || c.video));
+  return live.map((x, i) => x ?? (every[i] && every[i].cam !== live[1 - i]?.cam ? every[i] : null));
 }
 
 if (!store.get('cam.moving', false)) {
