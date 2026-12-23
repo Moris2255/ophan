@@ -140,6 +140,8 @@ export function initDetails() {
   addEventListener('ophan:find', () => { finding = true; clear(); setFold('details', false); paint(); });
   $('d-link').prepend(icon('external-link'));
   $('btn-follow').prepend(icon('locate-fixed'));
+  $('btn-explain').prepend(icon('sparkles'));
+  $('btn-explain').addEventListener('click', () => dispatchEvent(new Event('ophan:explain')));
   $('btn-follow').addEventListener('click', () => follow(!following()));
   section('sec-media');
   section('sec-plan');

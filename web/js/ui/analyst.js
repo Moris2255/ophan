@@ -14,6 +14,8 @@ import { describe, refreshAlerts } from './alerts.js';
 import { openSettings, paintLayers } from './sidebar.js';
 import { kindsOf, nearestCamera } from '../layers/cameras.js';
 import { trim } from './chatlog.js';
+import { setFold } from './bars.js';
+import { whereText } from '../layers/events.js';
 import { openNews, play as playNews, searchNews } from './news.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +33,7 @@ const brief = (layer, it) => {
   if (layer.id === 'satellites') Object.assign(out, { owner: it.owner || undefined, operator: it.operator || undefined, purpose: it.purpose || undefined, maker: it.maker || undefined, orbit: it.orbit || undefined });
   if (layer.id === 'severe') Object.assign(out, { kind: it.g, severity: it.sev, area: it.area?.slice(0, 120), from: it.from ? new Date(it.from).toISOString().slice(0, 16) : undefined, until: it.to ? new Date(it.to).toISOString().slice(0, 16) : undefined, source: it.src });
   if (layer.id === 'lightning') Object.assign(out, { flashes: it.n, in_minutes: it.min, strength: it.g, measured: new Date(it.t).toISOString().slice(0, 16), source: it.src });
+  if (layer.id === 'events') Object.assign(out, { kind: it.g, place: whereText(it), topic: it.title || undefined, when: it.kind === 'plan' ? `${it.from} to ${it.to}` : it.day, planned: it.kind === 'plan' || undefined, text: it.news[0]?.text.slice(0, 400), sources: it.news[0]?.by.slice(0, 3).join(', ') });
   if (layer.id === 'launches') Object.assign(out, { launch_utc: it.exact === 'time' || it.exact === 'hour' ? new Date(it.at).toISOString().slice(0, 16) : undefined, launch_date: whenText(it.at, it.exact), countdown: it.over ? undefined : countdown(it.at, it.exact) ?? undefined, status: it.state, company: it.by || undefined, site: it.site, orbit: it.orbit || undefined, mission: it.text?.slice(0, 200) || undefined });
   if (layer.id === 'ships') Object.assign(out, { speed_kn: it.sog, type_code: it.type });
   if (layer.id === 'cameras') Object.assign(out, { place: it.place, kind: kindsOf(it).join(', ') || undefined });
@@ -71,6 +74,7 @@ const TOOLS = [
     kind: { type: 'string', enum: ['tornado', 'tropical', 'thunder', 'flood', 'wind', 'winter', 'heat', 'volcano', 'drought', 'fog', 'airspace', 'other'] },
     min_severity: { type: 'string', enum: ['Extreme', 'Severe', 'Moderate', 'Minor'], description: 'default Minor (all)' }, query: { type: 'string', description: 'words in title, area or country, e.g. Oklahoma or Bayern' } }],
   ['list_launches', 'Upcoming rocket launches worldwide (layer "launches"), next one first, with date, company, launch site and mission. Dates can still move.', { query: { type: 'string', description: 'one word in rocket, mission, company or place, e.g. SpaceX, Starlink, China. US states are short: FL, CA, TX' } }],
+  ['list_events', 'World events (layer "events"): news of the last 3 days with place and source (strikes, accidents, politics, crime, culture, sports, science, business) and planned events of the next 7 days (award shows, tournaments, elections). Use it first for "what is going on" questions.', { kind: { type: 'string', enum: ['conflict', 'accident', 'politics', 'crime', 'culture', 'sport', 'science', 'business'] }, query: { type: 'string', description: 'one English word in text, topic or place, e.g. Iran' }, planned: { type: 'boolean', description: 'true = only planned events' } }],
   ['find_lightning', 'Lightning measured in the last minutes (layer "lightning") around a place or coordinates, or the strongest storms worldwide when nothing is given. No data for India and Central Asia.', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, max_km: { type: 'number', description: 'default 200' } }],
   ['filter_layer', 'Filter a layer by its properties so only matching objects stay on the map, e.g. flights by kind (passenger, cargo, helicopter …)/airline/maker/model, satellites by owner/purpose (kinds like trains vs. buses: use set_group). Several values of one property = any of them. Empty values removes that property filter. Call list_filter_values first if unsure about the exact spelling.', {
     layer: { type: 'string', enum: layers.filter((l) => l.facets.length).map((l) => l.id) }, property: { type: 'string', description: FACET_TEXT() }, values: { type: 'array', items: { type: 'string' } } }, ['layer', 'property']],
@@ -81,7 +85,7 @@ const TOOLS = [
   ['nearest_camera', 'Closest public webcam to a place, coordinates or the selected object (within max_km, default 5). Opens it when found.', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, max_km: { type: 'number' } }],
   ['find_live_news', 'Live news channels and the latest reports of official news broadcasters on YouTube (DW, BBC, Al Jazeera, France 24, tagesschau, NHK …, many languages). With a topic it finds matching recent reports and, if the user has a YouTube key, live streams on that topic. Opens the news window.', { topic: { type: 'string' }, lang: { type: 'string', enum: ['', 'en', 'de', 'fr', 'es', 'ar', 'ja'] } }],
   ['play_news', 'Play one result of find_live_news in the news window: give video (id) for a report or live stream, or channel_id for the channel\'s current live stream.', { video: { type: 'string' }, channel_id: { type: 'string' }, title: { type: 'string' } }],
-  ['list_alerts', 'Current alerts under the bell: emergency squawks, strong earthquakes, disasters, and hits of the user\'s watches.', {}],
+  ['list_alerts', 'Current alerts under the bell: emergency squawks, strong earthquakes, disasters, strikes reported by newsrooms, and hits of the user\'s watches.', {}],
   ['add_watch', 'Create a watch that is checked every minute; hits appear under the bell. aircraft needs lat/lon (use find_place first). quake/disaster can be worldwide or limited by lat/lon/radius_km.', {
     type: { type: 'string', enum: ['aircraft', 'quake', 'disaster'] }, title: { type: 'string', description: 'short name shown to the user' }, place: { type: 'string', description: 'name of the place, always set it when lat/lon are given' },
     lat: { type: 'number' }, lon: { type: 'number' }, radius_km: { type: 'number' },
@@ -186,6 +190,14 @@ const RUN = {
     if (!l.count) return { error: 'launches not loaded yet, try again in a few seconds' };
     const list = [...l.items.values()].filter((it) => !q || l.searchText(it).toLowerCase().includes(q)).sort((a, b) => a.over - b.over || a.at - b.at);
     return { found: list.length, list: list.slice(0, 12).map((it) => brief(l, it)), note: list.length ? 'one entry per launch pad: its next launch' : 'nothing matches, call it without query to see all' };
+  },
+  list_events({ kind, query, planned }) {
+    const l = layerById('events'), q = query?.toLowerCase();
+    if (!l.on) { l.setOn(true); paintLayers(); }
+    if (!l.count) return { error: 'events not loaded yet, try again in a few seconds' };
+    const rank = { today: 0, yesterday: 1, older: 2, soon: 3 };
+    const list = [...l.items.values()].filter((it) => (!kind || it.g === kind) && (!planned || it.kind === 'plan') && (!q || `${l.searchText(it)} ${it.place}`.toLowerCase().includes(q))).sort((a, b) => rank[a.when] - rank[b.when]);
+    return { found: list.length, list: list.slice(0, 12).map((it) => brief(l, it)), note: list.length ? 'name the sources in the answer' : 'nothing matches, call it without query to see all, or use web_search' };
   },
   async find_lightning({ place, lat, lon, max_km = 200 }) {
     if (place && (lat == null || lon == null)) { const [p] = await findPlace(place); if (!p) return { error: 'place not found' }; ({ lat, lon } = p); }
@@ -418,9 +430,10 @@ Things that should always be visible are layers. Things the user starts by click
 const ROLE = {
   analyst: '',
   both: `First decide what the message is. A question or request for information: use the map tools and answer. An idea for something new Ophan should do or show: build it as a mod.`,
-  ideas: `Every message is an idea: build it as a mod. Use the map tools only to look at data you need for the mod.`,
+  ideas: `Every message is an idea: build it as a mod if it is small enough (see below). Use the map tools only to look at data you need for the mod.`,
 };
-const BUILD_RULES = `Building a mod: write the code, call build_mod, read the test report. Keep at it: if there is an error, no data, or it does not do what the user wanted, fix it and call build_mod again with the same name, up to 5 times. Do not ask the user in between.
+const BUILD_RULES = `Mods built here are for looks and small comforts: colours, sizes, spacing, moving or hiding parts, a simple button, a simple notification. If the wish needs a real new function (a new data source, analysis, complex logic), do not build it: say in one sentence that the built-in AI is too small for that and that Settings > Add-ons has a guide for building it with a bigger AI.
+Building a mod: write the code, call build_mod, read the test report. Keep at it: if there is an error, no data, or it does not do what the user wanted, fix it and call build_mod again with the same name, up to 5 times. Do not ask the user in between.
 When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
 ${MOD_API}`;
 
@@ -428,8 +441,8 @@ const system = () => `You are the analyst inside Ophan, a live 3D globe that sho
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
-Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, lightning of the last minutes, rocket launches, webcams (kind: highway, city …), live news channels.
-For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For rocket launches use list_launches, for lightning find_lightning. For live TV news on a topic use find_live_news, then play_news.
+Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, lightning of the last minutes, rocket launches, world events (news and planned events), webcams (kind: highway, city …), live news channels.
+For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For rocket launches use list_launches, for lightning find_lightning, for news and events list_events. Reported strikes also show up under the bell by themselves. For live TV news on a topic use find_live_news, then play_news.
 For a train or connection between two places ("the train from A to B") use find_trains, not web search.
 Ships move only over water. For any ship or fleet route (past, current or planned) use sea_route, never a draw_on_map line between ports. First get the ship's facts from sources (web_search kind wikipedia: displacement, draft, length, speed) and pass draft_m and speed_kn. In the answer name displacement and draft and say whether the water on the way is deep enough. For sea depth or terrain height use elevation.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
@@ -459,9 +472,9 @@ export function rawCalls(content) {
   return calls;
 }
 
-async function ask(text) {
+async function ask(text, facts = '') {
   if (busy || !text.trim()) return;
-  history.push({ role: 'user', content: `${text.trim()}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
+  history.push({ role: 'user', content: `${text.trim()}${facts}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
   addBubble('user', text.trim());
   const ctl = new AbortController(), status = addBubble('status', '');
   busy = ctl; paintInput();
@@ -529,10 +542,10 @@ async function ask(text) {
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
   find_trains: 'Looking up trains…', sea_route: 'Planning the sea route…', elevation: 'Checking depth and height…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
-  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', list_launches: 'Checking launches…', find_lightning: 'Checking lightning…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
+  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', list_launches: 'Checking launches…', list_events: 'Checking world events…', find_lightning: 'Checking lightning…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
-let log, input, sendBtn, watchBox, setBox, noteBox;
+let note, starts, log, input, sendBtn, watchBox, setBox, noteBox;
 const scroll = () => { log.scrollTop = log.scrollHeight; };
 const rich = (text) => text.replace(/^#{1,6}\s+/gm, '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('strong', {}, part) : part));
 function addBubble(kind, text) {
@@ -543,7 +556,7 @@ function addBubble(kind, text) {
 const MODES = [['analyst', 'Analyst'], ['both', 'Analyst + ideas'], ['ideas', 'Ideas']];
 function modeSelect() {
   const sel = h('select', { class: 'ai-mode', title: t('What the AI does with your message'), 'aria-label': t('Mode'),
-    onchange: () => { mode = sel.value; store.set('ai.mode', mode); input.placeholder = placeholder(); } },
+    onchange: () => { mode = sel.value; store.set('ai.mode', mode); input.placeholder = placeholder(); note.hidden = mode === 'analyst'; } },
   ...MODES.map(([id, name]) => h('option', { value: id, selected: id === mode }, t(name))));
   return sel;
 }
@@ -622,10 +635,18 @@ async function refresh() {
   if (!waiting && poll) { clearInterval(poll); poll = null; }
   const ready = e.installed[e.kind] && e.model;
   $('ai-setup-hint').hidden = !!ready;
+  document.body.classList.toggle('ai-ready', !!ready);
 }
 
 let clearBtn;
-const paintClear = () => { if (clearBtn) clearBtn.hidden = !log.children.length || !!busy; };
+const paintClear = () => { if (clearBtn) clearBtn.hidden = !log.children.length || !!busy; if (starts) starts.hidden = !!log.children.length; };
+const STARTS = ['What happened in the world today?', 'What do I see here right now?', 'Where is the worst weather?'];
+function explain() {
+  const { layer, it } = selection;
+  if (!layer || busy) return;
+  setFold('sidebar', false);
+  ask(t('Explain simply: {name}', { name: layer.resultName?.(it) ?? layer.label(it) }), `\n\nExplain it in 3 to 5 short sentences for someone without background knowledge. Use only these data, no tools needed: ${JSON.stringify(RUN.get_selection()).slice(0, 4000)}`);
+}
 function clearChat() {
   if (busy) return;
   history = [];
@@ -652,9 +673,12 @@ export function initAnalyst() {
   watchBox = h('div', { class: 'ai-watches', hidden: true });
   setBox = $('ai-settings-slot');
   const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => openSettings('ai') }, icon('sparkles', 14), t('Set up the AI first'));
+  note = h('div', { class: 'ai-note', hidden: mode === 'analyst' }, t('Ideas are only for cosmetics: colours, sizes, layout'));
+  starts = h('div', { class: 'ai-starts' }, ...STARTS.map((s) => h('button', { class: 'chip', type: 'button', onclick: () => ask(t(s)) }, t(s))));
+  addEventListener('ophan:explain', explain);
   panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 14), h('span', {}, t('Analyst'))), hint, log,
     noteBox = h('div', { class: 'ai-watches', hidden: true }), watchBox,
-    h('div', { class: 'ai-ask' }, h('div', { class: 'ai-box' }, input, h('div', { class: 'ai-bar' }, modeSelect(), h('span', { class: 'gap' }), clearBtn, sendBtn))));
+    starts, h('div', { class: 'ai-ask' }, h('div', { class: 'ai-box' }, input, h('div', { class: 'ai-bar' }, modeSelect(), h('span', { class: 'gap' }), clearBtn, sendBtn)), note));
   document.addEventListener('ophan:settings', (e) => { if (e.detail === 'ai') { paintSettings(); refresh(); } });
   paintInput();
   paintWatches();

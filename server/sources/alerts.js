@@ -1,6 +1,7 @@
 import { cached, get, report } from '../util.js';
 import * as watch from '../watch.js';
 import { turn } from './flights.js';
+import { strikes } from './strikes.js';
 
 report('squawk', { name: 'adsb.fi (emergency codes)', what: 'Aircraft squawking 7500, 7600 or 7700', every: 'every minute', link: 'https://adsb.fi' });
 report('usgs', { name: 'USGS Earthquakes', what: 'Earthquakes from magnitude 5', every: 'every 5 min', link: 'https://earthquake.usgs.gov' });
@@ -78,8 +79,8 @@ async function disasters() {
 }
 
 export async function alerts() {
-  const [sq, eq, gd] = (await Promise.allSettled([squawks(), quakes(), disasters()])).map((p) => (p.status === 'fulfilled' ? p.value : []));
+  const [sq, eq, gd, st] = (await Promise.allSettled([squawks(), quakes(), disasters(), strikes()])).map((p) => (p.status === 'fulfilled' ? p.value : []));
   const own = await watch.check({ quakes: eq, disasters: gd }).catch(() => []);
-  const list = [...own, ...sq, ...eq.filter((q) => q.mag >= 5), ...gd];
+  const list = [...own, ...sq, ...eq.filter((q) => q.mag >= 5), ...gd, ...st];
   return { time: Date.now(), list: list.sort((a, b) => b.t - a.t) };
 }

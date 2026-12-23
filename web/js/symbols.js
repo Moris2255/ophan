@@ -14,6 +14,10 @@ export const tile = (iconName, color) => svg(
   `<rect x="1" y="1" width="30" height="30" rx="5" fill="${color}" stroke="#111418" stroke-width="2"/>` +
   `<g transform="translate(6.5 6.5) scale(.79)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconPaths(iconName)}</g>`, 32, 36);
 
+export const tileSoon = (iconName, color) => svg(
+  `<rect x="2" y="2" width="28" height="28" rx="5" fill="#1C2127" stroke="${color}" stroke-width="2.5" stroke-dasharray="5 3"/>` +
+  `<g transform="translate(6.5 6.5) scale(.79)" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${iconPaths(iconName)}</g>`, 32, 36);
+
 export const ring = (color) => svg(
   `<circle cx="32" cy="32" r="27" fill="${color}" fill-opacity=".14" stroke="${color}" stroke-width="3"/>` +
   `<path d="M32 1v9M32 54v9M1 32h9M54 32h9" stroke="${color}" stroke-width="3"/>`, 64, 96);

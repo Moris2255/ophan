@@ -19,6 +19,7 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
 - **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
 - **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar, lightning of the last minutes, and the weather and air quality at any spot.
+- **World events:** news of the last three days on the map, from conflicts and accidents to politics, culture and sports, each with a link to the newspaper, plus award shows, tournaments and elections of the next seven days. Off until you switch it on. Strikes that at least two newsrooms report show up under the bell.
 - **Rocket launches:** upcoming launches worldwide with date, countdown, launch pad and mission. During a launch a small window with the live video, the clock and the steps from liftoff to landing opens in the corner. It folds away with an arrow.
 - **3D view:** mountains, islands and houses in 3D, switched on with one button.
 - **Earth data:** images and measurements from NASA, EUMETSAT and NOAA, such as clouds, night lights, fires, snow, sea temperature, sea ice, floods, soil moisture and the chance of aurora.
@@ -64,7 +65,7 @@ Most layers work right away. A few sources, such as worldwide ships and some cam
 
 ## Data sources
 
-Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NOAA (nowCOAST, Space Weather Prediction Center), NWS, DWD, GDACS, USGS, Open-Meteo, Copernicus CAMS, Launch Library 2, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
+Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NOAA (nowCOAST, Space Weather Prediction Center), NWS, DWD, GDACS, USGS, Open-Meteo, Copernicus CAMS, Launch Library 2, Wikipedia (CC BY-SA 4.0), Wikidata, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
 
 Each source has its own terms. Some of them, such as OpenSky, Transitous and Open-Meteo, only allow non-commercial use. Please keep the built-in request intervals so these free services stay available to everyone.
 

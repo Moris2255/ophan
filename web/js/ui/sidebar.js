@@ -10,6 +10,7 @@ import { earthRow } from './earth.js';
 import { checkUpdate, onUpdate, updatesOn, updateText } from './update.js';
 import { showWelcome } from './welcome.js';
 import { castOn, setCast } from './launchcast.js';
+import { setStrikes, strikesOn } from './alerts.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -84,7 +85,7 @@ export function addLayerRow(l, list = $('layer-list')) {
   return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); watchBar.unobserve(wrap); wrap.remove(); fitSoon(); };
 }
 
-const FIRST_OUT = ['launches', 'lightning', 'severe', 'ships'];
+const FIRST_OUT = ['events', 'launches', 'lightning', 'severe', 'ships'];
 export function fitCounts() {
   const bar = $('topbar'), wraps = [...$('counts').children];
   if (!bar.clientWidth) return;
@@ -97,7 +98,7 @@ export function fitCounts() {
 }
 let fitting = 0;
 const fitSoon = () => { fitting ||= requestAnimationFrame(() => { fitting = 0; fitCounts(); }); };
-const watchBar = new ResizeObserver(fitSoon);
+const watchBar = new ResizeObserver(fitSoon), watched = new WeakSet();
 
 let menu = null;
 function closeMenu() { menu?.el.remove(); menu?.anchor.classList.remove('open'); document.removeEventListener('pointerdown', menu?.outside, true); document.removeEventListener('keydown', menu?.esc, true); menu = null; }
@@ -226,6 +227,9 @@ function buildLayers() {
   for (const l of layers) addLayerRow(l);
   watchBar.observe($('topbar'));
   watchBar.observe($('search-wrap'));
+  const watchNew = () => { for (const el of $('topbar').children) if (!watched.has(el) && el.id !== 'clock') { watched.add(el); watchBar.observe(el); } };
+  new MutationObserver(() => { watchNew(); fitSoon(); }).observe($('topbar'), { childList: true });
+  watchNew();
   $('layer-list').append(...earthRow());
   setOpen(store.get('layers.open', true));
 }
@@ -272,6 +276,7 @@ function buildSettings() {
     row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     row(t('Replay on cameras'), ...segmented([[true, t('On'), t('Live cameras keep the last 20 seconds, so you can save what just happened')], [false, t('Off'), t('Nothing is kept')]], () => store.get('cam.replay', true), (v) => store.set('cam.replay', v))),
     row(t('Live rocket launches'), ...segmented([[true, t('On'), t('During a launch a small window with the live video opens in the corner')], [false, t('Off'), t('No window opens')]], castOn, setCast)),
+    row(t('Strike reports'), ...segmented([[true, t('On'), t('Strikes in the news show up under the bell, like earthquakes')], [false, t('Off'), t('No strikes under the bell')]], strikesOn, setStrikes)),
     updateRow(),
     row(t('Introduction'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); showWelcome(); } }, t('Show again'))),
     h('div', { class: 'set-label' }, t('Base map')));

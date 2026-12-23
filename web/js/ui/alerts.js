@@ -5,15 +5,18 @@ import { layers } from '../layers/index.js';
 import { clear, select, selection } from '../selection.js';
 import { ago, api, fmt, h, store } from '../util.js';
 import { t } from '../i18n.js';
+import { whereText } from '../layers/events.js';
 
 const C = window.Cesium;
 const $ = (id) => document.getElementById(id);
 const levelColor = (level) => getComputedStyle(document.documentElement).getPropertyValue({ red: '--bad', orange: '--warn', yellow: '--note', watch: '--accent' }[level]).trim();
-const ICON = { mod: 'sparkles', watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame' };
+const ICON = { mod: 'sparkles', watch: 'eye', squawk: 'plane', quake: 'activity', storm: 'tornado', flood: 'waves', volcano: 'mountain', wildfire: 'flame', strike: 'shield-alert' };
 const KIND = { storm: 'Tropical storm', flood: 'Flood', volcano: 'Volcano', wildfire: 'Wildfire' };
 const RECENT = 3 * 3600e3;
 let recheck = () => {};
 export const refreshAlerts = () => recheck();
+export const strikesOn = () => store.get('alerts.strikes', true);
+export function setStrikes(v) { store.set('alerts.strikes', v); recheck(); }
 
 let local = store.get('alerts.local', []).filter((a) => Date.now() - a.t < 6 * 3600e3);
 const lastKey = new Map();
@@ -50,6 +53,7 @@ export function describe(a) {
     line: a.place,
     more: [t('Depth {d} km', { d: fmt(a.depth) }), a.tsunami && t('Tsunami possible')].filter(Boolean).join(' · '),
   };
+  if (a.kind === 'strike') return { title: t('Strike reported: {place}', { place: whereText(a) }), line: a.head, more: t('Reported by {names}', { names: a.by.slice(0, 3).join(', ') + (a.by.length > 3 ? ` +${a.by.length - 3}` : '') }) };
   return { title: a.name || t(KIND[a.kind]), line: [t(KIND[a.kind]), a.country].filter(Boolean).join(' · '), more: t(a.level === 'red' ? 'Red alert (GDACS)' : 'Orange alert (GDACS)') };
 }
 
@@ -153,7 +157,7 @@ export function initAlerts() {
   };
   const check = async () => {
     try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
-    list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id)).sort((x, y) => y.t - x.t);
+    list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id) && (a.kind !== 'strike' || strikesOn())).sort((x, y) => y.t - x.t);
     const fresh = list.filter((a) => !seen.has(a.id));
     for (const a of fresh) seen.add(a.id);
     store.set('alerts.seen', [...seen].slice(-400));
