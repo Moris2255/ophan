@@ -46,13 +46,14 @@ export function center(list) {
 
 const ZONE_FILE = path.join(DATA_DIR, 'nws-zones.json');
 let zoneStore = null;
-const failedZones = new Set();
+const failedZones = new Map(), ZONE_RETRY = 10 * 60e3;
 async function zoneShapes(urls, budget) {
   if (!zoneStore) { try { zoneStore = JSON.parse(fs.readFileSync(ZONE_FILE, 'utf8')); } catch { zoneStore = {}; } }
-  const missing = [...new Set(urls)].filter((u) => !(u in zoneStore) && !failedZones.has(u) && /^https:\/\/api\.weather\.gov\/zones\//.test(u)).slice(0, budget);
+  const missing = [...new Set(urls)].filter((u) => !(u in zoneStore) && !(Date.now() - failedZones.get(u) < ZONE_RETRY) && /^https:\/\/api\.weather\.gov\/zones\//.test(u))
+    .sort((a, b) => (failedZones.get(a) ?? 0) - (failedZones.get(b) ?? 0)).slice(0, budget);
   for (let i = 0; i < missing.length; i += 4) {
     await Promise.all(missing.slice(i, i + 4).map(async (u) => {
-      try { const z = await get(u, { timeout: 15000, headers: { Accept: 'application/geo+json' } }); zoneStore[u] = rings(z.geometry, 60); } catch { failedZones.add(u); }
+      try { const z = await get(u, { timeout: 15000, headers: { Accept: 'application/geo+json' } }); zoneStore[u] = rings(z.geometry, 60); } catch { failedZones.set(u, Date.now()); }
     }));
   }
   if (missing.length) fs.writeFileSync(ZONE_FILE, JSON.stringify(zoneStore));

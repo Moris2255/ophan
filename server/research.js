@@ -62,12 +62,21 @@ export async function read({ url }) {
     const p = Object.values(d.query.pages)[0];
     return { title: p.title, url: u.href, text: (p.extract ?? '').slice(0, 7000) };
   }
-  const ips = await dns.lookup(u.hostname, { all: true }).catch(() => []);
-  if (!ips.length || ips.some((a) => privateIp(a.address))) throw fail('this address is not allowed');
-  const res = await fetch(u.href, { signal: AbortSignal.timeout(20000), redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Ophan)', 'Accept-Language': 'de,en' } });
+  const signal = AbortSignal.timeout(20000);
+  let res;
+  for (let hop = 0; ; hop++) {
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw fail('only web pages');
+    const ips = await dns.lookup(u.hostname, { all: true }).catch(() => []);
+    if (!ips.length || ips.some((a) => privateIp(a.address))) throw fail('this address is not allowed');
+    res = await fetch(u.href, { signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Ophan)', 'Accept-Language': 'de,en' } });
+    const next = res.status >= 300 && res.status < 400 && res.headers.get('location');
+    if (!next) break;
+    if (hop === 5) throw fail('too many redirects');
+    u = new URL(next, u);
+  }
   if (!res.ok) throw fail(`page answered HTTP ${res.status}${res.status === 401 || res.status === 403 ? ', it blocks programs: use another source' : ''}`);
   if (!/html|text/.test(res.headers.get('content-type') ?? '')) throw fail('not a text page');
   const html = (await res.text()).slice(0, 2_000_000);
   const { title, text } = htmlText(html);
-  return { title, url: res.url, text: text.slice(0, 7000) || '(no readable text, maybe the page needs JavaScript)' };
+  return { title, url: u.href, text: text.slice(0, 7000) || '(no readable text, maybe the page needs JavaScript)' };
 }

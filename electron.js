@@ -75,7 +75,9 @@ app.whenReady().then(async () => {
       .then((v) => { try { return JSON.parse(v) || 'en'; } catch { return 'en'; } })
       .then((lng) => win.loadURL(`${lockHome}/sperre.html?lang=${lng}`));
   };
-  const onLockPage = () => win.webContents.getURL().startsWith(lockHome);
+  const isLockPage = (url) => url.startsWith(lockHome) && !new URL(url).searchParams.get('setup');
+  const onLockPage = () => isLockPage(win.webContents.getURL());
+  win.webContents.on('did-navigate', (_, url) => { if (lock.enabled() && isLockPage(url)) win.webContents.navigationHistory.clear(); });
   setInterval(() => {
     const { autoMin } = lock.settings();
     if (lock.enabled() && autoMin && !onLockPage() && powerMonitor.getSystemIdleTime() >= autoMin * 60) lockWin('auto-locked');

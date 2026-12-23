@@ -228,17 +228,18 @@ export function placeLabels(layers, view) {
 }
 
 export function poll(layer, ms, fn, { always = false } = {}) {
-  let busy = false, last = 0, first = true;
+  let busy = false, last = 0, first = true, missed = false;
+  const able = () => !busy && !document.hidden && (layer.on || first || always);
   const run = async () => {
-    if (busy || document.hidden || !(layer.on || first || always)) return;
-    busy = true; last = Date.now(); first = false;
+    if (!able()) { missed = true; return; }
+    missed = false; busy = true; last = Date.now(); first = false;
     try { await fn(); layer.error = null; } catch (err) { layer.error = err.message; }
     layer.loaded = true;
     busy = false;
     render();
   };
   run();
-  const timer = setInterval(() => { if (Date.now() - last >= ms) run(); }, Math.min(ms, 1000));
+  const timer = setInterval(() => { if (able() && (missed || Date.now() - last >= ms)) run(); }, Math.min(ms, 1000));
   run.stop = () => clearInterval(timer);
   return run;
 }

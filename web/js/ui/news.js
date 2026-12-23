@@ -21,10 +21,15 @@ function build() {
   const lang = h('select', { class: 'f-pick', 'aria-label': t('Language') }, ...LANGS.map(([v, n]) => h('option', { value: v }, n)));
   lang.value = store.get('news.lang', '');
   const list = h('div', { class: 'news-list' });
+  let turn = 0;
   const run = async () => {
+    const mine = ++turn;
     store.set('news.lang', lang.value);
     list.replaceChildren(h('div', { class: 'muted' }, t('loading …')));
-    try { show(await searchNews(q.value.trim(), lang.value), list, !!q.value.trim()); } catch (err) { list.replaceChildren(h('div', { class: 'error' }, err.message)); }
+    try {
+      const term = q.value.trim(), found = await searchNews(term, lang.value);
+      if (mine === turn) show(found, list, !!term);
+    } catch (err) { if (mine === turn) list.replaceChildren(h('div', { class: 'error' }, err.message)); }
   };
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
   lang.addEventListener('change', run);

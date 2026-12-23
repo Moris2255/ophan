@@ -90,10 +90,11 @@ function paint() {
 export function initFinder() {
   onSelection(paint);
   paint();
-  addEventListener('ophan:layers', paint);
+  const calm = () => { if (!document.hidden && !$('finder').matches(':hover') && !$('finder').contains(document.activeElement)) paint(); };
+  addEventListener('ophan:layers', calm);
   addEventListener('ophan:find', paint);
   let width = 0;
   new ResizeObserver(([e]) => { const w = e.contentRect.width; if (w && !width) paint(); width = w; }).observe($('details'));
-  setInterval(() => { if (!document.hidden && !$('finder').matches(':hover') && !$('finder').contains(document.activeElement)) paint(); }, 3000);
+  setInterval(calm, 3000);
   setInterval(() => { if (!document.hidden && parts && !flights.loaded) paint(); }, 500);
 }

@@ -43,10 +43,16 @@ export async function select(layer, it) {
   layer.reveal(it);
   if (!it.seen) layer.place(it, Date.now());
   marker.show = true;
+  await reload();
+}
+
+export async function reload() {
+  const { layer, it } = selection;
+  if (!it) return;
   drawLines();
   changed();
   try { await layer.load(it); } catch {}
-  if (selection.it === it) { drawLines(); changed(); }
+  if (selection.it === it) { lastLines = Date.now(); drawLines(); changed(); }
 }
 
 export function clear() {
@@ -121,5 +127,6 @@ export function tickSelection(now, view) {
   if (model) it.mark.show = false;
   if (marker.show === !!model) marker.show = !model;
   if (layer.id === 'flights' && it.route && now - lastLines > 3000) { lastLines = now; drawLines(); }
+  if (inSpace(layer) && it.path && now - lastLines > 15_000) { lastLines = now; layer.load(it).then(() => { if (selection.it === it) drawLines(); }); }
   return true;
 }

@@ -82,7 +82,7 @@ export function enrich(list) {
     if (fleet) Object.assign(info, { operator: fleet[1], maker: fleet[2], purpose: fleet[3], users: fleet[4] });
     if (code) info.owner = OWNER[code] ?? code;
     else if (info.country) info.owner = info.country;
-    info.orbit ||= orbitClass(s.l2);
+    info.orbit = info.orbit?.replace(/^leo$/i, 'LEO') || orbitClass(s.l2);
     for (const [k, v] of Object.entries(info)) if (v) s[k] = v;
   }
   return list;

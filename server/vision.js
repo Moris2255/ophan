@@ -84,15 +84,16 @@ export async function speedLimit(lat, lon, name) {
   return { found: false, later: true };
 }
 
-let hosts = null, hostsTime = 0;
+let hosts = new Set(), hostsTime = 0;
 async function allowed(url) {
-  if (!hosts || Date.now() - hostsTime > 3600e3) {
+  const known = () => hosts.has(url.host) || lookupHosts.has(url.host), age = Date.now() - hostsTime;
+  if (age > 3600e3 || (age > 3000 && !known())) {
     const { list } = await cameras();
-    hosts = new Set();
-    for (const c of list) for (const u of [c.video, c.stream, ...c.images.map((i) => i.url)]) if (u) try { hosts.add(new URL(u).host); } catch {}
-    hostsTime = Date.now();
+    const all = new Set();
+    for (const c of list) for (const u of [c.video, c.stream, ...c.images.map((i) => i.url)]) if (u) try { all.add(new URL(u).host); } catch {}
+    hosts = all; hostsTime = Date.now();
   }
-  return hosts.has(url.host) || lookupHosts.has(url.host);
+  return known();
 }
 
 export function rewritePlaylist(text, base) {

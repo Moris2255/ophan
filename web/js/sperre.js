@@ -17,7 +17,8 @@ async function call(name, body) {
 }
 let state = null, message = '', busy = false;
 const say = (m) => { message = m; paint(); };
-const keyError = (err) => (err.name === 'NotAllowedError' ? t('Cancelled or timed out. Try again.') : err.name === 'InvalidStateError' ? t('This key is already set up.') : t(err.message));
+const told = (m) => { const w = m.match(/^too many tries, wait (.+)$/); return w ? t('too many tries, wait {time}', { time: w[1] }) : t(m); };
+const keyError = (err) => (err.name === 'NotAllowedError' ? t('Cancelled or timed out. Try again.') : err.name === 'InvalidStateError' ? t('This key is already set up.') : told(err.message));
 
 async function withKey() {
   if (busy) return;
@@ -35,7 +36,7 @@ async function withKey() {
   } catch (err) { say(keyError(err)); } finally { busy = false; }
 }
 async function withPassword(pw) {
-  try { const { code } = await call('unlock', { method: 'password', password: pw }); say(t('Unlocked')); back(code); } catch (err) { say(t(err.message)); }
+  try { const { code } = await call('unlock', { method: 'password', password: pw }); say(t('Unlocked')); back(code); } catch (err) { say(told(err.message)); }
 }
 
 async function addKey(kind) {

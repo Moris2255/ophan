@@ -113,7 +113,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     let changed = 0;
     for (let i = 0; i < 576; i++) if (Math.abs(g[i] - bg[i]) > 28) changed++;
     if (changed / 576 > 0.45) {
-      if (++moving >= 2) { meter.reset(); sight.reset(); tracker = new Tracker(); marks.clear(); bg = g; moving = 0; movedAt = now; moves++; }
+      if (++moving >= 2) { meter.reset(); sight.reset(); startOver(); bg = g; moving = 0; movedAt = now; moves++; }
     } else {
       moving = 0;
       for (let i = 0; i < 576; i++) bg[i] = bg[i] * 0.9 + g[i] * 0.1;
@@ -169,6 +169,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     for (const [id, m] of marks) { const r = hold(id, m.was, T); if (r && !next.has(r.id)) next.set(r.id, { color: m.color, was: r.was }); }
     marks = next;
   }
+  const startOver = () => { tracker = new Tracker(); marks.clear(); seen = null; if (picked != null) choose(null); };
   const choose = (id) => { if (id == null && auto && chasing) leaving = view.z > 1; else if (id != null) { leaving = false; fill = FILL; goal = 0; } picked = id; chasing = id != null; };
   function follow(b, ms) {
     const to = !drag && aim();
@@ -283,7 +284,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
       if (video) {
-        if (src.currentTime < lastTime) { tracker = new Tracker(); marks.clear(); }
+        if (src.currentTime < lastTime) startOver();
         else if (joined) { const gap = shot - joined.shot - (pic.media - joined.media) * 1000; if (gap > 0) { tracker.shift(gap); if (seen) seen.t += gap; for (const m of marks.values()) if (m.was) m.was.t += gap; } }
         joined = false; shotMedia = pic.media;
         lastTime = src.currentTime;
@@ -382,10 +383,10 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   function hud(a, list) {
     const lines = [];
     if (engine.state === 'laden') lines.push(t('LOADING DETECTION · {p} % OF 115 MB (ONE TIME)', { p: Math.round(engine.progress * 100) }));
-    else if (engine.state === 'start') lines.push('STARTING DETECTION …');
+    else if (engine.state === 'start') lines.push(t('STARTING DETECTION …'));
     else if (engine.state === 'fehler') lines.push(t('DETECTION UNAVAILABLE: {e}', { e: engine.error.toUpperCase() }));
     else if (failed) lines.push(failed.toUpperCase());
-    else if (engine.state === 'bereit' && !isVideo() && !frameAt) lines.push('ANALYSING …');
+    else if (engine.state === 'bereit' && !isVideo() && !frameAt) lines.push(t('ANALYSING …'));
     else if (engine.state === 'bereit') {
       const count = {};
       for (const d of list) count[d.type] = (count[d.type] || 0) + 1;

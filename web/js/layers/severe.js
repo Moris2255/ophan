@@ -51,7 +51,7 @@ class Severe extends Layer {
 
   async radar() {
     const want = this.on && this.groups.get('radar').on;
-    if (!want) { if (this.radarLayer) { viewer.imageryLayers.remove(this.radarLayer); this.radarLayer = null; render(); } return; }
+    if (!want) { if (this.radarLayer) { viewer.imageryLayers.remove(this.radarLayer); this.radarLayer = null; this.radarPath = null; render(); } return; }
     const d = await fetch('https://api.rainviewer.com/public/weather-maps.json').then((r) => r.json()).catch(() => null);
     const last = d?.radar?.past?.at(-1);
     if (!last || last.path === this.radarPath) return;

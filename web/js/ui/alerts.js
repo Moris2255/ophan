@@ -1,8 +1,8 @@
-import { relief, viewer } from '../globe.js';
+import { relief, render, viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
-import { clear, select, selection } from '../selection.js';
+import { clear, onSelection, select, selection } from '../selection.js';
 import { ago, api, fmt, h, store } from '../util.js';
 import { t } from '../i18n.js';
 import { whereText } from '../layers/events.js';
@@ -71,6 +71,13 @@ function showPin(a) {
   pin.label.text = describe(a).title;
   pin.show = true;
 }
+export function hidePin() {
+  if (!pin?.show) return false;
+  pin.show = false;
+  render();
+  return true;
+}
+onSelection(({ it }) => { if (it) hidePin(); });
 
 let latest = null;
 export async function open(a) {
@@ -78,7 +85,7 @@ export async function open(a) {
   latest = a;
   clear();
   if (a.kind === 'squawk' || a.ref?.layer === 'flights') {
-    pin && (pin.show = false);
+    hidePin();
     flyTo(a.lat, a.lon, 250_000);
     const flights = layers.find((l) => l.id === 'flights');
     for (let i = 0; i < 40; i++) {
@@ -118,7 +125,7 @@ export function initAlerts() {
   const clearAll = () => {
     for (const a of list) cleared.add(a.id);
     store.set('alerts.cleared', [...cleared].slice(-600));
-    list = []; toasts.replaceChildren(); paintBadge(); paint();
+    list = []; hidePin(); toasts.replaceChildren(); paintBadge(); paint();
   };
 
   const paint = () => {
@@ -159,6 +166,7 @@ export function initAlerts() {
   const check = async () => {
     try { ({ list } = await api(alertsPath())); error = ''; } catch (e) { error = e.message; return; }
     list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id) && (a.kind !== 'strike' || strikesOn())).sort((x, y) => y.t - x.t);
+    if (latest && !list.some((a) => a.id === latest.id)) hidePin();
     const fresh = list.filter((a) => !seen.has(a.id));
     for (const a of fresh) seen.add(a.id);
     store.set('alerts.seen', [...seen].slice(-400));

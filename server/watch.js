@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './util.js';
+import { DATA_DIR, writeSafe } from './util.js';
+import { visit } from './seen.js';
 import { near } from './sources/flights.js';
 
 const FILE = path.join(DATA_DIR, 'wachen.json');
 const MAX_RULES = 20, MAX_HITS = 5;
 let rules = [];
 try { rules = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
-const save = () => fs.writeFileSync(FILE, JSON.stringify(rules, null, 2));
+const save = () => writeSafe(FILE, JSON.stringify(rules, null, 2));
 
 export function distanceKm(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180, a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
@@ -72,9 +73,6 @@ export function matchAircraft(rule, a) {
   return true;
 }
 
-const firstSeen = new Map();
-const stamp = (id, now) => { if (!firstSeen.has(id)) firstSeen.set(id, now); return firstSeen.get(id); };
-
 async function checkAircraft(rule, now) {
   const { list: planes } = await near(rule.area.lat, rule.area.lon, rule.area.km / 1.852);
   const hits = [];
@@ -86,9 +84,8 @@ async function checkAircraft(rule, now) {
       tracks.set(key, s.filter((x) => now - x.t < 20 * 60e3));
       if (!circles(s, now)) continue;
     }
-    const id = `w-${rule.id}-${a.id}`;
     hits.push({
-      id, kind: 'watch', level: 'watch', watch: rule.title, t: stamp(id, now), lat: a.lat, lon: a.lon,
+      ...visit(`w-${rule.id}-${a.id}`, now), kind: 'watch', level: 'watch', watch: rule.title, lat: a.lat, lon: a.lon,
       title: a.cs || a.reg || a.id.toUpperCase(), type: a.desc || a.type || '', alt: Math.round(a.alt), circling: rule.circling, ref: { layer: 'flights', id: a.id },
     });
     if (hits.length >= MAX_HITS) break;

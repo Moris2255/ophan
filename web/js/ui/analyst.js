@@ -5,6 +5,7 @@ import { layers } from '../layers/index.js';
 import { focus, select, selection } from '../selection.js';
 import { api, clock, distance, fmt, h, post, store } from '../util.js';
 import { countdown, whenText } from '../when.js';
+import { isBuildWish } from '../wish.js';
 import { errorOf, loadPrograms, programs } from '../programs.js';
 import { paint as paintPrograms } from './programs.js';
 import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
@@ -48,9 +49,11 @@ const FACET_TEXT = () => layers.filter((l) => l.facets.length).map((l) => `${l.i
 const RANK = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
 const facetOf = (l, id) => l?.facets.find((f) => f.id === id || f.name.toLowerCase() === String(id).toLowerCase());
 function fuzzy(l, f, v) {
-  const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase();
-  return all.find((x) => x === v) ?? all.find((x) => x.toLowerCase() === low) ?? all.filter((x) => x.toLowerCase().includes(low));
+  const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase(), said = (x) => namesOf(f, x).map((n) => n.toLowerCase());
+  return all.find((x) => x === v) ?? all.find((x) => said(x).includes(low)) ?? all.filter((x) => said(x).some((n) => (n.length > 3 || !f.also) && n.includes(low)));
 }
+const namesOf = (f, x) => [x, f.show?.(x), ...(f.also?.(x) ?? [])].filter(Boolean).map(String);
+const labelOf = (f, x) => { const n = f.show?.(x); return n && n !== x ? `${x} (${n})` : x; };
 
 const TOOLS = [
   ['view_summary', 'What is on screen right now: map center, visible radius, and per layer how many objects are visible with a few examples.', {}],
@@ -214,16 +217,16 @@ const RUN = {
     if (!f) return { error: `unknown property, use one of: ${l?.facets.map((x) => x.id).join(', ') || FACET_TEXT()}` };
     const exact = [], unknown = [];
     for (const v of [values].flat()) { const m = fuzzy(l, f, v); if (Array.isArray(m)) (m.length ? exact.push(...m.slice(0, 20)) : unknown.push(v)); else exact.push(m); }
-    if (values.length && !exact.length) return { error: 'no loaded object has these values', unknown, examples: l.facetValues(f.id).slice(0, 15).map(([v]) => v) };
+    if (values.length && !exact.length) return { error: 'no loaded object has these values', unknown, examples: l.facetValues(f.id).slice(0, 15).map(([v]) => labelOf(f, v)) };
     if (!l.on) l.setOn(true);
     l.setFilter(f.id, exact); paintLayers();
-    return { ok: true, filter: exact, unknown: unknown.length ? unknown : undefined, shown: l.shown(), loaded: l.count };
+    return { ok: true, filter: exact.map((x) => labelOf(f, x)), unknown: unknown.length ? unknown : undefined, shown: l.shown(), loaded: l.count };
   },
   list_filter_values({ layer, property, contains }) {
     const l = layerById(layer), f = facetOf(l, property);
     if (!f) return { error: `unknown property, use one of: ${l?.facets.map((x) => x.id).join(', ') || FACET_TEXT()}` };
     const c = contains?.toLowerCase();
-    return l.facetValues(f.id).filter(([v]) => !c || v.toLowerCase().includes(c)).slice(0, 30).map(([value, count]) => ({ value, count }));
+    return l.facetValues(f.id).filter(([v]) => !c || namesOf(f, v).some((n) => n.toLowerCase().includes(c))).slice(0, 30).map(([value, count]) => ({ value, name: f.show ? f.show(value) ?? undefined : undefined, count }));
   },
   clear_filters({ layer }) { const l = layerById(layer); if (!l) return { error: 'unknown layer' }; l.clearFilter(); paintLayers(); return { ok: true, shown: l.shown() }; },
   set_group({ layer, group, on }) {
@@ -275,7 +278,7 @@ const RUN = {
 
 const seaTrips = new Map();
 async function seaRoute({ from, to, via = [], draft_m, beam_m, speed_kn, title, date }) {
-  const LIMITS = [[/panama/i, 'Panama Canal', 15.2, 51.25], [/suez/i, 'Suez Canal', 20.1, 0], [/wolga|volga|don/i, 'Volga-Don Canal', 3.5, 16.6]];
+  const LIMITS = [[/panama/i, 'Panama Canal', 15.2, 51.25], [/suez/i, 'Suez Canal', 20.1, 0], [/wolga|volga|(?<!\p{L})don(?!\p{L})/iu, 'Volga-Don Canal', 3.5, 16.6]];
   const skipped = [];
   via = list(via).filter((v) => {
     const l = LIMITS.find(([re]) => re.test(String(v)));
@@ -479,7 +482,6 @@ export function rawCalls(content) {
   return calls;
 }
 
-export const BUILD_WISH = /^(?!\s*(?:was|wer|wie|wo|wann|warum|wieso|welche[rsnm]?|what|who|how|where|when|why|which)(?!\p{L}))(?=.*(?<!\p{L})(?:bau(?:e|en|st)?|programmier(?:e|en|st)?|entwick(?:el|le|eln)|erstell(?:e|en|st)?|build|develop|program|create|code)(?!\p{L}))(?=.*(?:funktion|ebene|layer|feature|(?<!\p{L})mods?(?!\p{L})|add-?on|programm|tool|knopf|button|function|vorhersage|forecast))/isu;
 async function ask(text, facts = '', as = mode) {
   if (busy || !text.trim()) return;
   history.push({ role: 'user', content: `${text.trim()}${facts}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
@@ -487,7 +489,7 @@ async function ask(text, facts = '', as = mode) {
   const ctl = new AbortController(), status = addBubble('status', '');
   busy = ctl; paintInput();
   let now = '', since = Date.now(), asking = false;
-  const show = (s) => { if (status.textContent !== s) { status.textContent = s; scroll(); } };
+  const show = (s) => { if (status.textContent === s) return; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 40; status.textContent = s; if (low) scroll(); };
   const step = (s) => { now = s; since = Date.now(); show(s); };
   const secs = (s) => { const n = Math.round((Date.now() - since) / 1000); return n < 5 ? s : `${s} · ${n} s`; };
   const ticker = setInterval(async () => {
@@ -500,7 +502,7 @@ async function ask(text, facts = '', as = mode) {
     else show(noCalls(d.text) || secs(t('Writing…')));
   }, 1000);
   const talk = async (messages) => { asking = true; since = Date.now(); try { return await post('/api/ai/chat', { messages: [{ role: 'system', content: system(as) }, ...messages], tools }, ctl.signal); } finally { asking = false; } };
-  const building = as !== 'analyst' && !facts && BUILD_WISH.test(text), tools = toolsFor(as), begun = Date.now();
+  const building = as !== 'analyst' && !facts && isBuildWish(text), tools = toolsFor(as), begun = Date.now();
   try {
     step(t('Thinking…'));
     const max = as === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS;
@@ -610,7 +612,7 @@ function watchLine(w) {
 function paintSettings() {
   if (!state || !setBox) return;
   const s = state, e = s.engine, rows = [];
-  const save = async (patch) => { try { await post('/api/ai/settings', patch); } catch (err) { alertLine(err.message); } await refresh(); };
+  const save = async (patch) => { try { await post('/api/ai/settings', patch); } catch (err) { alertLine(t(err.message)); } await refresh(); };
   if (s.provider !== 'builtin' && !switched) { switched = true; save({ aiProvider: 'builtin' }); return; }
   const kind = e.kind, md = s.modelDownload;
   rows.push(h('div', { class: 'set-label' }, t('Model')));

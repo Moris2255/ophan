@@ -14,7 +14,7 @@ import { initToolbar, showCoord } from './ui/toolbar.js';
 import { initBars } from './ui/bars.js';
 import { initOverview } from './ui/overview.js';
 import { initWeather } from './ui/weather.js';
-import { initAlerts } from './ui/alerts.js';
+import { hidePin, initAlerts } from './ui/alerts.js';
 import { initAnalyst } from './ui/analyst.js';
 import { hoverEarth, initEarthUI } from './ui/earth.js';
 import { initEarth } from './earth.js';
@@ -48,6 +48,7 @@ const hits = (pos) => { const id = pickMark(pos); return id?.layer ? id : null; 
 const input = new C.ScreenSpaceEventHandler(scene.canvas);
 input.setInputAction(({ position }) => {
   if (tool.active) return toolClick(position);
+  hidePin();
   const hit = hits(position);
   if (hit) select(hit.layer, hit.it); else clear();
 }, C.ScreenSpaceEventType.LEFT_CLICK);
@@ -76,9 +77,14 @@ setInterval(() => {
   }
 }, 80);
 
+const OVERLAYS = '#settings, #welcome, #alerts-pop, #weather-pop, #update-pop, #earth-pop, .tmenu, .cx';
+let overlay = false;
+window.addEventListener('keydown', () => { overlay = [...document.querySelectorAll(OVERLAYS)].some((el) => el.getClientRects().length); }, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || e.target.closest?.('input, dialog')) return;
-  if (tool.active) setTool(tool.active); else if (!closeBig()) clear();
+  if (e.key !== 'Escape' || overlay) return;
+  const field = e.target.closest?.('input, textarea, select, dialog, [contenteditable]');
+  if (field) { if (field.matches('textarea')) field.blur(); return; }
+  if (tool.active) setTool(tool.active); else if (!closeBig() && !hidePin()) clear();
 });
 
 let lastLabels = 0;

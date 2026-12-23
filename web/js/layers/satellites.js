@@ -7,6 +7,8 @@ import { t } from '../i18n.js';
 const C = window.Cesium;
 const scratch = new C.Cartesian3();
 const OMEGA = 7.292115e-5;
+const split = (v) => (v ? v.split('/').map((x) => x.trim()).filter(Boolean) : []);
+const said = (v) => split(v).map((x) => t(x)).join(', ');
 const epochOf = (l1) => { const y = Number(l1.slice(18, 20)); return Date.UTC(y < 57 ? 2000 + y : 1900 + y, 0, 1) + (Number(l1.slice(20, 32)) - 1) * 864e5; };
 
 class Satellites extends Layer {
@@ -43,6 +45,7 @@ class Satellites extends Layer {
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       this.frame = null;
       d.list.forEach((s, index) => { const { l1, l2, ...rest } = s; this.put(s.id, { ...rest, src: s.src, index, year: l1.slice(9, 11), epoch: epochOf(l1) }); });
+      if (this.selected >= 0) this.selected = this.chosen?.index ?? -1;
       worker.postMessage({ type: 'load', list: d.list });
       this.ask();
     });
@@ -70,12 +73,13 @@ class Satellites extends Layer {
 
   load(it) {
     this.selected = it.index;
+    this.chosen = it;
     return new Promise((done) => {
-      this.orbitDone = (m) => { if (m.index !== it.index) return; it.orbit = C.Cartesian3.unpackArray(m.out); it.minutes = m.minutes; it.incl = m.incl; done(); };
+      this.orbitDone = (m) => { if (m.index !== it.index) return; it.path = C.Cartesian3.unpackArray(m.out); it.minutes = m.minutes; it.incl = m.incl; done(); };
       this.worker.postMessage({ type: 'orbit', index: it.index, t: Date.now() });
     });
   }
-  lines(it) { return it.orbit ? [{ points: it.orbit, color: this.groups.get(it.g).color }] : []; }
+  lines(it) { return it.path ? [{ points: it.path, color: this.groups.get(it.g).color }] : []; }
 
   details(it) {
     const c = it.seen ? C.Cartographic.fromCartesian(it.pos) : null;
@@ -94,10 +98,10 @@ class Satellites extends Layer {
         [t('Launched'), String(year < 57 ? 2000 + year : 1900 + year)],
         [t('Owner'), it.owner],
         [t('Operator'), it.operator],
-        [t('Purpose'), [it.purpose, it.detail].filter(Boolean).join(' · ')],
-        [t('Users'), it.users],
+        [t('Purpose'), [said(it.purpose), said(it.detail)].filter(Boolean).join(' · ')],
+        [t('Users'), said(it.users)],
         [t('Manufacturer'), [it.maker, it.makerCountry && `(${it.makerCountry})`].filter(Boolean).join(' ')],
-        [t('Orbit'), it.orbit],
+        [t('Orbit'), it.orbit && t(it.orbit)],
         [t('Launch vehicle'), it.rocket],
         [t('NORAD ID'), it.id],
       ],
@@ -112,14 +116,13 @@ class Satellites extends Layer {
 }
 
 const { colors } = CONFIG;
-const split = (v) => (v ? v.split('/').map((x) => x.trim()).filter(Boolean) : []);
 export const SAT_FACETS = [
   { id: 'owner', name: t('Owner (country)'), get: (it) => it.owner },
   { id: 'operator', name: t('Operator'), get: (it) => it.operator },
-  { id: 'purpose', name: t('Purpose'), get: (it) => split(it.purpose) },
-  { id: 'users', name: t('Users'), get: (it) => split(it.users) },
+  { id: 'purpose', name: t('Purpose'), show: t, get: (it) => split(it.purpose) },
+  { id: 'users', name: t('Users'), show: t, get: (it) => split(it.users) },
   { id: 'maker', name: t('Manufacturer'), get: (it) => it.maker },
-  { id: 'orbit', name: t('Orbit'), get: (it) => it.orbit },
+  { id: 'orbit', name: t('Orbit'), show: t, get: (it) => it.orbit },
   { id: 'rocket', name: t('Launch vehicle'), get: (it) => it.rocket },
   { id: 'year', name: t('Launch year'), get: (it) => { const y = Number(it.year); return String(y < 57 ? 2000 + y : 1900 + y); } },
 ];

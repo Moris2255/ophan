@@ -82,7 +82,7 @@ function paint() {
   if (!$('d-link').hidden) $('d-link').href = d.link;
   $('sec-media').hidden = !d.media;
   $('media-title').textContent = d.mediaTitle ?? t('Image');
-  const key = d.media ? `${layer.id}/${it.id}/${d.media.id ?? ''}/${d.media.images?.[0]?.url ?? ''}` : null;
+  const key = d.media ? `${layer.id}/${it.id}/${d.media.id ?? ''}/${d.media.lookup ? !!d.media.images?.length : d.media.images?.[0]?.url ?? ''}` : null;
   if (key !== mediaKey) {
     media?.stop();
     mediaKey = key;

@@ -8,7 +8,8 @@ const URL_WS = process.env.AISSTREAM_URL || 'wss://stream.aisstream.io/v0/stream
 const MAX_AGE = 3600e3;
 const FI = { headers: { 'Digitraffic-User': 'Ophan' } };
 const world = new Map();
-let ws = null, retryMs = 5000, retryTimer = null, keyError = null;
+const QUIET = Number(process.env.AISSTREAM_QUIET) || 60e3;
+let ws = null, heardAt = 0, quiet = null, retryMs = 5000, retryTimer = null, keyError = null;
 
 const heading = (h, cog) => (h != null && h < 360 ? h : cog != null && cog < 360 ? cog : 0);
 
@@ -37,6 +38,7 @@ export function onMessage(m, now = Date.now()) {
 export function connect() {
   clearTimeout(retryTimer);
   if (ws) { ws.removeAllListeners(); ws.on('error', () => {}); ws.terminate(); ws = null; }
+  clearInterval(quiet);
   keyError = null;
   if (!settings.aisstreamKey) {
     world.clear();
@@ -45,12 +47,17 @@ export function connect() {
   }
   report('aisstream', { ok: null, error: 'connecting …' });
   ws = new WebSocket(URL_WS);
+  heardAt = Date.now();
+  const line = ws;
+  quiet = setInterval(() => { if (Date.now() - heardAt > QUIET) line.terminate(); }, QUIET / 4);
+  quiet.unref();
   ws.on('open', () => ws.send(JSON.stringify({
     APIKey: settings.aisstreamKey,
     BoundingBoxes: [[[-90, -180], [90, 180]]],
     FilterMessageTypes: ['PositionReport', 'StandardClassBPositionReport', 'ShipStaticData'],
   })));
   ws.on('message', (raw) => {
+    heardAt = Date.now();
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m.error) retryMs = 5000;
@@ -58,6 +65,7 @@ export function connect() {
   });
   ws.on('error', (err) => { keyError ??= err.message; });
   ws.on('close', () => {
+    clearInterval(quiet);
     report('aisstream', { ok: false, error: keyError ?? 'Disconnected, retrying' });
     retryTimer = setTimeout(connect, retryMs);
     retryTimer.unref();

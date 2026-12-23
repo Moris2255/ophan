@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import { clock, h } from '../util.js';
+import { api, clock, h } from '../util.js';
 import { createVision } from '../vision/vision.js';
 import { createRoadMap } from './roadmap.js';
 import { entry as entryOf } from './menu.js';
@@ -77,7 +77,14 @@ export function createMedia(m) {
     }
     if (v.kind === 'image') {
       const img = h('img', { alt: v.label, referrerpolicy: 'no-referrer' });
-      const load = () => { img.src = via(m, m.refresh ? fresh(v.url) : v.url); };
+      const load = async () => {
+        if (m.lookup) {
+          const now = await api(`/api/cameras/lookup?id=${m.id}`).catch(() => null);
+          v.url = now?.images.find((x) => x.label === v.label && x.kind !== 'embed')?.url ?? v.url;
+          if (current !== i) return;
+        }
+        img.src = via(m, m.refresh ? fresh(v.url) : v.url);
+      };
       let misses = 0;
       img.onload = () => { misses = 0; note.textContent = m.refresh ? t('Loaded at {time}, refreshes every {s} s', { time: clock(Date.now(), true), s: m.refresh }) : m.by ?? ''; };
       img.onerror = () => { note.textContent = ''; if (stage.contains(img)) put(h('div', { class: 'empty' }, t('No image available right now'))); if (misses++ < 2) { clearTimeout(again); again = setTimeout(() => { if (current !== i) return; put(img); load(); }, 6000 * misses); } };

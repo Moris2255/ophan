@@ -58,7 +58,10 @@ test('Sperre: aus bis ein Passwort gesetzt ist, dann Passwort, Schlüssel ohne P
   lock.register(req(s), { kind: 'key', name: 'Schlüssel 1', credential: key.create(o.challenge) }, PORT);
   assert.equal(lock.state(req(s)).keys.length, 1);
 
+  const early = lock.setupCode(req(s)).code;
+  assert.equal(lock.state(req(null, early)).setup, true);
   lock.lockNow();
+  assert.equal(lock.state(req(null, early)).setup, false);
   assert.equal(lock.allowed(req(s)), false);
   const ok = lock.unlock({ method: 'key', credential: key.get(lock.challenge().challenge) }, PORT);
   assert.ok(lock.enter(ok.code));

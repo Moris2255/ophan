@@ -1,5 +1,7 @@
+import { CONFIG } from './config.js';
+import { flyTo } from './control.js';
 import { relief, render, viewer } from './globe.js';
-import { store } from './util.js';
+import { distance, middle, span, store } from './util.js';
 
 const C = window.Cesium;
 const source = new C.CustomDataSource('ai-notes');
@@ -24,7 +26,7 @@ function paint() {
         source.entities.add({ polyline: { positions: C.Cartesian3.fromDegreesArray(ll), width: 3, arcType: C.ArcType.GEODESIC, ...drape, material: new C.PolylineDashMaterialProperty({ color: route, dashLength: 14 }) } });
         it.coords.forEach(([lat, lon], i) => source.entities.add({ ...lab(C.Cartesian3.fromDegrees(lon, lat)), point: { pixelSize: 6, color: route, disableDepthTestDistance: Infinity, ...foot }, label: i === it.coords.length - 1 || it.coords.length < 6 ? lab().label : undefined }));
       } else if (it.kind === 'area' && it.coords.length > 2) {
-        source.entities.add({ ...lab(C.Cartesian3.fromDegrees(...centroid(it.coords))), polygon: { hierarchy: C.Cartesian3.fromDegreesArray(ll), ...flat, material: hot.withAlpha(0.25), outline: false } });
+        source.entities.add({ ...lab(C.Cartesian3.fromDegrees(...middle(it.coords))), polygon: { hierarchy: C.Cartesian3.fromDegreesArray(ll), ...flat, material: hot.withAlpha(0.25), outline: false } });
         source.entities.add({ polyline: { positions: C.Cartesian3.fromDegreesArray([...ll, ll[0], ll[1]]), width: 2, arcType: C.ArcType.GEODESIC, ...drape, material: hot } });
       } else {
         const [lat, lon] = it.coords[0], pos = C.Cartesian3.fromDegrees(lon, lat);
@@ -36,7 +38,6 @@ function paint() {
   render();
   for (const fn of listeners) fn(groups);
 }
-const centroid = (coords) => { const n = coords.length; return [coords.reduce((a, c) => a + c[1], 0) / n, coords.reduce((a, c) => a + c[0], 0) / n]; };
 
 export function addDrawing(g) {
   groups = [...groups.filter((x) => x.title !== g.title), g].slice(-20);
@@ -44,8 +45,9 @@ export function addDrawing(g) {
   paint();
   const all = g.items.flatMap((it) => it.coords);
   if (all.length) {
-    const lats = all.map((c) => c[0]), lons = all.map((c) => c[1]), pad = 0.4 + Math.max(...g.items.map((it) => (it.radius_km ?? 0) / 111));
-    viewer.camera.flyTo({ destination: C.Rectangle.fromDegrees(Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad), duration: 2 });
+    const pad = 0.4 + Math.max(...g.items.map((it) => (it.radius_km ?? 0) / 111)), { s, n, w, e } = span(all);
+    const size = e - w > 170 ? Infinity : distance(s, w, n, e) + pad * 2 * 111_000;
+    flyTo((s + n) / 2, ((w + e) / 2 + 540) % 360 - 180, Math.min(size * 1.2, CONFIG.start.height), 2);
   }
 }
 export function removeDrawing(title) {

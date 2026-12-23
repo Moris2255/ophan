@@ -8,7 +8,7 @@ let message = '';
 
 const attempt = (fn) => async () => {
   message = '';
-  try { await fn(); } catch (err) { message = err.message; }
+  try { await fn(); } catch (err) { message = t(err.message); }
   paint();
 };
 const reload = attempt(loadPrograms);

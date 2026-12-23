@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, cached, get, report } from '../util.js';
@@ -92,15 +93,15 @@ function thin(points, max) {
   const step = (points.length - 1) / (max - 1);
   return Array.from({ length: max }, (_, i) => points[Math.round(i * step)]);
 }
-function along(points, n) {
+export function along(points, n) {
   const seg = []; let total = 0;
   for (let i = 1; i < points.length; i++) { const d = km(points[i - 1], points[i]); seg.push(d); total += d; }
   const out = [];
   for (let k = 0; k < n; k++) {
     let want = (total * k) / (n - 1), i = 0;
     while (i < seg.length - 1 && want > seg[i]) { want -= seg[i]; i++; }
-    const f = seg[i] ? Math.min(1, want / seg[i]) : 0, a = points[i], b = points[i + 1] ?? a;
-    out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (total * k) / (n - 1)]);
+    const f = seg[i] ? Math.min(1, want / seg[i]) : 0, a = points[i], b = points[i + 1] ?? a, turn = ((b[1] - a[1] + 540) % 360) - 180;
+    out.push([a[0] + (b[0] - a[0]) * f, ((a[1] + turn * f + 540) % 360) - 180, (total * k) / (n - 1)]);
   }
   return out;
 }
@@ -131,7 +132,7 @@ export async function elevation(points) {
   points = points.filter((p) => Array.isArray(p) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).slice(0, 100);
   if (!points.length) throw Object.assign(new Error('no points'), { code: 400 });
   const key = points.map(([a, b]) => `${a.toFixed(3)},${b.toFixed(3)}`).join(';');
-  const e = await cached(`elev-${key.length > 180 ? key.slice(0, 60) + key.length + key.slice(-60) : key}`, 7 * 24 * 3600e3, () => gebco(points));
+  const e = await cached(`elev-${key.length > 180 ? crypto.createHash('sha1').update(key).digest('hex') : key}`, 7 * 24 * 3600e3, () => gebco(points));
   return { points: points.map(([lat, lon], i) => ({ lat, lon, m: e.value[i] })), by: 'GEBCO 2020 grid (about 450 m cells, coasts and ports are rough)' };
 }
 

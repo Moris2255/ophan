@@ -75,12 +75,15 @@ export function getModel(id) {
   if (onDisk(m) || mjob.id) return state();
   const dir = path.join(KI, 'modelle', m.id), total = m.files.reduce((a, f) => a + f[1], 0);
   fs.mkdirSync(dir, { recursive: true });
-  const have = m.files.reduce((a, [name]) => { try { return a + fs.statSync(path.join(dir, `${name}.part`)).size; } catch { return a; } }, 0);
+  const sizeOf = (name) => { try { return fs.statSync(path.join(dir, name)).size; } catch { return 0; } };
+  const whole = ([name, size]) => sizeOf(name) === size;
+  const have = m.files.reduce((a, f) => a + (whole(f) ? f[1] : sizeOf(`${f[0]}.part`)), 0);
   const free = fs.statfsSync(dir), room = free.bavail * free.bsize;
   if (room < total - have + 1e9) throw Object.assign(new Error('Not enough free disk space for this model'), { code: 400 });
   Object.assign(mjob, { id: m.id, done: 0, total, error: null });
   (async () => {
     for (const [name, size, sha] of m.files) {
+      if (whole([name, size])) { mjob.done += size; continue; }
       const part = path.join(dir, `${name}.part`), hash = crypto.createHash('sha256');
       let from = 0;
       try { from = fs.statSync(part).size; } catch {}

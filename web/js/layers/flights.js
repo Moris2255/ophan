@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { getView } from '../globe.js';
+import { reload, selection } from '../selection.js';
 import { arrow } from '../symbols.js';
 import { advance, ago, api, arc, distance, fmt } from '../util.js';
 import { Layer, poll } from './layer.js';
@@ -17,8 +18,9 @@ class Flights extends Layer {
 
   imageOf(it) { return it.kind === 'Helicopter' ? heli[it.g] : null; }
   put(id, data) {
-    const old = this.items.get(id)?.kind, it = super.put(id, data);
-    if (old !== undefined && old !== it.kind) this.paint(it);
+    const old = this.items.get(id), kind = old?.kind, cs = old?.cs, it = super.put(id, data);
+    if (kind !== undefined && kind !== it.kind) this.paint(it);
+    if (old && it.cs && cs !== it.cs) { it.info = it.route = null; if (selection.it === it) reload(); }
     return it;
   }
 
@@ -76,8 +78,10 @@ class Flights extends Layer {
   searchText(it) { return `${it.cs} ${it.reg ?? ''} ${it.id}`; }
 
   async load(it) {
-    it.info = await api(`/api/flights/info?hex=${it.id}&cs=${encodeURIComponent(it.cs)}`);
-    const r = it.info.route;
+    const cs = it.cs, info = await api(`/api/flights/info?hex=${it.id}&cs=${encodeURIComponent(cs)}`);
+    if (it.cs !== cs) return;
+    it.info = info; it.route = null;
+    const r = info.route;
     if (!r?.origin || !r?.destination) return;
     const o = r.origin, d = r.destination, lat = it.lat2 ?? it.lat, lon = it.lon2 ?? it.lon;
     const direct = distance(o.latitude, o.longitude, d.latitude, d.longitude);

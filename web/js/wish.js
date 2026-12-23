@@ -1,0 +1,11 @@
+const w = (s) => `(?<!\\p{L})(?:${s})(?!\\p{L})`;
+const THING = `(?:funktion|ebene|layer|feature|${w('mods?')}|add-?on|${w('programm|app|tool|function')}|knopf|button|widget|fenster)`;
+const SKY = '(?:vorhersage|forecast)';
+const START = `(?:^|[.!?,;:\\n]\\s*|${w('please|bitte|mal|you|to|und|and|dann|then|now|jetzt|just')}\\s+)`;
+const NOW = `${START}(?:(?:bau|baue|programmier|programmiere|entwickel|entwickle|erstell|erstelle)(?!\\p{L})|(?:build|develop|program|create|code)\\s+(?:me|us|a|an|the|my|some|new)(?!\\p{L}))`;
+const OWN = `${START}(?:(?:bau|baue|programmier|programmiere)(?!\\p{L})|(?:build|program|code)\\s+(?:me|us|a|an|my)(?!\\p{L}))`;
+const ASK = `${w('kannst|könntest|würdest|kann|könnte|will|möchte|sollst|lass')}[^.!?\\n]{0,120}`;
+const MAKE = w('bauen|programmieren|entwickeln|erstellen');
+const RULES = [`${NOW}.*${THING}`, `${OWN}.*${SKY}`, `${ASK}${THING}[^.!?\\n]{0,120}${MAKE}`].map((r) => new RegExp(r, 'isu'));
+const QUESTION = new RegExp(`^\\s*${w('was|wer|wie|wo|wann|warum|wieso|welche[rsnm]?|what|who|how|where|when|why|which')}`, 'iu');
+export const isBuildWish = (text) => !QUESTION.test(text) && RULES.some((r) => r.test(text));

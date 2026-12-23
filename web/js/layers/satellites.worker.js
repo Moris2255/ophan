@@ -27,7 +27,9 @@ onmessage = ({ data: m }) => {
     return;
   }
   if (m.type === 'orbit') {
-    const { rec } = sats[m.index], gmst = gstime(new Date(m.t)), minutes = (2 * Math.PI) / rec.no, N = 180, out = [];
+    const rec = sats[m.index]?.rec;
+    if (!rec) return;
+    const gmst = gstime(new Date(m.t)), minutes = (2 * Math.PI) / rec.no, N = 180, out = [];
     for (let i = 0; i <= N; i++) {
       const r = propagate(rec, new Date(m.t + (i / N) * minutes * 60e3));
       if (r?.position) out.push(...ecef(r.position, gmst));

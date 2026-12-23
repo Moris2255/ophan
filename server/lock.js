@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './util.js';
+import { DATA_DIR, writeSafe } from './util.js';
 
 const FILE = path.join(DATA_DIR, 'sperre.json');
 const RP = 'localhost';
@@ -12,7 +12,7 @@ const random = () => b64u(crypto.randomBytes(32));
 
 let data = { password: null, keys: [], autoMin: 15, onWinLock: true, log: [], tries: { failed: 0, level: 0, waitUntil: 0 } };
 try { data = { ...data, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch {}
-const save = () => { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(data, null, 2)); };
+const save = () => { fs.mkdirSync(DATA_DIR, { recursive: true }); writeSafe(FILE, JSON.stringify(data, null, 2)); };
 export const enabled = () => !!(data.password || data.keys.length);
 export function log(what, how = '') {
   data.log = [{ t: Date.now(), what, how }, ...data.log].slice(0, 100);
@@ -41,6 +41,7 @@ export function enter(c) {
 export function lockNow(why = 'locked') {
   if (!enabled()) return false;
   sessions.clear();
+  codes.clear();
   log(why);
   return true;
 }
@@ -208,6 +209,7 @@ export function off(req) {
   needSetup(req);
   data.password = null; data.keys = [];
   sessions.clear();
+  codes.clear();
   log('lock off');
   return state(req);
 }

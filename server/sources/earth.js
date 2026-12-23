@@ -158,6 +158,7 @@ async function fetchTile(p, time, z, x, y) {
   const job = (async () => {
     if (p.own) { const img = await aurora.picture(z, x, y); return img ? { type: 'image/png', body: encodePng(img) } : { type: 'image/png', body: EMPTY, empty: true }; }
     const res = await fetch(source(p, time, z, x, y), { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.9' } });
+    if (res.status >= 500 || [408, 425, 429].includes(res.status)) throw new Error(`HTTP ${res.status}`);
     const type = res.headers.get('content-type') ?? '';
     const body = Buffer.from(await res.arrayBuffer());
     if (!res.ok || !type.startsWith('image/')) return { type: 'image/png', body: EMPTY, empty: true };
@@ -188,10 +189,11 @@ async function layerTile(l, time, z, x, y) {
     const list = [];
     if (l.live) for (const p of l.parts) list.push({ p, time });
     else for (let i = (l.stack ?? 1) - 1; i >= 0; i--) { const d = back(day(time), i), p = partAt(l, d, known); if (z <= p.max) list.push({ p, time: d }); }
-    const got = (await Promise.all(list.map((s) => fetchTile(s.p, s.time, z, x, y).catch(() => null)))).filter((t) => t && !t.empty);
-    if (!got.length) return { type: 'image/png', body: EMPTY, empty: true };
-    if (got.length === 1 && !l.fix) return got[0];
-    return { type: 'image/png', body: encodePng(compose(got.map((t) => fixUp(decodePng(t.body).rgba(), l.fix)))) };
+    const all = await Promise.all(list.map((s) => fetchTile(s.p, s.time, z, x, y).catch(() => null))), got = all.filter((t) => t && !t.empty), gap = all.includes(null);
+    if (gap) done.delete(key);
+    if (!got.length) return { type: 'image/png', body: EMPTY, empty: true, gap };
+    if (got.length === 1 && !l.fix) return { ...got[0], gap };
+    return { type: 'image/png', body: encodePng(compose(got.map((t) => fixUp(decodePng(t.body).rgba(), l.fix)))), gap };
   })();
   done.set(key, job);
   if (done.size > 400) done.delete(done.keys().next().value);
@@ -204,7 +206,7 @@ export async function tile(res, pathname) {
   const l = check(id, time, +z, +x, +y);
   const t = await layerTile(l, time, +z, +x, +y);
   const old = Date.now() - Date.parse(day(time)) > 3 * 86400e3;
-  res.writeHead(200, { 'Content-Type': t.type, 'Content-Length': t.body.length, 'Cache-Control': t.empty ? 'max-age=600' : old ? 'max-age=31536000, immutable' : 'max-age=900' });
+  res.writeHead(200, { 'Content-Type': t.type, 'Content-Length': t.body.length, 'Cache-Control': t.gap ? 'no-store' : t.empty ? 'max-age=600' : old ? 'max-age=31536000, immutable' : 'max-age=900' });
   res.end(t.body);
 }
 

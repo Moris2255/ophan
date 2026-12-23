@@ -1,4 +1,5 @@
 import { cached, get, report } from '../util.js';
+import { visit } from '../seen.js';
 import * as watch from '../watch.js';
 import { turn } from './flights.js';
 import { strikes } from './strikes.js';
@@ -9,15 +10,12 @@ report('gdacs', { name: 'GDACS', what: 'Storms, floods, volcanoes and wildfires'
 
 export const SQUAWKS = { 7500: ['red', 'Unlawful interference'], 7600: ['orange', 'Radio failure'], 7700: ['red', 'General emergency'] };
 const FT = 0.3048, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const firstSeen = new Map();
 
 export function squawkAlerts(list, now = Date.now()) {
   return list.filter((a) => SQUAWKS[a.squawk] && a.lat != null && a.lon != null).map((a) => {
-    const id = `sq-${a.hex.replace('~', '')}-${a.squawk}`;
-    if (!firstSeen.has(id)) firstSeen.set(id, now);
     const [level, meaning] = SQUAWKS[a.squawk];
     return {
-      id, kind: 'squawk', level, code: a.squawk, meaning, t: firstSeen.get(id),
+      ...visit(`sq-${a.hex.replace('~', '')}-${a.squawk}`, now), kind: 'squawk', level, code: a.squawk, meaning,
       title: (a.flight || '').trim() || a.r || a.hex.toUpperCase(), type: a.desc || a.t || '',
       alt: a.alt_baro === 'ground' ? 0 : Math.round((a.alt_geom ?? a.alt_baro ?? 0) * FT),
       lat: a.lat, lon: a.lon, ref: { layer: 'flights', id: a.hex.replace('~', '') },

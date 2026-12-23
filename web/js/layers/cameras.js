@@ -15,7 +15,15 @@ class Cameras extends Layer {
       if (d.loading || d.failed) this.again = setTimeout(() => this.reload(), d.loading ? 30000 : 6 * 60e3);
     });
   }
-  async load(it) { if (it.lookup) it.images = (await api(`/api/cameras/lookup?id=${it.id}`)).images; }
+  put(id, data) {
+    const had = this.items.get(id)?.images;
+    return super.put(id, data.lookup && !data.images?.length && had?.length ? { ...data, images: had } : data);
+  }
+  async load(it) {
+    if (!it.lookup) return;
+    const { images } = await api(`/api/cameras/lookup?id=${it.id}`);
+    if (images.length || !it.images.length) it.images = images;
+  }
   passes(it, except) { return it === this.pinned || super.passes(it, except); }
   reveal(it) { this.pinned = it; super.reveal(it); it.mark.show = this.visible(it); }
   searchText(it) { return `${it.name} ${it.place}`; }

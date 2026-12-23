@@ -29,11 +29,21 @@ export async function useVault(v) {
   }
   if (plain) await write();
 }
+export function writeSafe(file, text) {
+  const next = `${file}.neu`, fd = fs.openSync(next, 'w');
+  try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(next, file); } catch (err) {
+      if (i === 4) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
 async function write() {
   const out = { ...settings, keys: { ...(settings.keys ?? {}) } };
   if (vault) for (const [o, k] of secretPairs(out)) if (typeof o[k] === 'string' && o[k]) o[k] = SEALED + (await vault.encryptStringAsync(o[k])).toString('base64');
   for (const [p, v] of lost) { const [o, k] = p.startsWith('keys.') ? [out.keys, p.slice(5)] : [out, p]; if (!o[k]) o[k] = v; }
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(out, null, 2));
+  writeSafe(SETTINGS_FILE, JSON.stringify(out, null, 2));
 }
 export const settingsSaved = () => writing;
 export function saveSettings(patch) {
@@ -87,7 +97,7 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000, pati
     }
   }
   const now = Date.now();
-  if (e.value !== undefined && now - e.time < ttl) return e;
+  if (e.value !== undefined && now - e.time < (typeof ttl === 'function' ? ttl(e.value) : ttl)) return e;
   const wait = !patient ? retry : e.fails ? Math.min(Math.max(retry, 24 * 3600e3), retry * 3 ** (e.fails - 1)) : 60000;
   if (now - e.failed < Math.max(wait, e.error?.retry ?? 0)) {
     if (e.value !== undefined) return e;

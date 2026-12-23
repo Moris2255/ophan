@@ -69,6 +69,18 @@ export function distance(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+export function span(coords) {
+  const lats = coords.map((c) => c[0]), lons = [...new Set(coords.map((c) => ((c[1] % 360) + 360) % 360))].sort((a, b) => a - b);
+  let gap = 360 - lons.at(-1) + lons[0], w = lons[0], e = lons.at(-1);
+  for (let i = 1; i < lons.length; i++) if (lons[i] - lons[i - 1] > gap) { gap = lons[i] - lons[i - 1]; w = lons[i]; e = lons[i - 1] + 360; }
+  const back = w >= 180 ? 360 : 0;
+  return { s: Math.min(...lats), n: Math.max(...lats), w: w - back, e: e - back };
+}
+export function middle(coords) {
+  const n = coords.length, from = coords[0][1], lon = from + coords.reduce((a, c) => a + ((c[1] - from + 540) % 360) - 180, 0) / n;
+  return [((lon + 540) % 360) - 180, coords.reduce((a, c) => a + c[0], 0) / n];
+}
+
 export function bearing(lat1, lon1, lat2, lon2) {
   const d = (lon2 - lon1) * RAD, a = lat1 * RAD, b = lat2 * RAD;
   return (Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) / RAD + 360) % 360;

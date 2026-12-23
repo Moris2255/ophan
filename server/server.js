@@ -70,23 +70,24 @@ const GEOCODERS = [
   })))],
 ];
 async function geocode(term, lang) {
-  let error;
+  let error, sure = true, asked = 0;
   for (const [id, find] of GEOCODERS) {
-    if (down.get(id) > Date.now()) continue;
+    if (down.get(id) > Date.now()) { sure = false; continue; }
     try {
       const list = await find(encodeURIComponent(term), lang);
-      if (list.length || id === GEOCODERS.at(-1)[0]) return list;
-    } catch (err) { error = err; down.set(id, Date.now() + 120e3); }
+      asked++;
+      if (list.length) return { list, sure: true };
+    } catch (err) { error = err; sure = false; down.set(id, Date.now() + 120e3); }
   }
-  if (error) throw error;
-  return [];
+  if (error && !asked) throw error;
+  return { list: [], sure };
 }
 async function places(url) {
   const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
   if (!term) return [];
   const lang = url.searchParams.get('lang') === 'de' ? 'de' : 'en';
-  const e = await cached(`places-${lang}-${term.toLowerCase()}`, 24 * 3600e3, () => geocode(term, lang));
-  return e.value;
+  const e = await cached(`places-${lang}-${term.toLowerCase()}`, (v) => (v.sure ? 24 * 3600e3 : 30e3), () => geocode(term, lang));
+  return e.value.list;
 }
 
 const API = {
@@ -148,17 +149,20 @@ function servePage(res, pathname) {
     return p ? serveFile(res, p.root, own[2]) : send(res, 404, { error: 'not found' });
   }
   const [prefix, dir] = MOUNTS.find(([p]) => pathname.startsWith(p));
-  serveFile(res, path.join(ROOT, dir), pathname.slice(prefix.length) || 'index.html', prefix === '/' ? 'no-cache' : 'max-age=86400');
+  const file = pathname.slice(prefix.length) || 'index.html';
+  serveFile(res, path.join(ROOT, dir), file, file === 'index.html' ? 'no-store' : prefix === '/' ? 'no-cache' : 'max-age=86400');
 }
 
 async function readBody(req, max = 5000) {
   if (req.headers.origin !== `http://${req.headers.host}`) throw Object.assign(new Error('not allowed'), { code: 403 });
-  let body = '';
+  const parts = [];
+  let size = 0;
   for await (const part of req) {
-    body += part;
-    if (body.length > max) throw Object.assign(new Error('too large'), { code: 413 });
+    parts.push(part);
+    size += part.length;
+    if (size > max) throw Object.assign(new Error('too large'), { code: 413 });
   }
-  try { return JSON.parse(body || '{}'); } catch { throw Object.assign(new Error('invalid JSON'), { code: 400 }); }
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('invalid JSON'), { code: 400 }); }
 }
 
 function changeSettings(patch) {

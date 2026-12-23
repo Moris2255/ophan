@@ -4,6 +4,8 @@ import { ago, api, clock, coord } from '../util.js';
 import { Layer, poll } from './layer.js';
 import { lang, locale, t } from '../i18n.js';
 
+const NAMES = ['en', 'de'].map((l) => new Intl.DisplayNames(l, { type: 'region' }));
+const NICK = { US: ['USA', 'America', 'Amerika'], GB: ['UK', 'England', 'Great Britain', 'Großbritannien'], TR: ['Turkey'], CZ: ['Czech Republic', 'Tschechische Republik'] };
 const lands = new Intl.DisplayNames(locale, { type: 'region' });
 export const landName = (cc) => { try { return cc ? lands.of(cc) : null; } catch { return null; } };
 export function whereText(x) {
@@ -70,7 +72,7 @@ export default new Events({
   sources: ['wiki-events', 'wikidata-events', 'strike-news'], quick: 'when',
   facets: [
     { id: 'when', name: t('When'), get: (it) => it.when, show: (v) => t(WHEN[v]), order: (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b) },
-    { id: 'land', name: t('Country'), get: (it) => it.cc, show: landName },
+    { id: 'land', name: t('Country'), get: (it) => it.cc, show: landName, also: (cc) => [...NAMES.map((n) => { try { return n.of(cc); } catch { return ''; } }), ...(NICK[cc] ?? [])] },
   ],
   groups: [
     group('conflict', t('Conflicts, strikes'), c.eventConflict, 'shield-alert'),
