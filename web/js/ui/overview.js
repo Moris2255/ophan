@@ -2,9 +2,11 @@ import { getView } from '../globe.js';
 import { icon } from '../icons.js';
 import cameras, { nearCameras } from '../layers/cameras.js';
 import { layers } from '../layers/index.js';
+import launches from '../layers/launches.js';
 import severe from '../layers/severe.js';
 import { onSelection, select, selection } from '../selection.js';
 import { fmt, h } from '../util.js';
+import { soon } from '../when.js';
 import { t } from '../i18n.js';
 import { favorites, findFavorite, openFavorite, removeFavorite } from '../favorites.js';
 import { centreWeather, describe, compass } from './weather.js';
@@ -57,8 +59,8 @@ function paint() {
   const counts = layers.map((l) => [l, l.on ? inView(l, v) : null]);
   const alerts = warnings(v), near = !world && cameras.on && view.dist < CLOSE ? nearCameras(view.lat, view.lon, 4) : [];
   const w = world ? null : centreWeather(view);
-  const favs = favorites();
-  const now = JSON.stringify([favs.map((f) => [f.layer, f.id, f.name, !!findFavorite(f).it]), world, counts.map(([, n]) => n), alerts.map((a) => a.id), near.map((c) => [c.cam.id, metres(c.m)]), w && [w.temp, w.code, w.wind, w.day]]);
+  const favs = favorites(), rockets = world && launches.on ? launches.next(2).map((it) => [it, soon(it.at, it.exact)]) : [];
+  const now = JSON.stringify([favs.map((f) => [f.layer, f.id, f.name, !!findFavorite(f).it]), world, counts.map(([, n]) => n), alerts.map((a) => a.id), near.map((c) => [c.cam.id, metres(c.m)]), rockets.map(([it, when]) => [it.id, it.at, when]), w && [w.temp, w.code, w.wind, w.day]]);
   if (now === key) return;
   const focused = box.contains(document.activeElement);
   if (focused && box.matches(':active')) return;
@@ -68,6 +70,7 @@ function paint() {
     part(t(world ? 'Whole Earth' : 'This view'), counts.map(([l, n]) => line(l.icon, l.name, n == null ? t('Off') : (l.id === 'trains' && world) || !l.count ? '–' : fmt(n)))),
     part(t('Weather at the map centre'), w ? [line(describe(w).icon, `${fmt(w.temp)} °C · ${describe(w).text}`, `${fmt(w.wind)} km/h ${compass(w.windDir)}`)] : []),
     part(t(world ? 'Strongest alerts worldwide' : 'Alerts here'), alerts.map((a) => pick(severe.icon, a.title, t(a.sev), () => select(severe, a), a.area))),
+    part(t('Next rocket launches'), rockets.map(([it, when]) => pick(launches.icon, it.rocket, when, () => select(launches, it), it.mission ?? it.site))),
     part(t('Cameras nearby'), near.map(({ cam, m }) => pick(cameras.icon, cam.name, metres(m), () => select(cameras, cam)))),
   );
 }

@@ -3,7 +3,8 @@ import { borders, getView, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { focus, select, selection } from '../selection.js';
-import { api, clock, fmt, h, post, store } from '../util.js';
+import { api, clock, distance, fmt, h, post, store } from '../util.js';
+import { countdown, whenText } from '../when.js';
 import { errorOf, loadPrograms, programs } from '../programs.js';
 import { paint as paintPrograms } from './programs.js';
 import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
@@ -29,6 +30,8 @@ const brief = (layer, it) => {
   if (layer.id === 'flights') Object.assign(out, { type: it.model || it.desc || it.type || undefined, maker: it.maker || undefined, airline: it.airline || undefined, alt_m: it.ground ? 0 : Math.round(it.alt), speed_kmh: Math.round(it.gs * 3.6), squawk: it.sq || undefined });
   if (layer.id === 'satellites') Object.assign(out, { owner: it.owner || undefined, operator: it.operator || undefined, purpose: it.purpose || undefined, maker: it.maker || undefined, orbit: it.orbit || undefined });
   if (layer.id === 'severe') Object.assign(out, { kind: it.g, severity: it.sev, area: it.area?.slice(0, 120), from: it.from ? new Date(it.from).toISOString().slice(0, 16) : undefined, until: it.to ? new Date(it.to).toISOString().slice(0, 16) : undefined, source: it.src });
+  if (layer.id === 'lightning') Object.assign(out, { flashes: it.n, in_minutes: it.min, strength: it.g, measured: new Date(it.t).toISOString().slice(0, 16), source: it.src });
+  if (layer.id === 'launches') Object.assign(out, { launch_utc: it.exact === 'time' || it.exact === 'hour' ? new Date(it.at).toISOString().slice(0, 16) : undefined, launch_date: whenText(it.at, it.exact), countdown: it.over ? undefined : countdown(it.at, it.exact) ?? undefined, status: it.state, company: it.by || undefined, site: it.site, orbit: it.orbit || undefined, mission: it.text?.slice(0, 200) || undefined });
   if (layer.id === 'ships') Object.assign(out, { speed_kn: it.sog, type_code: it.type });
   if (layer.id === 'cameras') Object.assign(out, { place: it.place, kind: kindsOf(it).join(', ') || undefined });
   if (layer.id === 'trains' && !it.gps) {
@@ -67,6 +70,8 @@ const TOOLS = [
   ['find_severe', 'Live severe weather and official warnings (layer "severe"): tornadoes and tornado warnings, hurricanes, thunderstorms, floods, storms, snow, heat, volcanoes, droughts, and restricted airspace areas (FAA TFR, e.g. military exercises, VIP visits, rocket launches). Sources NWS/SPC/NHC (USA), DWD (Germany), GDACS (world), FAA. Returns the strongest first; select_object shows one on the map.', {
     kind: { type: 'string', enum: ['tornado', 'tropical', 'thunder', 'flood', 'wind', 'winter', 'heat', 'volcano', 'drought', 'fog', 'airspace', 'other'] },
     min_severity: { type: 'string', enum: ['Extreme', 'Severe', 'Moderate', 'Minor'], description: 'default Minor (all)' }, query: { type: 'string', description: 'words in title, area or country, e.g. Oklahoma or Bayern' } }],
+  ['list_launches', 'Upcoming rocket launches worldwide (layer "launches"), next one first, with date, company, launch site and mission. Dates can still move.', { query: { type: 'string', description: 'one word in rocket, mission, company or place, e.g. SpaceX, Starlink, China. US states are short: FL, CA, TX' } }],
+  ['find_lightning', 'Lightning measured in the last minutes (layer "lightning") around a place or coordinates, or the strongest storms worldwide when nothing is given. No data for India and Central Asia.', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, max_km: { type: 'number', description: 'default 200' } }],
   ['filter_layer', 'Filter a layer by its properties so only matching objects stay on the map, e.g. flights by kind (passenger, cargo, helicopter …)/airline/maker/model, satellites by owner/purpose (kinds like trains vs. buses: use set_group). Several values of one property = any of them. Empty values removes that property filter. Call list_filter_values first if unsure about the exact spelling.', {
     layer: { type: 'string', enum: layers.filter((l) => l.facets.length).map((l) => l.id) }, property: { type: 'string', description: FACET_TEXT() }, values: { type: 'array', items: { type: 'string' } } }, ['layer', 'property']],
   ['list_filter_values', 'Most common values of a layer property among the loaded objects, with counts (also answers "how many Lufthansa planes are in the air").', { layer: { type: 'string' }, property: { type: 'string' }, contains: { type: 'string', description: 'only values containing this text' } }, ['layer', 'property']],
@@ -174,6 +179,22 @@ const RUN = {
     paintLayers();
     if (!l.count) return { error: 'warnings not loaded yet, try again in a few seconds' };
     return { found: list.length, list: list.slice(0, 15).map((it) => brief(l, it)), note: list.length ? undefined : 'nothing like that is active right now' };
+  },
+  list_launches({ query }) {
+    const l = layerById('launches'), q = query?.toLowerCase();
+    if (!l.on) { l.setOn(true); paintLayers(); }
+    if (!l.count) return { error: 'launches not loaded yet, try again in a few seconds' };
+    const list = [...l.items.values()].filter((it) => !q || l.searchText(it).toLowerCase().includes(q)).sort((a, b) => a.over - b.over || a.at - b.at);
+    return { found: list.length, list: list.slice(0, 12).map((it) => brief(l, it)), note: list.length ? 'one entry per launch pad: its next launch' : 'nothing matches, call it without query to see all' };
+  },
+  async find_lightning({ place, lat, lon, max_km = 200 }) {
+    if (place && (lat == null || lon == null)) { const [p] = await findPlace(place); if (!p) return { error: 'place not found' }; ({ lat, lon } = p); }
+    const l = layerById('lightning');
+    if (!l.on) { l.setOn(true); paintLayers(); }
+    if (!l.count) return { error: 'lightning not loaded yet, try again in a few seconds' };
+    const here = lat != null && lon != null, all = [...l.items.values()].map((it) => ({ it, km: here ? distance(lat, lon, it.lat, it.lon) / 1000 : 0 })).filter((x) => x.km <= (here ? max_km : Infinity));
+    all.sort((a, b) => (here ? a.km - b.km : b.it.n / b.it.min - a.it.n / a.it.min));
+    return { found: all.length, list: all.slice(0, 10).map(({ it, km }) => ({ ...brief(l, it), distance_km: here ? Math.round(km) : undefined })), note: here && lon > 70 && lon < 110 && lat > -10 ? 'there is no lightning data for this region' : undefined };
   },
   filter_layer({ layer, property, values = [] }) {
     const l = layerById(layer), f = facetOf(l, property);
@@ -407,8 +428,8 @@ const system = () => `You are the analyst inside Ophan, a live 3D globe that sho
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
 For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
-Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, webcams (kind: highway, city …), live news channels.
-For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For live TV news on a topic use find_live_news, then play_news.
+Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, lightning of the last minutes, rocket launches, webcams (kind: highway, city …), live news channels.
+For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For rocket launches use list_launches, for lightning find_lightning. For live TV news on a topic use find_live_news, then play_news.
 For a train or connection between two places ("the train from A to B") use find_trains, not web search.
 Ships move only over water. For any ship or fleet route (past, current or planned) use sea_route, never a draw_on_map line between ports. First get the ship's facts from sources (web_search kind wikipedia: displacement, draft, length, speed) and pass draft_m and speed_kn. In the answer name displacement and draft and say whether the water on the way is deep enough. For sea depth or terrain height use elevation.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
@@ -508,7 +529,7 @@ async function ask(text) {
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
   find_trains: 'Looking up trains…', sea_route: 'Planning the sea route…', elevation: 'Checking depth and height…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
-  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
+  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', list_launches: 'Checking launches…', find_lightning: 'Checking lightning…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
 let log, input, sendBtn, watchBox, setBox, noteBox;

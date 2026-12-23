@@ -1,5 +1,6 @@
 import zlib from 'node:zlib';
 import { cached, get, report } from '../util.js';
+import * as aurora from './aurora.js';
 
 const GIBS = 'https://gibs.earthdata.nasa.gov';
 const EUM = 'https://view.eumetsat.int/geoserver';
@@ -23,10 +24,20 @@ export const LAYERS = [
   { id: 'snow', name: 'Snow', icon: 'cloud-snow', what: 'Where snow lies, only where it is light and clear', res: '375 m', every: 'daily', stack: 4, parts: [
     { id: 'VIIRS_NOAA20_NDSI_Snow_Cover', by: 'VIIRS, NOAA-20', ext: 'png', max: 8, cm: 'MODIS_NDSI_Snow_Cover' },
     { id: 'MODIS_Terra_NDSI_Snow_Cover', by: 'MODIS, Terra', ext: 'png', max: 8, cm: 'MODIS_NDSI_Snow_Cover' }] },
+  { id: 'aurora', name: 'Aurora', icon: 'sparkles', what: 'Chance of seeing the northern or southern lights within the next hour. Only visible where it is dark and clear', res: '100 km', every: 'every 5 minutes', live: true, parts: [
+    { id: 'aurora', by: 'OVATION model', own: true, max: 4, cm: 'aurora' }] },
   { id: 'rain', name: 'Rain and snowfall', icon: 'cloud-rain', what: 'How hard it rains or snows, from radar and microwave satellites', res: '10 km', every: 'daily', stack: 1, parts: [
     { id: 'IMERG_Precipitation_Rate', by: 'GPM IMERG', ext: 'png', max: 6, cm: 'GPM_Precipitation_Rate' }] },
   { id: 'sea', name: 'Sea temperature', icon: 'waves', what: 'Water temperature at the surface, gaps filled by the model', res: '1 km', every: 'daily', stack: 1, parts: [
     { id: 'GHRSST_L4_MUR_Sea_Surface_Temperature', by: 'GHRSST MUR', ext: 'png', max: 7, cm: 'GHRSST_Sea_Surface_Temperature' }] },
+  { id: 'warmsea', name: 'Sea vs. normal', icon: 'thermometer', what: 'How much warmer (red) or colder (blue) the sea is than normal for this day. Also shows El Niño', res: '1 km', every: 'daily', stack: 1, parts: [
+    { id: 'GHRSST_L4_MUR_Sea_Surface_Temperature_Anomalies', by: 'GHRSST MUR', ext: 'png', max: 7, cm: 'GHRSST_Sea_Surface_Temperature_Anomalies' }] },
+  { id: 'ice', name: 'Sea ice', icon: 'snowflake', what: 'How much of the sea is covered with ice. White = completely. The map ends just before the poles', res: '1 km', every: 'daily', stack: 1, parts: [
+    { id: 'GHRSST_L4_MUR_Sea_Ice_Concentration', by: 'GHRSST MUR', ext: 'png', max: 7, cm: 'GHRSST_Sea_Ice_Concentration' }] },
+  { id: 'floods', name: 'Flooded land', icon: 'waves', what: 'Red = land under water, yellow = it is often flooded there. Small dots from far away, so zoom in', res: '250 m', every: 'daily', stack: 1, fix: 'flood', parts: [
+    { id: 'VIIRS_Combined_Flood_3-Day', by: 'VIIRS, NOAA-20 + NOAA-21', ext: 'png', max: 9 }] },
+  { id: 'soil', name: 'Soil moisture', icon: 'droplet', what: 'How wet the ground is down to 1 metre. Yellow and orange = dry, blue = wet', res: '9 km', every: 'daily, about 3 days late', stack: 1, parts: [
+    { id: 'SMAP_L4_Analyzed_Root_Zone_Soil_Moisture', by: 'SMAP', ext: 'png', max: 6, cm: 'SMAP_Analyzed_Soil_Moisture' }] },
   { id: 'algae', name: 'Algae in the sea', icon: 'waves', what: 'Chlorophyll: lots of algae shows red, clear water blue', res: '750 m', every: 'daily', stack: 2, parts: [
     { id: 'VIIRS_NOAA20_Chlorophyll_a', by: 'VIIRS, NOAA-20', ext: 'png', max: 7, cm: 'VIIRS_Chlorophyll' }] },
   { id: 'plants', name: 'Plants', icon: 'mountain', what: 'How green the land is, over 16 days', res: '1 km', every: 'every 8 to 16 days', stack: 1, parts: [
@@ -36,10 +47,12 @@ export const LAYERS = [
     { id: 'MODIS_Combined_Value_Added_AOD', by: 'MODIS, Aqua + Terra', ext: 'png', max: 6, cm: 'MODIS_Combined_Value_Added_AOD' }] },
   { id: 'no2', name: 'Exhaust gas (NO₂)', icon: 'activity', what: 'Nitrogen dioxide from traffic, industry and fires', res: '5 km', every: 'daily', stack: 1, parts: [
     { id: 'TROPOMI_L2_Nitrogen_Dioxide_Tropospheric_Column', by: 'TROPOMI, Sentinel-5P', ext: 'png', max: 6, cm: 'OMI_Nitrogen_Dioxide_Tropo_Column' }] },
+  { id: 'co', name: 'Carbon monoxide', icon: 'flame', what: 'Smoke gas from big fires and industry, about 5 km up', res: '45 km', every: 'daily', stack: 3, parts: [
+    { id: 'AIRS_L2_Carbon_Monoxide_500hPa_Volume_Mixing_Ratio_Day', by: 'AIRS, Aqua', ext: 'png', max: 6, cm: 'AIRS_Carbon_Monoxide_Volume_Mixing_Ratio' }] },
 ];
 const PARTS = new Map(LAYERS.flatMap((l) => l.parts.map((p) => [p.id, p])));
 const BY_ID = new Map(LAYERS.map((l) => [l.id, l]));
-const credit = (p) => (p.eum ? 'EUMETSAT' : 'NASA GIBS');
+const credit = (p) => (p.own ? 'NOAA' : p.eum ? 'EUMETSAT' : 'NASA GIBS');
 
 const day = (s) => s.slice(0, 10);
 export function parseDates(xml, ids) {
@@ -101,14 +114,14 @@ export async function layers() {
   for (const l of LAYERS) {
     const parts = [];
     for (const p of l.parts) {
-      const x = p.eum ? await eumDates(p.id).catch(() => null) : d[p.id];
-      const latest = l.live && !p.eum ? await liveTime(p.id).catch(() => x?.latest) : x?.latest;
+      const x = p.own ? await aurora.times().catch(() => null) : p.eum ? await eumDates(p.id).catch(() => null) : d[p.id];
+      const latest = l.live && !p.eum && !p.own ? await liveTime(p.id).catch(() => x?.latest) : x?.latest;
       if (!latest) continue;
       parts.push({ id: p.id, by: p.by, max: p.max, cm: p.cm ?? null, from: x?.from ?? day(latest), latest, credit: credit(p) });
     }
     if (parts.length) list.push({ ...l, parts });
   }
-  return { list, credit: 'NASA GIBS (ESDIS), EUMETSAT' };
+  return { list, credit: 'NASA GIBS (ESDIS), EUMETSAT, NOAA' };
 }
 
 const crc = (() => {
@@ -143,6 +156,7 @@ async function fetchTile(p, time, z, x, y) {
   const key = `${p.id}/${time}/${z}/${x}/${y}`;
   if (tiles.has(key)) return tiles.get(key);
   const job = (async () => {
+    if (p.own) { const img = await aurora.picture(z, x, y); return img ? { type: 'image/png', body: encodePng(img) } : { type: 'image/png', body: EMPTY, empty: true }; }
     const res = await fetch(source(p, time, z, x, y), { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Ophan/0.9' } });
     const type = res.headers.get('content-type') ?? '';
     const body = Buffer.from(await res.arrayBuffer());
@@ -256,7 +270,7 @@ function round(v) {
   return String(Number(v.toFixed(a >= 100 ? 0 : a >= 1 ? 1 : 3)));
 }
 
-export async function legend(name) { return legendOf(await colormap(name)); }
+export async function legend(name) { return name === 'aurora' ? aurora.legend() : legendOf(await colormap(name)); }
 
 export function decodePng(buf) {
   let i = 8, w, h, type, depth, pal = null, trns = null;
@@ -284,6 +298,7 @@ export function decodePng(buf) {
   }
   return {
     w, h,
+    key(x, y) { const o = y * stride + x * ch; return ch === 1 ? px[o] : ch === 4 ? px.readUInt32LE(o) : ch === 3 ? px.readUIntLE(o, 3) : px.readUInt16LE(o); },
     at(x, y) {
       const o = y * stride + x * ch;
       if (type === 6) return [px[o], px[o + 1], px[o + 2], px[o + 3]];
@@ -326,6 +341,10 @@ export function fixUp(img, fix) {
   if (fix === 'black') {
     for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] === 0) px[i + 3] = 0;
     return feather(img);
+  }
+  if (fix === 'flood') {
+    for (let i = 0; i < px.length; i += 4) if (px[i] < 200) px[i + 3] = 0;
+    return img;
   }
   if (fix === 'glow') {
     for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) px[i + k] = GLOW[px[i + k]];
@@ -381,6 +400,7 @@ export function lookup(maps, [r, g, b, a]) {
 export async function value(id, time, lat, lon) {
   const p = PARTS.get(id);
   if (!p?.cm || !TIME.test(time ?? '') || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) throw Object.assign(new Error('not allowed'), { code: 400 });
+  if (p.own) return aurora.value(lat, lon);
   const z = p.max, n = 2 ** z;
   const fx = ((lon + 180) / 360) * n, s = Math.sin((lat * Math.PI) / 180);
   const fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;

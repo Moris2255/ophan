@@ -18,9 +18,10 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Ships, trains and buses:** vessels from AIS. Trains in Finland, the US and Canada by GPS, most other trains and buses calculated from timetables and live delays.
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
 - **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
-- **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar and the weather at any spot.
+- **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar, lightning of the last minutes, and the weather and air quality at any spot.
+- **Rocket launches:** upcoming launches worldwide with date, countdown, launch pad and mission.
 - **3D view:** mountains, islands and houses in 3D, switched on with one button.
-- **Earth data:** NASA and EUMETSAT satellite imagery, such as clouds, night lights, fires, snow and sea temperature.
+- **Earth data:** images and measurements from NASA, EUMETSAT and NOAA, such as clouds, night lights, fires, snow, sea temperature, sea ice, floods, soil moisture and the chance of aurora.
 - **AI analyst:** ask the map in plain language ("What is flying over Berlin right now?", "Show only Lufthansa"). It runs locally with Qwen 4 through llama.cpp. When it researches a topic, it searches the web.
 - **Favourites and recordings:** keep anything on the map with a star, and save photos, videos or the last 20 seconds from a live camera.
 - **Your own add-ons:** write small map scripts, or describe an idea and let the AI build one.
@@ -63,7 +64,7 @@ Most layers work right away. A few sources, such as worldwide ships and some cam
 
 ## Data sources
 
-Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NWS, DWD, GDACS, USGS, Open-Meteo, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
+Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NOAA (nowCOAST, Space Weather Prediction Center), NWS, DWD, GDACS, USGS, Open-Meteo, Copernicus CAMS, Launch Library 2, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
 
 Each source has its own terms. Some of them, such as OpenSky, Transitous and Open-Meteo, only allow non-commercial use. Please keep the built-in request intervals so these free services stay available to everyone.
 

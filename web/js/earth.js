@@ -41,7 +41,7 @@ function imagery(layer, date, side) {
   const part = partFor(layer, date);
   const l = new C.ImageryLayer(new C.UrlTemplateImageryProvider({
     url: `/api/earth/tile/${layer.id}/${timeOf(layer, date)}/{z}/{x}/{y}`,
-    maximumLevel: part.max, credit: new C.Credit(t(part.credit === 'EUMETSAT' ? 'Earth data: EUMETSAT' : 'Earth data: NASA GIBS'), false),
+    maximumLevel: part.max, credit: new C.Credit(t(`Earth data: ${part.credit}`), false),
   }));
   l.alpha = earth.opacity;
   l.splitDirection = side;

@@ -48,7 +48,7 @@ test('Erd-Daten: jede Ebene hat Name, Text, Quelle und gültige Teile', () => {
   for (const l of LAYERS) {
     assert.ok(l.name && l.what && l.res && l.every && l.icon, l.id);
     assert.ok(!ids.has(l.id)); ids.add(l.id);
-    for (const p of l.parts) assert.ok(/^[\w:-]+$/.test(p.id) && p.by && p.max >= 6 && p.max <= 9 && (p.wms || p.ext || p.eum), p.id);
+    for (const p of l.parts) assert.ok(/^[\w:-]+$/.test(p.id) && p.by && p.max >= (p.own ? 3 : 6) && p.max <= 9 && (p.wms || p.ext || p.eum || p.own), p.id);
   }
 });
 

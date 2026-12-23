@@ -20,7 +20,7 @@ export const CONFIG = {
     near: 20_000, lift: 400_000, hint: 300_000, tilt: 40, idle: 60_000,
   },
 
-  layersOn: { flights: true, ships: true, satellites: true, trains: true, cameras: true, severe: true },
+  layersOn: { flights: true, ships: true, satellites: true, trains: true, cameras: true, severe: true, lightning: true, launches: true },
 
   colors: {
     space: '#0B0E13',
@@ -28,12 +28,13 @@ export const CONFIG = {
     ships: '#72CA9B', tanker: '#FA999C', passenger: '#8ABBFF', shipOther: '#C5CBD3',
     trains: '#EC9A3C', trainsRegio: '#C87619', trainsSuburban: '#3FA34D', trainsSubway: '#3A7BD5', trainsTram: '#D6453D', bus: '#9B6BC6', coach: '#7A86A8', ferry: '#2BA5B8',
     tornado: '#B33DD1', tropical: '#8F3FD9', thunder: '#E0A21B', flood: '#2F7FD6', wind: '#3AA3A0', winter: '#6FA8DC', heat: '#E2562D', volcano: '#A8452E', drought: '#B58A3A', fog: '#8A929E', airspace: '#D94C7A', otherWarn: '#7D8794', radar: '#3E9BE0',
+    boltFew: '#C9A227', boltMany: '#E5812B', boltHeavy: '#D93A3A', launchFixed: '#2E9E6B', launchOpen: '#6F7B8C', launchDone: '#7A5AC8',
     station: '#FFFFFF', nav: '#8ABBFF', earth: '#72CA9B', starlink: '#9881F3', satOther: '#8F99A8',
     cameras: '#2D72D2',
     selection: '#4C90F0', route: '#8ABBFF', tool: '#FF6B6B',
   },
 
-  size: { flights: 24, ships: 18, trains: 20, cameras: 20 },
+  size: { flights: 24, ships: 18, trains: 20, cameras: 20, lightning: 16 },
 
   basemaps: {
     satellite: {

@@ -21,6 +21,18 @@ export const compass = (deg) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) 
 const clock = (iso) => (iso ? iso.slice(11, 16) : '');
 const local = (offset) => new Date(Date.now() + offset * 1000).toISOString().slice(11, 16);
 
+const AIR = [[20, 'good'], [40, 'fair'], [60, 'moderate'], [80, 'poor'], [100, 'very poor'], [Infinity, 'extremely poor']];
+const UV = [[3, 'low'], [6, 'medium'], [8, 'high'], [11, 'very high'], [Infinity, 'extreme']];
+export const airWord = (aqi) => AIR.find(([top]) => aqi <= top)[1];
+export const uvWord = (uv) => UV.find(([top]) => Math.round(uv) < top)[1];
+function airRows(a) {
+  if (!a) return [];
+  return [
+    [t('Air quality'), a.aqi != null ? t('{word} (index {n})', { word: t(airWord(a.aqi)), n: fmt(a.aqi) }) : null],
+    [t('Fine dust'), a.pm25 != null && a.pm10 != null ? `PM2.5 ${fmt(a.pm25)} · PM10 ${fmt(a.pm10)} µg/m³` : null],
+    [t('UV index'), a.uv != null ? `${fmt(a.uv)} · ${t(uvWord(a.uv))}` : null],
+  ];
+}
 export function rows(w) {
   const d = describe(w);
   return [
@@ -31,6 +43,7 @@ export function rows(w) {
     [t('Humidity'), `${fmt(w.humidity)} %`],
     [t('Clouds'), `${fmt(w.clouds)} %`],
     [t('Precipitation'), `${fmt(w.rain, 1)} mm`],
+    ...airRows(w.air),
     [t('Pressure'), `${fmt(w.pressure)} hPa`],
     [t('Visibility'), w.visibility != null ? `${fmt(w.visibility / 1000, 1)} km` : null],
     [t('Sunrise / sunset'), w.sunrise ? `${clock(w.sunrise)} / ${clock(w.sunset)}` : null],

@@ -56,7 +56,9 @@ export function addLayerRow(l, list = $('layer-list')) {
   const more = h('button', { class: 'tally-more', type: 'button', title: t('Choose what to show'), 'aria-label': t('Choose what to show'), 'aria-haspopup': 'true', onclick: () => tallyMenu(l, wrap) }, icon('chevron-down', 13));
   const wrap = h('div', { class: 'tally-wrap' }, tally, more);
   wrap.style.setProperty('--tone', [...l.groups.values()][0].color);
+  if (list.id === 'layer-list') wrap.dataset.id = l.id;
   $('counts').append(wrap);
+  watchBar.observe(wrap);
   const paintRow = () => {
     paintEye();
     count.textContent = l.loaded ? fmt(l.count) : l.on ? t('loading …') : '';
@@ -78,8 +80,23 @@ export function addLayerRow(l, list = $('layer-list')) {
   };
   rows.push(paintRow);
   paintRow();
-  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); wrap.remove(); };
+  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); watchBar.unobserve(wrap); wrap.remove(); fitSoon(); };
 }
+
+const FIRST_OUT = ['launches', 'lightning', 'severe', 'ships'];
+export function fitCounts() {
+  const bar = $('topbar'), wraps = [...$('counts').children];
+  if (!bar.clientWidth) return;
+  for (const w of wraps) w.hidden = false;
+  const own = wraps.filter((w) => !w.dataset.id).reverse(), rest = FIRST_OUT.map((id) => wraps.find((w) => w.dataset.id === id)).filter(Boolean);
+  for (const w of [...own, ...rest, ...wraps.filter((x) => !own.includes(x) && !rest.includes(x)).reverse()]) {
+    if (bar.scrollWidth <= bar.clientWidth) return;
+    w.hidden = true;
+  }
+}
+let fitting = 0;
+const fitSoon = () => { fitting ||= requestAnimationFrame(() => { fitting = 0; fitCounts(); }); };
+const watchBar = new ResizeObserver(fitSoon);
 
 let menu = null;
 function closeMenu() { menu?.el.remove(); menu?.anchor.classList.remove('open'); document.removeEventListener('pointerdown', menu?.outside, true); document.removeEventListener('keydown', menu?.esc, true); menu = null; }
@@ -206,6 +223,8 @@ function buildLayers() {
   $('layer-all').append(h('div', { class: 'list-head' }, head,
     iconButton('eye', t('Show all'), () => all(true)), iconButton('eye-off', t('Hide all'), () => all(false))));
   for (const l of layers) addLayerRow(l);
+  watchBar.observe($('topbar'));
+  watchBar.observe($('search-wrap'));
   $('layer-list').append(...earthRow());
   setOpen(store.get('layers.open', true));
 }

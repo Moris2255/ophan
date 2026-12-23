@@ -14,10 +14,12 @@ class Severe extends Layer {
   start() {
     this.areas = scene.primitives.add(new C.PolylineCollection());
     this.lay = overGround(this.areas);
-    poll(this, 5 * 60e3, async () => {
+    const load = poll(this, 5 * 60e3, async () => {
       const d = await api('/api/severe'), ids = new Set();
       for (const a of d.list) { ids.add(a.id); this.put(a.id, a); }
-      for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
+      if (!d.more) for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
+      clearTimeout(this.again);
+      if (d.more) this.again = setTimeout(load, 4000);
       this.drawAreas();
     });
     poll(this, 10 * 60e3, () => this.radar());

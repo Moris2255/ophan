@@ -199,8 +199,12 @@ async function tfr() {
   return e.value;
 }
 
+export async function whatIsReady(jobs, wait) {
+  const got = jobs.map(() => []);
+  const all = Promise.allSettled(jobs.map((j, i) => j.then((v) => { got[i] = v; }))).then(() => true);
+  const complete = await Promise.race([all, new Promise((r) => setTimeout(r, wait, false))]);
+  return { list: got.flat(), more: !complete };
+}
 export async function severe() {
-  const parts = await Promise.allSettled([nws(), spc(), nhc(), gdacs(), dwd(), tfr()]);
-  const list = parts.flatMap((p) => (p.status === 'fulfilled' ? p.value : []));
-  return { time: Date.now(), list };
+  return { time: Date.now(), ...await whatIsReady([nws(), spc(), nhc(), gdacs(), dwd(), tfr()], 2500) };
 }
