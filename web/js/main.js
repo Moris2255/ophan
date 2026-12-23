@@ -1,6 +1,8 @@
-import { camera, getView, render, scene } from './globe.js';
+import { keepGround } from './control.js';
+import { getView, pick, render, scene } from './globe.js';
 import { layers } from './layers/index.js';
 import { placeLabels } from './layers/layer.js';
+import { pickMark, tickRelief } from './relief.js';
 import { clear, select, selection, tickSelection } from './selection.js';
 import { setTool, tool, toolClick, toolMove } from './tools.js';
 import { closeBig, initDetails } from './ui/details.js';
@@ -40,7 +42,7 @@ initEarth();
 initUpdate();
 initWelcome();
 
-const hits = (pos) => { const id = scene.pick(pos, 9, 9)?.id; return id?.layer ? id : null; };
+const hits = (pos) => { const id = pickMark(pos); return id?.layer ? id : null; };
 const input = new C.ScreenSpaceEventHandler(scene.canvas);
 input.setInputAction(({ position }) => {
   if (tool.active) return toolClick(position);
@@ -59,7 +61,7 @@ setInterval(() => {
   if (!mouse || pressed || document.hidden) return;
   const pos = mouse;
   mouse = null;
-  const ground = camera.pickEllipsoid(pos), c = ground && C.Cartographic.fromCartesian(ground);
+  const ground = pick(pos), c = ground && C.Cartographic.fromCartesian(ground);
   showCoord(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude));
   hoverEarth(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude), pos.x / scene.canvas.clientWidth);
   if (tool.active) return;
@@ -83,6 +85,8 @@ setInterval(() => {
   const now = Date.now(), view = getView();
   let draw = false;
   for (const l of layers) draw = l.tick(now, view) || draw;
+  draw = tickRelief(layers, view, now) || draw;
+  keepGround();
   draw = tickSelection(now, view) || draw;
   if (now - lastLabels > 600) { lastLabels = now; placeLabels(layers, view); draw = true; }
   if (!draw) return;

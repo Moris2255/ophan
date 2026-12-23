@@ -56,6 +56,7 @@ class Satellites extends Layer {
 
   interval(view) { return view.dist < 3_000_000 ? 200 : 400; }
 
+  get grounded() { return false; }
   positionAt(it, now) {
     const f = this.frame, i = it.index * 6;
     if (!f || Number.isNaN(f.out[i])) return null;

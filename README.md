@@ -19,10 +19,13 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
 - **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
 - **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar and the weather at any spot.
+- **3D view:** mountains, islands and houses in 3D, switched on with one button.
 - **Earth data:** NASA and EUMETSAT satellite imagery, such as clouds, night lights, fires, snow and sea temperature.
 - **AI analyst:** ask the map in plain language ("What is flying over Berlin right now?", "Show only Lufthansa"). It runs locally with Qwen 4 through llama.cpp. When it researches a topic, it searches the web.
 - **Favourites and recordings:** keep anything on the map with a star, and save photos, videos or the last 20 seconds from a live camera.
 - **Your own add-ons:** write small map scripts, or describe an idea and let the AI build one.
+
+![New York in the 3D view](docs/3d.jpg)
 
 The app is available in English and German.
 

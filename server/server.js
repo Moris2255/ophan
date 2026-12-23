@@ -15,6 +15,7 @@ import * as cameras from './sources/cameras.js';
 import { roads } from './roads.js';
 import * as sea from './sources/sea.js';
 import * as earth from './sources/earth.js';
+import * as houses from './sources/houses.js';
 import * as programs from './programs.js';
 import * as research from './research.js';
 import * as lock from './lock.js';
@@ -221,6 +222,7 @@ async function handle(req, res) {
     }
     if (url.pathname === '/api/vision/model') return serveFile(res, path.dirname(vision.MODEL.file), path.basename(vision.MODEL.file), 'max-age=86400');
     if (url.pathname.startsWith('/api/earth/tile/')) return await earth.tile(res, url.pathname);
+    if (url.pathname.startsWith('/api/houses/')) return await houses.tile(res, url.pathname);
     if (url.pathname === '/api/vision/frame') return await vision.frame(req, res, url.searchParams.get('url'));
     const fn = API[url.pathname];
     if (!fn) return send(res, 404, { error: 'not found' });

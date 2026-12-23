@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
-import { camera, getView, render, scene } from './globe.js';
+import { camera, getView, pick, relief, render, scene } from './globe.js';
+import { heightAt } from './relief.js';
 import { advance, bearing, distance } from './util.js';
 
 const C = window.Cesium, RAD = Math.PI / 180, DOWN = -Math.PI / 2, EARTH = 6371008;
@@ -12,7 +13,7 @@ let s = { lat: start.lat, lon: start.lon, alt: 0, range: start.height, heading: 
 let target = null;
 let flight = null, wheel = 0, drift = null, cursor = null, drag = null, running = false, last = 0;
 
-const frame = new C.Matrix4(), offset = new C.Cartesian3(), world = new C.Cartesian3();
+const frame = new C.Matrix4(), offset = new C.Cartesian3(), world = new C.Cartesian3(), under = new C.Cartographic();
 const point = (p) => C.Cartesian3.fromDegrees(p.lon, p.lat, p.alt ?? 0);
 
 function apply() {
@@ -22,6 +23,11 @@ function apply() {
   const direction = turn(sh * cp, ch * cp, sp), up = turn(-sh * sp, -ch * sp, cp);
   C.Cartesian3.multiplyByScalar(direction, -s.range, offset);
   const destination = C.Cartesian3.add(point(s), offset, world);
+  if (relief.on) {
+    C.Cartographic.fromCartesian(destination, undefined, under);
+    const floor = heightAt(under.latitude / RAD, under.longitude / RAD) + set.overGround;
+    if (under.height < floor) C.Cartesian3.fromRadians(under.longitude, under.latitude, floor, undefined, destination);
+  }
   camera.setView({ destination, orientation: { direction, up } });
   render();
 }
@@ -39,11 +45,11 @@ function limit(p) {
 }
 
 const ground = (pos) => {
-  const hit = pos && camera.pickEllipsoid(pos);
+  const hit = pos && pick(pos);
   if (!hit) return null;
   const c = C.Cartographic.fromCartesian(hit);
   const view = C.Cartesian3.normalize(C.Cartesian3.subtract(camera.positionWC, hit, world), world);
-  return { lat: c.latitude / RAD, lon: c.longitude / RAD, steep: C.Cartesian3.dot(view, C.Ellipsoid.WGS84.geodeticSurfaceNormal(hit, offset)) };
+  return { lat: c.latitude / RAD, lon: c.longitude / RAD, alt: relief.on ? c.height : 0, steep: C.Cartesian3.dot(view, C.Ellipsoid.WGS84.geodeticSurfaceNormal(hit, offset)) };
 };
 
 function zoomBy(amount) {
@@ -54,8 +60,8 @@ function zoomBy(amount) {
   if (!before) return;
   const after = ground(cursor);
   if (!after) return;
-  const k = smooth(0.3, 0.7, Math.min(before.steep, after.steep)) * (1 - smooth(set.centerFrom, set.centerFrom * 2, s.range));
-  const way = distance(after.lat, after.lon, before.lat, before.lon) * k;
+  const [flat, full] = relief.on ? [0.1, 0.3] : [0.3, 0.7], k = smooth(flat, full, Math.min(before.steep, after.steep)) * (1 - smooth(set.centerFrom, set.centerFrom * 2, s.range));
+  const way = Math.min(distance(after.lat, after.lon, before.lat, before.lon), s.range) * k;
   if (way < 0.01) return;
   [s.lat, s.lon] = advance(s.lat, s.lon, bearing(after.lat, after.lon, before.lat, before.lon), way);
   limit(s);
@@ -114,8 +120,15 @@ function step(now) {
     if (Math.hypot(drift.x, drift.y) < 0.02) drift = null; else pan(drift.x * dt, drift.y * dt);
   }
   if (Math.abs(wheel) <= 0.0005) wheel = 0;
-  if (flight || target || drift || wheel) requestAnimationFrame(step); else running = false;
+  const off = flight || target ? 0 : away();
+  if (off) { s.alt += off * (1 - Math.exp(-dt / set.groundGlide)); apply(); }
+  if (flight || target || drift || wheel || off) requestAnimationFrame(step); else running = false;
 }
+function away() {
+  const off = (relief.on ? heightAt(s.lat, s.lon) ?? s.alt : 0) - s.alt;
+  return Math.abs(off) > Math.max(0.5, s.range / 1500) ? off : 0;
+}
+export function keepGround() { if (relief.on && !running && away()) go(); }
 function go() {
   if (running) return;
   running = true;
@@ -133,10 +146,19 @@ function fly(to, seconds) {
 export function flyTo(lat, lon, height, seconds = 1.6) {
   if (![lat, lon, height].every(Number.isFinite)) return;
   drop();
-  fly(limit({ lat, lon, alt: 0, range: height, heading: 0, pitch: DOWN }), seconds);
+  const to = limit({ lat, lon, alt: 0, range: height, heading: 0, pitch: lean(height) });
+  fly(relief.on ? () => ({ ...to, alt: heightAt(lat, lon) ?? 0 }) : to, seconds);
 }
+const lean = (range) => (relief.on && range < CONFIG.relief.hint ? -CONFIG.relief.tilt * RAD : DOWN);
 export const home = (seconds = 1.6) => flyTo(start.lat, start.lon, start.height, seconds);
-export function north() { fly({ ...s, heading: 0, pitch: target ? s.pitch : DOWN }, 0.8); }
+export function north() { fly({ ...s, heading: 0, pitch: target ? s.pitch : lean(s.range) }, 0.8); }
+export function leanBack() {
+  if (target) return;
+  if (!relief.on) s.alt = 0;
+  apply();
+  const to = lean(s.range);
+  if (relief.on ? s.pitch < to : s.pitch > to) fly({ ...s, pitch: to }, 1.2);
+}
 export function zoom(factor) {
   if (flight) halt();
   cursor = null;
@@ -156,7 +178,7 @@ function drop() {
   halt();
   const canvas = scene.canvas, g = ground(new C.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2));
   if (!g) return;
-  Object.assign(s, { lat: g.lat, lon: g.lon, alt: 0, range: getView().dist });
+  Object.assign(s, { lat: g.lat, lon: g.lon, alt: g.alt, range: getView().dist });
   C.Matrix4.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(point(s), undefined, frame), frame);
   const d = C.Matrix4.multiplyByPointAsVector(frame, camera.directionWC, offset), u = C.Matrix4.multiplyByPointAsVector(frame, camera.upWC, world);
   s.pitch = Math.asin(clamp(d.z, -1, 1));
@@ -165,7 +187,7 @@ function drop() {
 }
 export function release(back) {
   drop();
-  fly(limit({ ...s, ...back, alt: 0 }), back ? 1.4 : 0.5);
+  fly(limit({ ...s, ...back, alt: relief.on ? s.alt : 0 }), back ? 1.4 : 0.5);
 }
 
 scene.screenSpaceCameraController.enableInputs = false;

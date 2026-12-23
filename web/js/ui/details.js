@@ -51,12 +51,14 @@ function detailsOf(layer, it) {
 
 function paint() {
   const { layer, it } = selection;
-  if (it !== last) { last = it; small = false; }
+  const fresh = it !== last;
+  if (fresh) { last = it; small = false; }
   $('idle').hidden = !!it;
   $('finder').hidden = !finding;
   $('d-empty').hidden = finding;
   $('overview').hidden = finding;
   $('d-scroll').hidden = !it;
+  if (fresh) $('d-scroll').scrollTop = 0;
   $('d-tools').hidden = !it && !finding;
   $('d-fly').hidden = !it;
   $('d-star').hidden = !it;

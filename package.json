@@ -1,6 +1,6 @@
 {
   "name": "ophan",
-  "version": "0.9.36",
+  "version": "0.9.37",
   "private": true,
   "description": "Live 3D globe for Windows: flights, ships, trains, satellites, weather and public cameras, with on-device vehicle detection and a local AI analyst",
   "main": "electron.js",
@@ -19,9 +19,11 @@
   "devDependencies": {
     "@fontsource-variable/noto-sans": "^5.3.1",
     "cesium": "^1.148.1",
+    "draco3d": "^1.5.9",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "hls.js": "^1.7.5",
+    "lerc": "^2.0.0",
     "onnxruntime-web": "^1.31.1",
     "satellite.js": "^7.2.0"
   },
@@ -59,6 +61,23 @@
           "**/*",
           "!index.js",
           "!index.cjs"
+        ]
+      },
+      {
+        "from": "node_modules/lerc",
+        "to": "node_modules/lerc",
+        "filter": [
+          "package.json",
+          "LercDecode.js"
+        ]
+      },
+      {
+        "from": "node_modules/draco3d",
+        "to": "node_modules/draco3d",
+        "filter": [
+          "package.json",
+          "draco_decoder_nodejs.js",
+          "draco_decoder.wasm"
         ]
       },
       {

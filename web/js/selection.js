@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { flyTo, release, track, viewpoint } from './control.js';
-import { render, scene, viewer } from './globe.js';
+import { relief, render, scene, viewer } from './globe.js';
+import { overGround } from './relief.js';
 import { ring } from './symbols.js';
 import { hideModel, moveModel, showModel } from './model3d.js';
 
@@ -13,9 +14,10 @@ const changed = () => { for (const fn of listeners) try { fn(selection); } catch
 const marker = viewer.entities.add({
   show: false,
   position: new C.CallbackPositionProperty((_, out) => (selection.it ? C.Cartesian3.clone(selection.it.pos, out) : undefined), false),
-  billboard: { image: ring(CONFIG.colors.selection), width: 46, height: 46, disableDepthTestDistance: 0 },
+  billboard: { image: ring(CONFIG.colors.selection), width: 46, height: 46, disableDepthTestDistance: CONFIG.inFront },
 });
 const lines = scene.primitives.add(new C.PolylineCollection());
+const lay = overGround(lines);
 
 function drawLines() {
   lines.removeAll();
@@ -28,6 +30,7 @@ function drawLines() {
       material: l.dashed ? C.Material.fromType('PolylineDash', { color, dashLength: 14 }) : C.Material.fromType('Color', { color }),
     });
   }
+  lay();
   render();
 }
 
@@ -36,6 +39,7 @@ export async function select(layer, it) {
   if (followed) { hideModel(); release(); followed = null; }
   if (!inSpace(layer)) back = null;
   Object.assign(selection, { layer, it });
+  relief.keep = it; it.behind = false;
   layer.reveal(it);
   if (!it.seen) layer.place(it, Date.now());
   marker.show = true;
@@ -51,6 +55,7 @@ export function clear() {
   if (followed || (back && viewpoint().range > back.range * 1.15)) stopFollowing();
   back = null;
   Object.assign(selection, { layer: null, it: null });
+  relief.keep = null;
   marker.show = false;
   drawLines();
   changed();

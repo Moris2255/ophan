@@ -1,5 +1,8 @@
-import { home, north, zoom } from '../control.js';
-import { camera, getView, setDaylight, setLabels } from '../globe.js';
+import { CONFIG } from '../config.js';
+import { home, leanBack, north, zoom } from '../control.js';
+import { camera, getView, relief, setDaylight, setLabels } from '../globe.js';
+import { layers } from '../layers/index.js';
+import { flatten, setRelief } from '../relief.js';
 import { clearDrawings, gridOn, hasDrawings, onTool, setGrid, setTool, tool } from '../tools.js';
 import { coord, distText, h, iconButton, store } from '../util.js';
 import { locale, t } from '../i18n.js';
@@ -26,11 +29,34 @@ export function initToolbar() {
   };
   onTool(paintTools);
 
+  let hintUntil = 0;
+  const say = (text) => {
+    if (tool.active) return;
+    $('hint').textContent = text; $('hint').hidden = false;
+    hintUntil = Date.now() + 5000;
+    setTimeout(() => { if (Date.now() >= hintUntil - 50 && !tool.active) $('hint').hidden = true; }, 5000);
+  };
+  const real = iconButton('box', t('3D mountains and houses'), () => show3d(!relief.on));
+  const show3d = async (on, quiet) => {
+    real.disabled = true;
+    try {
+      await setRelief(on);
+      if (!on) flatten(layers);
+      if (!quiet) leanBack();
+      if (on && !quiet && getView().dist > CONFIG.relief.hint) say(t('Zoom in to see mountains and houses in 3D'));
+    } catch { if (!quiet) say(t('3D is not available right now')); }
+    real.disabled = false;
+    real.setAttribute('aria-pressed', String(relief.on));
+  };
+  real.setAttribute('aria-pressed', 'false');
+  if (store.get('relief', false)) show3d(true, true);
+
   setGrid(store.get('grid', false));
   $('tools').append(
     h('div', { class: 'tool-group' },
       toggle('tag', t('Places and borders'), () => store.get('labels', true), setLabels),
       toggle('grid-3x3', t('Grid'), gridOn, setGrid),
+      real,
       toggle('sun-moon', t('Day and night'), () => store.get('daylight', false), setDaylight),
       earthButton()),
     h('div', { class: 'tool-group' }, measure, circle, trash),

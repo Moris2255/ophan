@@ -16,6 +16,9 @@ viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 2) / (window.dev
 export const scene = viewer.scene;
 export const camera = viewer.camera;
 export const render = () => scene.requestRender();
+export const relief = { on: false, keep: null };
+const sight = new C.Ray();
+export const pick = (pos) => (relief.on && scene.globe.pick(camera.getPickRay(pos, sight), scene)) || camera.pickEllipsoid(pos);
 
 scene.globe.baseColor = C.Color.fromCssColorString('#0B1A2B');
 scene.globe.showGroundAtmosphere = false;
@@ -25,7 +28,22 @@ if (scene.moon) scene.moon.show = false;
 viewer.cesiumWidget.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
 const CAP = 85.05;
-const imagery = ({ url, maxZoom, credit }) => new C.ImageryLayer(new C.UrlTemplateImageryProvider({ url, maximumLevel: maxZoom, credit: new C.Credit(credit, true) }));
+const PROBE = [[0, 0], [200, 20], [20, 200], [80, 110], [160, 130]].map(([x, y]) => new C.Cartesian2(x, y));
+function imagery({ url, maxZoom, credit }, full = false) {
+  const options = { url, subdomains: ['services', 'server'], maximumLevel: maxZoom, credit: new C.Credit(credit, true) };
+  if (!full) return new C.ImageryLayer(new C.UrlTemplateImageryProvider(options));
+  const empty = new C.DiscardMissingTileImagePolicy({ missingImageUrl: url.replace('{s}', 'services').replace('{z}', maxZoom).replace('{y}', 0).replace('{x}', 0), pixelsToCheck: PROBE });
+  const from = new C.UrlTemplateImageryProvider({ ...options, tileDiscardPolicy: empty }), ask = from.requestImage.bind(from), gaps = new Set();
+  from.errorEvent.addEventListener(() => {});
+  from.requestImage = (x, y, z, request) => {
+    if (gaps.size) for (let k = 1; k <= z; k++) if (gaps.has(`${z - k}/${x >> k}/${y >> k}`)) return Promise.reject(new Error('no closer picture here'));
+    return ask(x, y, z, request)?.then((image) => {
+      if (empty.isReady() && empty.shouldDiscardImage(image)) gaps.add(`${z}/${x}/${y}`);
+      return image;
+    });
+  };
+  return new C.ImageryLayer(from);
+}
 function flat(color, north) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 64;
   const g = c.getContext('2d'), fade = g.createLinearGradient(0, north ? 64 : 0, 0, north ? 0 : 64), solid = C.Color.fromCssColorString(color);
@@ -42,7 +60,7 @@ export let basemap = store.get('basemap', 'satellite');
 export function setBasemap(id) {
   if (!CONFIG.basemaps[id]) id = 'satellite';
   const def = CONFIG.basemaps[id];
-  const next = imagery(def);
+  const next = imagery(def, true);
   Object.assign(next, def.tone);
   viewer.imageryLayers.add(next, 0);
   if (base) viewer.imageryLayers.remove(base);
@@ -58,7 +76,8 @@ export function setBasemap(id) {
 }
 
 export let borders = store.get('borders', 'all');
-let borderLines = null, borderData = null;
+export let borderLines = null;
+let borderData = null;
 async function paintBorders() {
   const want = labelsOn && borders === 'countries' && CONFIG.basemaps[basemap].labels !== null;
   if (!want) { if (borderLines) borderLines.show = false; render(); return; }
@@ -117,7 +136,7 @@ const mid = new C.Cartesian2();
 export function getView() {
   const canvas = scene.canvas;
   mid.x = canvas.clientWidth / 2; mid.y = canvas.clientHeight / 2;
-  const hit = camera.pickEllipsoid(mid);
+  const hit = pick(mid);
   const pos = camera.positionCartographic;
   const c = hit ? C.Cartographic.fromCartesian(hit) : pos;
   const rect = camera.computeViewRectangle();

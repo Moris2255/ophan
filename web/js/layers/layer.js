@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
-import { render, scene } from '../globe.js';
+import { relief, render, scene } from '../globe.js';
+import { raise } from '../relief.js';
 import { store } from '../util.js';
 
 const C = window.Cesium;
@@ -24,6 +25,7 @@ export class Layer {
   }
 
   get count() { return this.items.size; }
+  get grounded() { return true; }
   visible(it) { return this.on && this.groups.get(it.g).on && this.passes(it); }
   passes(it, except) {
     for (const f of this.facets) {
@@ -98,7 +100,7 @@ export class Layer {
     }
     Object.assign(it, data);
     if (before && this.moves && it.glide !== 0) {
-      const now = Date.now(), p = this.positionAt(it, now);
+      const now = Date.now(), p = this.whereIs(it, now);
       const gap = p ? C.Cartesian3.distance(p, before) : 0;
       it.err = gap > 1 && gap < 60_000 ? C.Cartesian3.subtract(before, p, it.err ?? new C.Cartesian3()) : null;
       it.errStart = now;
@@ -127,14 +129,18 @@ export class Layer {
     return this.symbols.add({
       id: { layer: this, it }, image: this.imageOf(it) ?? g.image, width: this.size, height: this.size,
       alignedAxis: this.moves ? NORTH : C.Cartesian3.ZERO,
-      scaleByDistance: new C.NearFarScalar(200_000, 1, this.farAt, this.farScale),
+      scaleByDistance: new C.NearFarScalar(200_000, 1, this.farAt, this.farScale), disableDepthTestDistance: CONFIG.inFront,
     });
   }
   paint(it) { it.mark.image = this.imageOf(it) ?? this.groups.get(it.g).image; }
   imageOf() { return null; }
 
+  whereIs(it, now) {
+    const p = this.positionAt(it, now), above = p && relief.on && it.up ? it.up - (it.alt > 0 ? it.alt : 0) : 0;
+    return above > 0 ? raise(p, above) : p;
+  }
   place(it, now) {
-    const p = this.positionAt(it, now);
+    const p = this.whereIs(it, now);
     if (!p) { it.mark.show = false; return false; }
     if (it.err) {
       const k = 1 - (now - it.errStart) / (it.glide ?? 2000);
@@ -145,7 +151,7 @@ export class Layer {
     it.seen = now;
     it.mark.position = it.pos;
     if (it.hdg != null && this.rotates) it.mark.rotation = -C.Math.toRadians(it.hdg);
-    it.mark.show = this.visible(it);
+    it.mark.show = this.visible(it) && !it.behind;
     return true;
   }
 
@@ -179,7 +185,7 @@ export class Layer {
         const l = n < pool.length ? pool.get(n) : pool.add({
           font: '600 12px "Noto Sans Variable", sans-serif', style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4,
           outlineColor: C.Color.fromCssColorString('#111418'), horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.TOP,
-          pixelOffset: new C.Cartesian2(0, this.size / 2 + 2),
+          pixelOffset: new C.Cartesian2(0, this.size / 2 + 2), disableDepthTestDistance: CONFIG.inFront,
         });
         l.text = text; l.position = it.pos; l.show = true;
         l.id = it.mark.id;

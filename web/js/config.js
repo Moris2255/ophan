@@ -11,6 +11,13 @@ export const CONFIG = {
     centerFrom: 6_000_000,
     maxTilt: 12,
     tiltFull: 500_000, tiltNone: 5_000_000,
+    overGround: 25, groundGlide: 160,
+  },
+
+  relief: {
+    terrain: 'https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer',
+    credit: t('Houses: © OpenStreetMap contributors, Microsoft, Google, Esri'),
+    near: 20_000, lift: 400_000, hint: 300_000, tilt: 40, idle: 60_000,
   },
 
   layersOn: { flights: true, ships: true, satellites: true, trains: true, cameras: true, severe: true },
@@ -31,31 +38,31 @@ export const CONFIG = {
   basemaps: {
     satellite: {
       name: t('Satellite'), maxZoom: 19, tone: { brightness: 0.75, contrast: 1.05, saturation: 0.85 },
-      url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      url: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       credit: t('Imagery: Esri, Maxar, Earthstar Geographics'),
-      poles: ['#0f4f60', '#f5f8fe'],
+      poles: ['#0f4f60', '#f5f8fe'], houses: '#98A0A8',
     },
     dark: {
       name: t('Dark'), maxZoom: 16, tone: { brightness: 0.75, contrast: 1.1, saturation: 1 }, labels: 'dark',
-      url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      url: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
       credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
-      poles: ['#232227', '#3d3d3f'],
+      poles: ['#232227', '#3d3d3f'], houses: '#4C535C',
     },
     streets: {
       name: t('Streets'), maxZoom: 19, tone: { brightness: 0.85, contrast: 1, saturation: 0.8 }, labels: null,
-      url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      url: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
       credit: t('Map: Esri, HERE, Garmin, © OpenStreetMap'),
-      poles: ['#a8dff4', '#fdfefe'],
+      poles: ['#a8dff4', '#fdfefe'], houses: '#B4AFA6',
     },
   },
   labels: {
     standard: {
       maxZoom: 19, credit: t('Places: Esri'),
-      url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      url: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     },
     dark: {
       maxZoom: 16, credit: t('Places: Esri'),
-      url: 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      url: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
     },
     standardPlain: { maxZoom: 18, credit: t('Places: © CARTO, © OpenStreetMap'), url: 'https://basemaps.cartocdn.com/rastertiles/light_only_labels/{z}/{x}/{y}.png' },
     darkPlain: { maxZoom: 18, credit: t('Places: © CARTO, © OpenStreetMap'), url: 'https://basemaps.cartocdn.com/rastertiles/dark_only_labels/{z}/{x}/{y}.png' },
@@ -71,4 +78,5 @@ export const CONFIG = {
   poll: { flightsWorld: 4_000, flightsNear: 6_000, ships: 20_000, trainsGps: 20_000, trainsView: 60_000 },
 
   maxLabels: 150,
+  inFront: 40_000,
 };

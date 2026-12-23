@@ -1,6 +1,6 @@
 import { setFold } from './bars.js';
 import { CONFIG } from '../config.js';
-import { basemap, borders, setBasemap, setBorders } from '../globe.js';
+import { basemap, borders, relief, setBasemap, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
 import { names, setNames } from '../layers/layer.js';
@@ -263,6 +263,7 @@ function buildSettings() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
   $('clock').before(settingsBtn);
   $('credits').after(h('button', { id: 'credit-short', type: 'button', title: t('Map credits'), onclick: () => openSettings('sources') }, '© Esri'));
+  addEventListener('ophan:relief', () => { $('credit-short').textContent = relief.on ? '© Esri, OpenStreetMap' : '© Esri'; });
 }
 
 function paintCredits() {

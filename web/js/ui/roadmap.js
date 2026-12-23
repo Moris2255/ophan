@@ -62,11 +62,22 @@ export function createRoadMap(list, { others, pick } = {}) {
     if (!im) {
       im = new Image();
       im.onload = () => draw();
-      im.src = CONFIG.basemaps.satellite.url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      im.onerror = () => { im.gap = true; draw(); };
+      im.src = CONFIG.basemaps.satellite.url.replace('{s}', 'services').replace('{z}', z).replace('{x}', x).replace('{y}', y) + '?blankTile=false';
       tiles.set(k, im);
       if (tiles.size > 300) tiles.delete(tiles.keys().next().value);
     }
     return im.complete && im.naturalWidth ? im : null;
+  }
+  function paintTile(z, x, y, left, top, size) {
+    const im = tile(z, x, y);
+    if (im) { ctx.drawImage(im, left, top, size, size); return; }
+    if (!tiles.get(`${z}/${x}/${y}`)?.gap) return;
+    for (let k = 1; k <= 8 && k <= z; k++) {
+      const up = tile(z - k, x >> k, y >> k), n = 2 ** k, part = TILE / n;
+      if (up) { ctx.drawImage(up, (x % n) * part, (y % n) * part, part, part, left, top, size, size); return; }
+      if (!tiles.get(`${z - k}/${x >> k}/${y >> k}`)?.gap) return;
+    }
   }
   function draw() { if (!raf && !stopped) raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
 
@@ -88,8 +99,7 @@ export function createRoadMap(list, { others, pick } = {}) {
     const at = (lat, lon) => { const p = project(lat, lon); return [p.x * size - ox, p.y * size - oy]; };
     const z = Math.max(2, Math.min(18, Math.round(v.z + Math.log2(dpr)))), n = 2 ** z, s = size / n;
     for (let x = Math.floor(ox / s); x * s < ox + w; x++) for (let y = Math.max(0, Math.floor(oy / s)); y * s < oy + hh && y < n; y++) {
-      const im = tile(z, ((x % n) + n) % n, y);
-      if (im) ctx.drawImage(im, x * s - ox, y * s - oy, s + 0.5, s + 0.5);
+      paintTile(z, ((x % n) + n) % n, y, x * s - ox, y * s - oy, s + 0.5);
     }
     ctx.fillStyle = css('--bg'); ctx.globalAlpha = 0.3; ctx.fillRect(0, 0, w, hh);
     ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = css('--note'); ctx.globalAlpha = 0.7;

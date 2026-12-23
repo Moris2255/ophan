@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { render, scene, viewer } from '../globe.js';
+import { overGround } from '../relief.js';
 import { tile } from '../symbols.js';
 import { ago, api, clock, coord } from '../util.js';
 import { Layer, poll } from './layer.js';
@@ -12,6 +13,7 @@ export const SEVERITY = { Extreme: '#C03BE8', Severe: '#E5484D', Moderate: '#F59
 class Severe extends Layer {
   start() {
     this.areas = scene.primitives.add(new C.PolylineCollection());
+    this.lay = overGround(this.areas);
     poll(this, 5 * 60e3, async () => {
       const d = await api('/api/severe'), ids = new Set();
       for (const a of d.list) { ids.add(a.id); this.put(a.id, a); }
@@ -41,6 +43,7 @@ class Severe extends Layer {
         this.areas.add({ positions: C.Cartesian3.fromDegreesArrayHeights(ll), width: on ? 3.2 : it.sev === 'Extreme' ? 2.2 : 1.3, material });
       }
     }
+    this.lay();
     render();
   }
 

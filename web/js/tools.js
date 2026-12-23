@@ -1,10 +1,12 @@
 import { CONFIG } from './config.js';
-import { camera, render, scene } from './globe.js';
+import { pick, relief, render, scene } from './globe.js';
+import { heightAt, overGround } from './relief.js';
 import { advance, arc, distance, distText, store } from './util.js';
 
 const C = window.Cesium;
 const color = C.Color.fromCssColorString(CONFIG.colors.tool);
 const lines = scene.primitives.add(new C.PolylineCollection());
+const lay = overGround(lines);
 const texts = scene.primitives.add(new C.LabelCollection({ scene }));
 let drawn = [], points = [], preview = null;
 export const tool = { active: null };
@@ -24,7 +26,7 @@ export function setTool(name) {
 }
 
 function where(pos) {
-  const hit = camera.pickEllipsoid(pos);
+  const hit = pick(pos);
   if (!hit) return null;
   const c = C.Cartographic.fromCartesian(hit);
   return [C.Math.toDegrees(c.latitude), C.Math.toDegrees(c.longitude), 0];
@@ -37,11 +39,12 @@ function draw(a, b) {
     positions = [];
     for (let i = 0; i <= 128; i++) { const [lat, lon] = advance(a[0], a[1], (i * 360) / 128, d); positions.push(C.Cartesian3.fromDegrees(lon, lat)); }
   }
-  const at = measure ? b : a;
+  const at = measure ? b : a, line = lines.add({ positions, width: 3, material: C.Material.fromType('Color', { color }) });
+  lay();
   return {
-    line: lines.add({ positions, width: 3, material: C.Material.fromType('Color', { color }) }),
+    line,
     text: texts.add({
-      position: C.Cartesian3.fromDegrees(at[1], at[0]), text: measure ? distText(d) : `Radius ${distText(d)}`, font: '600 13px "Noto Sans Variable", sans-serif',
+      position: C.Cartesian3.fromDegrees(at[1], at[0], relief.on ? heightAt(at[0], at[1]) ?? 0 : 0), text: measure ? distText(d) : `Radius ${distText(d)}`, font: '600 13px "Noto Sans Variable", sans-serif',
       showBackground: true, backgroundColor: C.Color.fromCssColorString('#111418').withAlpha(0.85), backgroundPadding: new C.Cartesian2(7, 5),
       horizontalOrigin: C.HorizontalOrigin.CENTER, verticalOrigin: C.VerticalOrigin.BOTTOM, pixelOffset: new C.Cartesian2(0, -8), disableDepthTestDistance: 8_000_000,
     }),
@@ -81,6 +84,7 @@ export const gridOn = () => !!grid?.show;
 export function setGrid(on) {
   if (!grid && on) {
     grid = scene.primitives.add(new C.PolylineCollection());
+    overGround(grid);
     const line = (flat, strong) => grid.add({
       positions: C.Cartesian3.fromDegreesArray(flat), width: 1,
       material: C.Material.fromType('Color', { color: C.Color.WHITE.withAlpha(strong ? 0.4 : 0.16) }),

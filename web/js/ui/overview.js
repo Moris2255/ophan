@@ -3,7 +3,7 @@ import { icon } from '../icons.js';
 import cameras, { nearCameras } from '../layers/cameras.js';
 import { layers } from '../layers/index.js';
 import severe from '../layers/severe.js';
-import { select, selection } from '../selection.js';
+import { onSelection, select, selection } from '../selection.js';
 import { fmt, h } from '../util.js';
 import { t } from '../i18n.js';
 import { favorites, findFavorite, openFavorite, removeFavorite } from '../favorites.js';
@@ -75,5 +75,6 @@ function paint() {
 export function initOverview() {
   paint();
   setInterval(paint, 1000);
+  onSelection(() => setTimeout(paint));
   addEventListener('ophan:favorites', () => { key = ''; paint(); });
 }

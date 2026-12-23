@@ -1,4 +1,4 @@
-import { viewer } from '../globe.js';
+import { relief, viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
@@ -61,6 +61,7 @@ function showPin(a) {
     label: { font: '600 13px "Noto Sans Variable", sans-serif', style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, outlineColor: C.Color.BLACK, pixelOffset: new C.Cartesian2(0, -24), disableDepthTestDistance: Number.POSITIVE_INFINITY },
   });
   pin.position = C.Cartesian3.fromDegrees(a.lon, a.lat);
+  pin.point.heightReference = pin.label.heightReference = relief.on ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
   pin.point.color = color;
   pin.label.text = describe(a).title;
   pin.show = true;
