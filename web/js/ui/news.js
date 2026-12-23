@@ -38,6 +38,7 @@ function build() {
   panel = h('section', { id: 'news', class: 'news', hidden: true },
     h('div', { class: 'news-head' }, icon('video', 16), title, ext, close),
     frame, h('div', { class: 'f-line news-search' }, q, lang, iconButton('search', t('Search'), run)), list);
+  new MutationObserver(() => dispatchEvent(new Event('ophan:news'))).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
   ui = { frame, title, q, lang, list, run, ext };
   (document.getElementById('tools')?.parentElement ?? document.body).append(panel);
 }

@@ -43,6 +43,21 @@ a { color: inherit; }
 .tally-wrap:hover, .tally-wrap.open { background: var(--panel-3); }
 .tally-wrap .tally { padding-right: 4px; }
 .tally-wrap .tally:hover { background: none; }
+#counts.empty { display: none; }
+#counts.bare .tally span { display: none; }
+#counts [hidden] { display: none; }
+.quick-tool { width: 30px; height: 30px; flex: none; }
+#bar-edit { width: 24px; height: 24px; margin-left: -4px; flex: none; color: var(--muted); -webkit-app-region: no-drag; }
+#bar-edit:hover, #bar-edit[aria-expanded="true"] { color: var(--text); }
+body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
+.dragged { background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--accent); }
+.bar-menu p { margin: 0; padding: 0 2px; font-size: var(--small); }
+.bar-row .tm-pick { cursor: grab; touch-action: none; }
+.bar-row .tm-pick > .icon:first-child, .bar-rest .tm-pick > .icon:first-child { color: var(--muted); flex: none; }
+.bar-row .icon-btn { width: 24px; height: 24px; margin-right: 2px; color: var(--muted); }
+.bar-row .icon-btn:hover { color: var(--text); }
+.bar-row.tight .name { color: var(--muted); }
+.bar-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 2px; border-top: 1px solid var(--line); }
 .tally-more { height: 30px; width: 18px; display: grid; place-items: center; color: var(--muted); border-radius: var(--radius); }
 .tally-more:hover, .tally-wrap.open .tally-more { color: var(--text); }
 .tally-wrap.open .tally-more .icon { transform: rotate(180deg); }
@@ -316,7 +331,7 @@ body.cam-big .details-scroll .stage-wrap { display: none; }
 #sec-weather .sec-body { padding: 2px 14px 14px; }
 #weather-note:not(:empty) { margin-bottom: 8px; font-size: var(--small); }
 
-@media (max-width: 1050px) { #counts { display: none; } }
+@media (max-width: 1050px) { #counts, #bar-edit { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .alerts-btn { position: relative; margin-left: 8px; -webkit-app-region: no-drag; }

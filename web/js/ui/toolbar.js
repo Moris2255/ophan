@@ -7,7 +7,8 @@ import { clearDrawings, gridOn, hasDrawings, onTool, setGrid, setTool, tool } fr
 import { coord, distText, h, iconButton, store } from '../util.js';
 import { locale, t } from '../i18n.js';
 import { newsState, toggleNews } from './news.js';
-import { earthButton } from './earth.js';
+import { earthButton, openEarthAt } from './earth.js';
+import { quickTool } from './quickbar.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -52,22 +53,25 @@ export function initToolbar() {
   if (store.get('relief', false)) show3d(true, true);
 
   setGrid(store.get('grid', false));
+  const labels = toggle('tag', t('Places and borders'), () => store.get('labels', true), setLabels), grid = toggle('grid-3x3', t('Grid'), gridOn, setGrid);
+  const day = toggle('sun-moon', t('Day and night'), () => store.get('daylight', false), setDaylight), news = toggle('video', t('Live news'), () => newsState().open, () => toggleNews());
+  addEventListener('ophan:news', () => news.setAttribute('aria-pressed', newsState().open));
+  const ground = earthButton();
   $('tools').append(
     h('div', { class: 'tool-group' },
-      toggle('tag', t('Places and borders'), () => store.get('labels', true), setLabels),
-      toggle('grid-3x3', t('Grid'), gridOn, setGrid),
-      real,
-      toggle('sun-moon', t('Day and night'), () => store.get('daylight', false), setDaylight),
-      earthButton()),
+      labels, grid, real, day, ground),
     h('div', { class: 'tool-group' }, measure, circle, trash),
-    h('div', { class: 'tool-group' }, toggle('video', t('Live news'), () => newsState().open, () => toggleNews())),
+    h('div', { class: 'tool-group' }, news),
     h('div', { class: 'tool-group', id: 'tools-own', hidden: true }));
   paintTools();
 
   const compass = iconButton('navigation', t('Face north'), north);
   compass.classList.add('compass');
-  $('zoom').append(h('div', { class: 'tool-group' }, compass, iconButton('house', t('Whole Earth'), () => home())),
+  const whole = iconButton('house', t('Whole Earth'), () => home());
+  $('zoom').append(h('div', { class: 'tool-group' }, compass, whole),
     h('div', { class: 'tool-group' }, iconButton('plus', t('Zoom in'), () => zoom(0.5)), iconButton('minus', t('Zoom out'), () => zoom(2))));
+  for (const [id, name, b, open] of [['news', 'video', news], ['earth', 'globe', ground, openEarthAt], ['3d', 'box', real], ['day', 'sun-moon', day], ['labels', 'tag', labels], ['grid', 'grid-3x3', grid],
+    ['measure', 'ruler', measure], ['circle', 'circle-dashed', circle], ['home', 'house', whole], ['north', 'navigation', compass]]) quickTool(id, name, b, open);
   const needle = compass.querySelector('svg');
   const follow = () => { needle.style.transform = `rotate(${-camera.heading - Math.PI / 4}rad)`; };
   camera.percentageChanged = 0.01;

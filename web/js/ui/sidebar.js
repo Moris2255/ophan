@@ -11,6 +11,7 @@ import { checkUpdate, onUpdate, updatesOn, updateText } from './update.js';
 import { showWelcome } from './welcome.js';
 import { castOn, setCast } from './launchcast.js';
 import { setStrikes, strikesOn } from './alerts.js';
+import { addItem, initBar, openBar } from './quickbar.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -57,10 +58,10 @@ export function addLayerRow(l, list = $('layer-list')) {
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
   const more = h('button', { class: 'tally-more', type: 'button', title: t('Choose what to show'), 'aria-label': t('Choose what to show'), 'aria-haspopup': 'true', onclick: () => tallyMenu(l, wrap) }, icon('chevron-down', 13));
   const wrap = h('div', { class: 'tally-wrap' }, tally, more);
-  wrap.style.setProperty('--tone', [...l.groups.values()][0].color);
+  const tone = [...l.groups.values()][0].color;
+  wrap.style.setProperty('--tone', tone);
   if (list.id === 'layer-list') wrap.dataset.id = l.id;
-  $('counts').append(wrap);
-  watchBar.observe(wrap);
+  const leaveBar = addItem({ id: l.id, el: wrap, name: l.name, icon: l.icon, tone, usual: true, own: !wrap.dataset.id });
   const paintRow = () => {
     paintEye();
     count.textContent = l.loaded ? fmt(l.count) : l.on ? t('loading …') : '';
@@ -82,23 +83,8 @@ export function addLayerRow(l, list = $('layer-list')) {
   };
   rows.push(paintRow);
   paintRow();
-  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); watchBar.unobserve(wrap); wrap.remove(); fitSoon(); };
+  return () => { rows.splice(rows.indexOf(paintRow), 1); row.remove(); kids.remove(); leaveBar(); };
 }
-
-const FIRST_OUT = ['events', 'launches', 'lightning', 'severe', 'ships'];
-export function fitCounts() {
-  const bar = $('topbar'), wraps = [...$('counts').children];
-  if (!bar.clientWidth) return;
-  for (const w of wraps) w.hidden = false;
-  const own = wraps.filter((w) => !w.dataset.id).reverse(), rest = FIRST_OUT.map((id) => wraps.find((w) => w.dataset.id === id)).filter(Boolean);
-  for (const w of [...own, ...rest, ...wraps.filter((x) => !own.includes(x) && !rest.includes(x)).reverse()]) {
-    if (bar.scrollWidth <= bar.clientWidth) return;
-    w.hidden = true;
-  }
-}
-let fitting = 0;
-const fitSoon = () => { fitting ||= requestAnimationFrame(() => { fitting = 0; fitCounts(); }); };
-const watchBar = new ResizeObserver(fitSoon), watched = new WeakSet();
 
 let menu = null;
 function closeMenu() { menu?.el.remove(); menu?.anchor.classList.remove('open'); document.removeEventListener('pointerdown', menu?.outside, true); document.removeEventListener('keydown', menu?.esc, true); menu = null; }
@@ -225,11 +211,7 @@ function buildLayers() {
   $('layer-all').append(h('div', { class: 'list-head' }, head,
     iconButton('eye', t('Show all'), () => all(true)), iconButton('eye-off', t('Hide all'), () => all(false))));
   for (const l of layers) addLayerRow(l);
-  watchBar.observe($('topbar'));
-  watchBar.observe($('search-wrap'));
-  const watchNew = () => { for (const el of $('topbar').children) if (!watched.has(el) && el.id !== 'clock') { watched.add(el); watchBar.observe(el); } };
-  new MutationObserver(() => { watchNew(); fitSoon(); }).observe($('topbar'), { childList: true });
-  watchNew();
+  initBar();
   $('layer-list').append(...earthRow());
   setOpen(store.get('layers.open', true));
 }
@@ -272,6 +254,7 @@ function buildSettings() {
     row(t('Language'), ...LANGS.map(([id, name]) => h('button', { class: 'chip', type: 'button', lang: id, 'aria-pressed': String(id === lang), onclick: () => id !== lang && setLang(id) }, name))),
     row(t('Borders'), ...segmented([['all', t('All'), t('Countries, states and regions')], ['countries', t('Countries only'), t('Only borders between countries, disputed ones dashed')], ['none', t('None')]], () => borders, setBorders)),
     row(t('Sidebar'), ...segmented([['left', t('Left')], ['right', t('Right')]], side, (v) => { store.set('side', v); applySide(); dispatchEvent(new Event('resize')); })),
+    row(t('Quick access at the top'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); openBar(); } }, t('Adjust'))),
     row(t('Speed on cameras'), ...segmented([['off', t('Off'), t('No speed estimates on live cameras')], ['kmh', 'km/h'], ['mph', 'mph']], () => store.get('speedUnit', 'kmh'), (v) => { store.set('speedUnit', v); dispatchEvent(new Event('ophan:speed-unit')); })),
     row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     row(t('Replay on cameras'), ...segmented([[true, t('On'), t('Live cameras keep the last 20 seconds, so you can save what just happened')], [false, t('Off'), t('Nothing is kept')]], () => store.get('cam.replay', true), (v) => store.set('cam.replay', v))),

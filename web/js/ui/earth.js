@@ -10,10 +10,10 @@ const nice = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale, { day:
 const niceTime = (s) => new Date(s).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const legends = new Map();
 
-let pop, btn;
+let pop, btn, near = null;
 
 export function earthButton() {
-  btn = iconButton('globe', t('Earth data from NASA satellites'), (e) => { e.stopPropagation(); toggle(); });
+  btn = iconButton('globe', t('Earth data from NASA satellites'), (e) => { e.stopPropagation(); near = btn; toggle(); });
   btn.setAttribute('aria-pressed', String(!!earth.layer));
   return btn;
 }
@@ -46,7 +46,7 @@ export function earthRow() {
       return h('div', { class: `row kid${on ? '' : ' off'}` },
         h('button', { type: 'button', class: 'row-main', title: t(x.what), 'aria-pressed': String(on), onclick: () => setEarthLayer(on ? null : x.id) },
           icon(x.icon, 14), h('span', { class: 'name' }, t(x.name))),
-        on ? iconButton('settings', t('Day, compare and strength'), (e) => { e.stopPropagation(); toggle(); }, { 'data-earth-open': '1' }) : h('span', { class: 'kid-pad' }));
+        on ? iconButton('settings', t('Day, compare and strength'), (e) => { e.stopPropagation(); near = btn; toggle(); }, { 'data-earth-open': '1' }) : h('span', { class: 'kid-pad' }));
     }));
   }
   rowPaint = () => {
@@ -80,6 +80,7 @@ function paintChip() {
 }
 
 const close = () => { if (pop && !pop.hidden) { pop.hidden = true; paintChip(); } };
+export function openEarthAt(el) { el.dataset.earthOpen = '1'; near = el; toggle(); }
 async function toggle() {
   if (pop && !pop.hidden) { close(); return; }
   pop ??= h('div', { id: 'earth-pop', role: 'dialog', hidden: true, onclick: (e) => e.stopPropagation() });
@@ -94,7 +95,10 @@ async function toggle() {
   fill();
 }
 function place() {
-  const r = btn.getBoundingClientRect();
+  const r = (near ?? btn).getBoundingClientRect(), under = near && near !== btn;
+  pop.classList.toggle('under', !!under);
+  pop.style.top = under ? `${r.bottom + 6}px` : '';
+  if (under) { pop.style.bottom = 'auto'; pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`; return; }
   pop.style.left = `${r.right + 8}px`;
   pop.style.bottom = `${Math.max(8, innerHeight - r.bottom)}px`;
 }
