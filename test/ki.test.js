@@ -158,6 +158,13 @@ test('KI: langer Chat wird gekürzt, die aktuelle Frage bleibt', async () => {
 
 test('KI: in der Anleitung steht nichts, was sich ändert (sonst liest die Engine jedes Mal alles neu)', () => {
   const code = fs.readFileSync(new URL('../web/js/ui/analyst.js', import.meta.url), 'utf8');
-  const text = code.slice(code.indexOf('const system = () =>'), code.indexOf('const clean = (s) =>'));
+  const text = code.slice(code.indexOf('const system = (as = mode) =>'), code.indexOf('const clean = (s) =>'));
   assert.ok(text.length > 500 && !/Date|toISOString|\.size|\.count/.test(text));
+});
+
+test('KI: Bau-Wünsche werden erkannt, Fragen nicht', () => {
+  const code = fs.readFileSync(new URL('../web/js/ui/analyst.js', import.meta.url), 'utf8');
+  const [, source, flags] = code.match(/BUILD_WISH = \/(.*)\/(\w+);/), wish = new RegExp(source, flags);
+  for (const s of ['Bau mir eine Funktion, die Staus holt', 'Kannst du eine Ebene bauen, die Flüsse zeigt?', 'Erstelle ein Add-on für Radios', 'Build me a button', 'Bitte\nprogrammiere ein Tool']) assert.ok(wish.test(s), s);
+  for (const s of ['Was ist beim Bau der Brücke passiert?', 'Welches Programm hat Boeing entwickelt?', 'Welche Airline baut ihre Flotte aus?', 'Zeig mir Bautzen und die Ebene', 'Mach die Schrift größer', 'What program did NASA develop?']) assert.ok(!wish.test(s), s);
 });

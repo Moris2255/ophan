@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const { clean, dated, groupOf, pageOf, placeDay, planKind, plans, readDay, spread, stories, together } = await import('../server/sources/events.js');
 const { gather, isStrike, namesIn, placeIn, readFeed, show } = await import('../server/sources/strikes.js');
-const { landOf, pickPlace, shortName, sizeOf } = await import('../server/sources/wikiplaces.js');
+const { fillIn, inTheMiddle, landOf, landsIn, pickPlace, shortName, sizeOf } = await import('../server/sources/wikiplaces.js');
 
 const P = {
   Sanaa: { lat: 15.3, lon: 44.2, size: 'town', cc: 'YE', name: 'Sanaa' }, Yemen: { lat: 15.5, lon: 48, size: 'country', cc: 'YE', name: 'Yemen' }, Iran: { lat: 32, lon: 53, size: 'country', cc: 'IR', name: 'Iran', de: 'Iran' }, Isfahan: { lat: 32.6, lon: 51.7, size: 'town', cc: 'IR', name: 'Isfahan' },
@@ -109,4 +109,46 @@ test('Angriffe: erst ab zwei Redaktionen, danach immer dieselbe Kennung', () => 
 test('Angriffe: RSS und RDF lesen, kaputte Einträge fallen weg', () => {
   const x = readFeed('<rss><item><title><![CDATA[A &amp; B]]></title><description>&lt;p&gt;Hi&lt;/p&gt;</description><link>https://x.org/1</link><pubDate>Wed, 23 Dec 2026 10:00:00 GMT</pubDate></item><item rdf:about="x"><title>C</title><link>https://x.org/2</link><dc:date>2026-12-23T11:00:00Z</dc:date></item><item><title>D</title><link>javascript:1</link><pubDate>Wed, 23 Dec 2026 10:00:00 GMT</pubDate></item></rss>', 'X');
   assert.deepEqual(x.map((i) => [i.title, i.text]), [['A & B', 'Hi'], ['C', '']]);
+});
+
+test('Orte: ein Land sitzt in seiner Mitte, nicht auf der Hauptstadt', () => {
+  const row = (name, at, cap, iso) => ({ name: { value: name }, at: { value: at }, ...(cap && { cap: { value: cap } }), ...(iso && { iso: { value: iso } }) });
+  const w = { Ukraine: { lat: 50.45, lon: 30.5167, size: 'country', name: 'Ukraine' }, Norway: { lat: 61, lon: 8, size: 'country', name: 'Norway' }, Kyiv: { lat: 50.45, lon: 30.5233, size: 'town', name: 'Kyiv' } };
+  inTheMiddle(w);
+  assert.deepEqual([w.Ukraine.lat, w.Ukraine.lon, w.Norway.lat, w.Kyiv.lat], [49, 32, 61.5, 50.45]);
+  const got = fillIn({ 'Democratic Republic of the Congo': { desc: 'Country in Central Africa' }, Ibiza: { desc: 'Spanish island in the Mediterranean Sea' } }, [row('Democratic Republic of the Congo', 'Point(23.6561 -2.88)', null, 'CD'), row('Ibiza', 'Point(1.43 38.98)', null, 'ES')]);
+  assert.deepEqual([got['Democratic Republic of the Congo'].size, got['Democratic Republic of the Congo'].cc, got.Ibiza.size, got.Ibiza.cc], ['country', 'CD', 'region', 'ES']);
+});
+
+test('Ereignisse: Gericht, Behörde und Flagge führen nicht an den falschen Ort', () => {
+  const W = { ...P, Malta: { lat: 35.9, lon: 14.4, size: 'country', cc: 'MT', name: 'Malta' }, Ibiza: { lat: 39, lon: 1.4, size: 'region', cc: 'ES', name: 'Ibiza' }, Peru: { lat: -9.4, lon: -76, size: 'country', cc: 'PE', name: 'Peru' }, Nigeria: { lat: 9, lon: 8, size: 'country', cc: 'NG', name: 'Nigeria' }, Switzerland: { lat: 47, lon: 8, size: 'country', cc: 'CH', name: 'Switzerland' },
+    'International Criminal Court': { lat: 52.1, lon: 4.3, size: 'house', cc: 'NL', name: 'International Criminal Court' }, 'Davao City': { lat: 7.1, lon: 125.6, size: 'town', cc: 'PH', name: 'Davao City' } };
+  const at = (wiki) => { const c = clean(wiki); return pickPlace(c.text, [...c.links, ...landsIn(c.text)], W)?.name; };
+  assert.equal(at('One crew member is killed after the sinking of a [[Malta]]-flagged tanker off the coast of [[Ibiza]].'), 'Ibiza');
+  assert.equal(at('The [[International Criminal Court]] begins the trial of Rodrigo Duterte, stemming from his war on drugs as [[Davao City]] mayor.'), 'International Criminal Court');
+  assert.equal(at('The [[Peru]]vian health ministry declares a nationwide public health emergency.'), 'Peru');
+});
+
+test('Angriffe: Selbstgebautes, Übungen, Abschüsse und Rückblicke sind keine Angriffe', () => {
+  for (const s of ['Russia pounds Ukraine and hits Red Cross building ahead of Christmas truce', 'Four Nepalese peacekeepers killed after Israeli military strikes UN position in the Golan', 'The Houthis attack a power station in Jazan Province, Saudi Arabia.', 'US and Israel strike Iran', 'Drone attack on Sudan market kills dozens']) assert.ok(isStrike(s), s);
+  for (const s of ['A car bombing near the city hall of Villavicencio, Colombia, wounds 12 people.', 'Protesters hurl petrol bombs at the residences of ministers', 'Israel intercepts missile fired from Yemen', 'US ready to strike targets in Iran', 'Truck strikes crowd in Germany, two dead', 'Ukraine strikes gold at Winter Olympics', 'Iranian attacks on press freedom increase', 'Survivors recall Russian missile attack on Kyiv', 'Six killed in South Africa by lightning strike during football match']) assert.ok(!isStrike(s), s);
+});
+
+test('Angriffe: trifft es das ganze Land, steht das Land da und nicht die Hauptstadt', () => {
+  const W = { ...P, Zaporizhzhia: { lat: 47.8, lon: 35.1, size: 'town', cc: 'UA', name: 'Zaporizhzhia' } }, t = Date.parse('2026-12-23T10:00:00Z');
+  assert.equal(placeIn({ title: 'Russian strikes kill at least 14 in Ukraine as Christmas ceasefire approaches', text: 'Those killed include a mother and her two daughters in Zaporizhzhia, as a sustained attack on Kyiv cut power to thousands.' }, W).name, 'Ukraine');
+  const seen = (list) => gather([], list.map(([by, title, spot], i) => ({ by, title, link: `https://x.org/${by}`, t: t + i * 60e3, spot })), t + 3600e3)[0];
+  const land = show(seen([['BBC News', 'Deadly Russian strike on Kyiv damages a school', W.Kyiv], ['The Guardian', 'Russian attacks on Ukraine kill at least 19 people before Christmas truce', W.Kyiv], ['Al Jazeera', 'Russian attacks kill 17 in Ukraine', W.Kyiv], ['France 24', 'Russia strikes Ukraine ahead of truce', W.Ukraine], ['CBS News', 'Russian missiles slam Ukraine hours before Christmas ceasefire', W.Ukraine]]), W);
+  assert.deepEqual([land.place, land.size, land.lat, land.level], ['Ukraine', 'country', 49, 'red']);
+  assert.equal(show(seen([['BBC News', 'Deadly Russian strike on Kyiv damages a school', W.Kyiv], ['DW', 'Kyiv hit by Russian missiles', W.Kyiv], ['NPR', 'Russia strikes Ukraine', W.Ukraine]]), W).place, 'Kyiv');
+});
+
+test('Angriffe: Unfälle, Krankheiten und Entlassungen sind keine', () => {
+  for (const s of ['Train strikes school bus in India, killing at least 12', 'Truck strikes pilgrims in Pakistan, 9 dead', 'Defence minister fired after drone attack on Ukraine', 'Ebola strikes again in Congo, killing 12']) assert.ok(!isStrike(s), s);
+  for (const s of ['Drone strikes bus in Kherson, killing at least 12', 'Israeli airstrike hits car in southern Lebanon, killing two', 'Russian missile strikes train station in Kramatorsk']) assert.ok(isStrike(s), s);
+});
+
+test('Ereignisse: eine Überschrift ohne schließende Striche zählt trotzdem', () => {
+  const l = readDay("'''Arts and culture'''\n*A film wins. [https://example.org/a (AFP)]\n'''Disasters and accidents\n*A fire kills nine people in [[Surat]], India. [https://example.org/b (Reuters)]", '2026-12-20');
+  assert.deepEqual(l.map((x) => x.g), ['culture', 'accident']);
 });

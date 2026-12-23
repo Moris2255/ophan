@@ -17,15 +17,17 @@ const short = (s, n) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/,
 
 class Events extends Layer {
   start() {
-    const load = poll(this, 5 * 60e3, async () => {
+    const load = this.reload = poll(this, 5 * 60e3, async () => {
       const d = await api('/api/events'), ids = new Set();
       for (const e of d.list) { const old = this.items.get(e.id), changed = old && old.when !== e.when; ids.add(e.id); const it = this.put(e.id, e); if (changed) this.paint(it); }
       if (!d.more) for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       this.dirty = true;
+      this.unfinished = !!(d.more || d.thin);
       clearTimeout(this.again);
       if (d.more || d.thin) this.again = setTimeout(load, d.more ? 4000 : 60e3);
     });
   }
+  toggled() { if (this.on && this.unfinished) this.reload?.(); }
   imageOf(it) { return it.when === 'soon' ? tileSoon(this.groups.get(it.g).icon, this.groups.get(it.g).color) : null; }
   resultName(it) {
     if (it.kind === 'strike') return t('Strike reported: {place}', { place: whereText(it) });
@@ -68,7 +70,7 @@ export default new Events({
   sources: ['wiki-events', 'wikidata-events', 'strike-news'], quick: 'when',
   facets: [
     { id: 'when', name: t('When'), get: (it) => it.when, show: (v) => t(WHEN[v]), order: (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b) },
-    { id: 'country', name: t('Country'), get: (it) => landName(it.cc) },
+    { id: 'land', name: t('Country'), get: (it) => it.cc, show: landName },
   ],
   groups: [
     group('conflict', t('Conflicts, strikes'), c.eventConflict, 'shield-alert'),

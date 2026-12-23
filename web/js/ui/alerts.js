@@ -16,6 +16,7 @@ const RECENT = 3 * 3600e3;
 let recheck = () => {};
 export const refreshAlerts = () => recheck();
 export const strikesOn = () => store.get('alerts.strikes', true);
+export const alertsPath = () => `/api/alerts${strikesOn() ? '' : '?strikes=0'}`;
 export function setStrikes(v) { store.set('alerts.strikes', v); recheck(); }
 
 let local = store.get('alerts.local', []).filter((a) => Date.now() - a.t < 6 * 3600e3);
@@ -156,7 +157,7 @@ export function initAlerts() {
     bell.title = list.length ? t('{n} alerts', { n: list.length }) : t('Alerts');
   };
   const check = async () => {
-    try { ({ list } = await api('/api/alerts')); error = ''; } catch (e) { error = e.message; return; }
+    try { ({ list } = await api(alertsPath())); error = ''; } catch (e) { error = e.message; return; }
     list = [...local.filter((a) => Date.now() - a.t < 6 * 3600e3), ...list].filter((a) => !cleared.has(a.id) && (a.kind !== 'strike' || strikesOn())).sort((x, y) => y.t - x.t);
     const fresh = list.filter((a) => !seen.has(a.id));
     for (const a of fresh) seen.add(a.id);

@@ -78,8 +78,10 @@ async function disasters() {
   return e.value;
 }
 
-export async function alerts() {
-  const [sq, eq, gd, st] = (await Promise.allSettled([squawks(), quakes(), disasters(), strikes()])).map((p) => (p.status === 'fulfilled' ? p.value : []));
+let known = [];
+const strikesSoon = () => Promise.race([strikes().then((l) => (known = l)), new Promise((r) => setTimeout(r, 2500)).then(() => known)]);
+export async function alerts(withStrikes = true) {
+  const [sq, eq, gd, st] = (await Promise.allSettled([squawks(), quakes(), disasters(), withStrikes ? strikesSoon() : []])).map((p) => (p.status === 'fulfilled' ? p.value : []));
   const own = await watch.check({ quakes: eq, disasters: gd }).catch(() => []);
   const list = [...own, ...sq, ...eq.filter((q) => q.mag >= 5), ...gd, ...st];
   return { time: Date.now(), list: list.sort((a, b) => b.t - a.t) };

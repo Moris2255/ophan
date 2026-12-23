@@ -52,7 +52,7 @@ export function readDay(wiki, day) {
   const out = [];
   let g = null, path = [];
   for (const line of wiki.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
-    const head = /^\s*(?:'''(.+?)'''|;\s*(.+?))\s*:?\s*$/.exec(line);
+    const head = /^\s*(?:'''(.+?)(?:'{2,5})?|;\s*(.+?))\s*:?\s*$/.exec(line);
     if (head) { g = groupOf(head[1] ?? head[2]); path = []; continue; }
     const m = /^(\*+)\s*(.+)$/.exec(line);
     if (!m || !g) continue;
@@ -70,7 +70,7 @@ const topicOf = (item) => { const t = item.topics.at(-1), l = t?.links[0]; retur
 export const wanted = (items) => items.flatMap((i) => [...i.links, ...landsIn(i.text), ...i.topics.flatMap((t) => [...t.links, ...landsIn(t.text)])].map((l) => l.title));
 
 export function placeOf(item, places) {
-  const inside = (l) => item.links.some((x) => l.at < x.end && l.end > x.at);
+  const inside = (l) => item.links.some((x) => l.at < x.end && l.end > x.at && (places[x.title]?.lat != null || (l.end < x.end && !l.people)));
   const text = pickPlace(item.text, [...item.links, ...landsIn(item.text).filter((l) => !inside(l))], places);
   if (text?.score >= 2) return text;
   let best = text;
@@ -119,7 +119,7 @@ async function news() {
     const places = await lookUp(wanted(items)), missing = gap(), list = stories(items, places);
     if (missing && list.length < items.length / 2) throw missing;
     return list;
-  }, { disk: true, retry: 60e3 });
+  }, { disk: true, retry: 60e3 }).catch((err) => { report('wiki-events', { ok: false, error: err.message }); throw err; });
   report('wiki-events', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return dated(e.value, localDay(Date.now()));
 }
@@ -179,7 +179,7 @@ async function planned() {
     const extra = [...new Set(facts.filter((x) => ['cls', 'loc', 'adm', 'land'].includes(x.k.value)).map((x) => id(x.v)))].filter((x) => /^Q\d+$/.test(x));
     for (let i = 0; i < extra.length; i += 100) more.push(...await ask(`SELECT ?e ?k ?v WHERE { ${values(extra.slice(i, i + 100))} ${[branch('wdt:P625', 'at'), branch('wdt:P297', 'iso'), branch('wdt:P17/wdt:P297', 'in'), labels].join(' UNION ')} }`));
     return { dates, facts, more };
-  }, { disk: true, retry: 30 * 60e3 });
+  }, { disk: true, retry: 30 * 60e3 }).catch((err) => { report('wikidata-events', { ok: false, error: err.message }); throw err; });
   const list = plans(e.value, Date.now());
   report('wikidata-events', { ok: !e.error, last: e.time, count: list.length, error: e.error?.message ?? null });
   return list;

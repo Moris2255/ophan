@@ -407,6 +407,10 @@ body.folded:not(.side-left) #toasts, body.side-left.folded-details #toasts { rig
 .ai-mode:hover, .ai-mode:focus-visible { color: var(--text); }
 .ai-note { padding: 6px 2px 0; font-size: 11px; color: var(--muted); }
 .ai-starts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; }
+.ai-starts .chip { height: auto; min-height: 24px; padding: 3px 8px; text-align: left; }
+#panel-analyst { container-type: size; }
+@container (max-height: 330px) { .ai-starts { display: none; } }
+@container (max-height: 170px) { .ai-note { display: none; } }
 body:not(.ai-ready) #btn-explain, body:not(.ai-ready) .ai-starts { display: none; }
 .ai-mode option { background: var(--panel); color: var(--text); }
 .ai-get { display: grid; gap: 6px; }

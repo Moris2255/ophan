@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, DATA_DIR, get, report } from '../util.js';
-import { articleOf, landsIn, LANDS, lookUp, pickPlace, shortName } from './wikiplaces.js';
+import { articleOf, landsIn, LANDS, lookUp, PEOPLES, pickPlace, shortName } from './wikiplaces.js';
 
 const HOUR = 3600e3, FILE = path.join(DATA_DIR, 'strikes.json');
 export const FEEDS = [
@@ -23,17 +23,32 @@ export function readFeed(xml, by) {
   }).filter((r) => r.title && /^https:\/\//.test(r.link) && Number.isFinite(r.t));
 }
 
-const WEAPON = /\b(?:air ?strikes?|air raids?|missiles?|rockets?|drones?|shelling|bombardment|bombings?|barrage|(?:russian|ukrainian|israeli|iranian|american|us|u\.s\.|saudi|turkish|pakistani|indian) attacks?)\b/i;
-const ACTION = /\b(?:kill(?:s|ed|ing)?|dead|hits?|struck|slam(?:s|med)?|pound(?:s|ed)?|launch(?:es|ed)?|target(?:s|ed)?|destroy(?:s|ed)?|damag(?:es|ed)|wound(?:s|ed)?|injur(?:es|ed)|attack(?:s|ed)?|fire[sd]|bomb(?:s|ed)|strikes?)\b/i;
-const DIRECT = /\b(?:strikes|struck|bombs|bombed|shells|shelled|strikes? (?:on|in|across|near|hits?|kill\w*|target\w*))\b/i;
-const ONLY_WORDS = /\b(?:plan(?:s|ned|ning)?|cancel\w*|call(?:s|ed)? off|warn(?:s|ed|ing)?|threat\w*|could|would|may|might|should|if|whether|possible|potential|no immediate|fears?|consider\w*|prepar\w*|vow\w*|den(?:y|ies|ied)|avert\w*|anniversar\w*|inquiry|trial|court|lawsuit|sentenced|years? (?:ago|after|on|since)|cyber\w*|explain\w*|analysis|opinion|podcast|how|why|what|who|movie|film|halt\w*|paus\w*|stop\w*|oppos\w*|condemn\w*|demand\w*|oil price\w*|stocks?|markets?|deal|agreement|accord|balance|chord|tests?|tested|test-fires?|into (?:the )?sea|toward (?:the )?sea|spacex|nasa|satellites?|orbit|ceasefire holds?|files reveal)\b|\bin (?:19|20)\d\d\b/i;
-const NATURE = /\b(?:earthquakes?|quake|storms?|hurricane|typhoon|cyclone|tornado|lightning|asteroid|meteor\w*|birds?|iceberg|tsunami|flood\w*|avalanche|landslide)\b/i;
-const WORK = /\b(?:unions?|workers?|walkouts?|pay|wages?|teachers?|doctors?|nurses?|rail|trains?|pilots?|crew|airlines?|bus|drivers?|students?|general strike|hunger|strike action|picket\w*|pensions?|baseball|football|striker|penalty|strike out)\b/i;
+const oneOf = (list) => `(?:${[...list].sort((a, b) => b.length - a.length).map((x) => x.replace(/[.()]/g, '\\$&')).join('|')})`;
+const SIDE = `${oneOf([...PEOPLES, 'US', 'U.S.', 'American', 'British', 'French', 'NATO', 'Houthi', 'Houthis', 'Hezbollah', 'Hamas', 'Taliban', 'RSF', 'IDF'])}(?:-led|['’]s)?`, FORCE = '(?:\\s+(?:military|army|air force|navy|naval|forces?|troops|jets?|warplanes?|coalition|air|ground|night|overnight|deadly|new|fresh|massive|major|double-tap)){0,3}';
+const WHO = `(?<![\\w-])(?:${oneOf(LANDS.keys())}(?:['’]s)?|${SIDE})${FORCE}`;
+const ARMED = new RegExp(`(?<![\\w-])${SIDE}${FORCE}\\s+(?:attacks?|strikes?)\\b`);
+const WEAPON = /\b(?:air ?strikes?|air raids?|air attacks?|missiles?|rockets?|drones?|shelling|artillery|bombardment|barrage|warplanes?|fighter jets?)\b/i;
+const HARM = /\b(?:kill(?:s|ed|ing)?|dead|dies?|died|hits?|hitting|struck|slam(?:s|med)?|pound(?:s|ed|ing)?|destroy(?:s|ed|ing)?|damag(?:es|ed|ing)|wound(?:s|ed|ing)?|injur(?:es|ed|ing)|bomb(?:s|ed)|rock(?:s|ed)|ablaze|on fire|cut (?:power|electricity)|strikes? (?:on|in|across|near|against|target\w*)|(?:strikes?|attacks?|missiles?|drones?|rockets?) target(?:s|ed)?|(?:drones?|missiles?|rockets?|forces|troops|jets|warplanes|houthis) (?:attack|strike)|target(?:s|ed)? (?:by|in|with))\b/i;
+const RAID = /\b(?:(?:attack(?:s|ed)?|strikes|raids?) (?:on|in|near|against|across|a|the|\p{Lu}[\p{L}-]+)|(?:launch(?:es|ed)?|fire[sd]?|carr(?:y|ies|ied) out|unleash\w*)\s+(?:[\w-]+\s+){0,5}(?:strikes?|air ?strikes?|raids?|attacks?|barrage|(?:missiles?|drones?|rockets?) (?:at|on|into|against|across)))(?![\p{L}\d])/u;
+const HURT = /\b(?:kill\w*|dead|wound\w*|injur\w*)\s+(?:[\w-]+\s+){0,4}(?:in|after|by)\s+(?:[\w.-]+\s+){0,3}strikes?\s+(?:on|in|near|against|across)\b/i;
+const THING = '(?:\\p{Lu}|(?:[\\w-]+\\s+){0,3}(?:targets?|sites?|bases?|positions?|buildings?|cit(?:y|ies)|capital|ports?|airports?|hospitals?|schools?|camps?|hotels?|stations?|(?:train|bus|railway) station|trains?|bus(?:es)?|boats?|ships?|vessels?|tankers?|refiner\\w+|depots?|plants?|facilit\\w+|bridges?|markets?|suburbs?|houses?|homes?|convoys?|militants|rebels)(?![\\p{L}\\d]))';
+const DIRECT = new RegExp(`${WHO}\\s+(?:(?:strikes|struck|bombs|bombed|shells|shelled|pounds|pounded)\\s+(?:(?:the|a|an|southern|northern|eastern|western|central)\\s+)*${THING}|(?:launch(?:es|ed)?|conduct(?:s|ed)?|carr(?:ies|ied) out)\\s+(?:[\\w-]+\\s+){0,3}(?:strikes?|raids?)\\s+(?:on|in|against|across)\\b)`, 'u');
+const JOINT = new RegExp(`(?:${WHO}\\s+and\\s+${WHO}|(?<![\\w-])${SIDE}\\s+(?:forces|troops|jets|warplanes))\\s+(?:strike|bomb|shell|pound)\\s+(?:\\p{Lu}|(?:[\\w-]+\\s+){0,3}(?:targets|sites|positions)\\b)`, 'u');
+const HITS = new RegExp(`(?<![\\p{L}])(?:[Mm]issile|[Dd]rone|[Rr]ocket)\\s+(?:strikes|hits|slams into)\\s+(?:(?:the|a|an)\\s+)?${THING}`, 'u');
+const HOMEMADE = /\b(?:(?:crude|petrol|car|truck|suicide|roadside|pipe|letter|parcel|home-?made|fire) ?bomb\w*|bomb (?:scare|hoax|squad)|(?:sea|naval|land) ?mines?|landmines?|knife|stabb\w*|shootings?|gunm[ae]n|arson\w*|ramming)\b/i;
+const ONLY_WORDS = /\b(?:plan(?:s|ned|ning)?|cancel\w*|call(?:s|ed)? (?:off|for)|warn(?:s|ed|ing|ings)?|threat\w*|could|would|may|might|should|if|whether|possible|potential|no immediate|fears?|consider\w*|prepar\w*|vow\w*|den(?:y|ies|ied)|avert\w*|ready|poised|set to|about to|to (?:strike|hit|attack|bomb|launch|target)|on the brink|loom\w*|imminent|approv\w*|review\w*|urg(?:es|ed)|options?|debate\w*|anniversar\w*|commemorat\w*|remember\w*|memorial|funerals?|decades?|survivors?|inquiry|investigat\w*|probe|trial|court|verdict|convict\w*|charged|war crimes?|lawsuit|sentenced|years? (?:ago|after|on|since)|cyber\w*|hack\w*|heart attacks?|verbal|explain\w*|analysis|opinion|podcast|in brief|newsletter|in pictures|in maps|timeline|watch live|how|why|what|who|when will|movie|film|novel|halt\w*|paus\w*|stop\w*|oppos(?:e|es|ed|ing)|condemn\w*|demand\w*|oil price\w*|stocks?|(?:stock|financial|global) markets?|markets|deal|agreement|accord|balance|chord|sightings?|spotted|accident\w*|rocket debris|(?:family|mother|father|parents|widow|relatives|sister|brother|friends?) of|speaks? out|seeks?|sanctions?|tariffs?|trade|drills?|exercises?|rehears\w*|simulat\w*|war ?games?|intercept\w*|sho(?:o)?ts? down|shooting down|downs|downed|thwart\w*|foil\w*|attempted|sell(?:s|ing)?|sales?|buys?|purchas\w*|deliver(?:s|y|ies)|unveil\w*|develop(?:s|ed|ing|ment)|tests?|tested|test-fires?|into (?:the )?sea|towards? (?:the )?sea|spacex|starship|nasa|spacecraft|satellites?|orbit|moon|ceasefire holds?|files reveal)\b|\bin (?:19|20)\d\d\b|\?\s*$/i;
+const NATURE = /\b(?:earthquakes?|quake|storms?|hurricane|typhoon|cyclone|tornado\w*|lightning|asteroid|meteor\w*|birds?|iceberg|tsunami|flood\w*|avalanche|landslides?|mudslides?|heatwave|sharks?|bears?|whales?)\b/i;
+const WORK = /\b(?:unions?|workers?|walkouts?|pay|wages?|teachers?|doctors?|nurses?|rail|trains?|pilots?|crew|airlines?|bus|drivers?|students?|general strike|hunger|strike action|picket\w*|pensions?)\b/i;
+const SPORT = /\b(?:injury|baseball|football\w*|soccer|cricket\w*|rugby|striker|penalty|strike out|wickets?|innings|goals?|league|cup|playoffs?|nba|nfl|coach|midfielder|batters?|bowlers?)\b/i;
+const CRASH = /\b(?:trains?|bus(?:es)?|trucks?|lorry|lorries|cars?|plane|ferry|(?:boat|ship)(?= (?:carrying|with|struck))|wildfires?|tragedy|disaster|ebola|cholera|virus|disease)\b.{0,30}?\b(?:strikes?|struck)\b/i;
+const FIRED = /\b(?:minister|chief|general|commander|official|director)\s+(?:is |was )?fired\b|\battacks? on (?:press|democracy|freedom|rights)\b/i;
+const ARMS = /\b(?:air ?strikes?|missiles?|rockets?|drones?|shelling|bombings?)\b/i;
 export function isStrike(title) {
-  if (ONLY_WORDS.test(title) || NATURE.test(title)) return false;
+  if ([ONLY_WORDS, NATURE, HOMEMADE, SPORT].some((re) => re.test(title))) return false;
+  if (FIRED.test(title) || (CRASH.test(title) && !ARMS.test(title))) return false;
   const weapon = WEAPON.test(title);
   if (!weapon && WORK.test(title) && !/\bkill/i.test(title)) return false;
-  return (weapon && ACTION.test(title)) || DIRECT.test(title);
+  return (weapon && (HARM.test(title) || RAID.test(title))) || (ARMED.test(title) && HARM.test(title)) || [HURT, DIRECT, JOINT, HITS].some((re) => re.test(title));
 }
 
 const TOKEN = /(?<=\b(?:in|at|near|on|outside|hits?|strikes?|struck|slams?|targets?|pounds?|into|across|of|and)\s+(?:the\s+)?)\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){0,2}/gu;
@@ -45,10 +60,13 @@ export function namesIn(text) {
 const LAND_NAME = new Map([...LANDS].map(([name, cc]) => [cc, name]).reverse());
 export const landArticle = (cc) => (cc ? articleOf(LAND_NAME.get(cc) ?? '') : null);
 export function placeIn(r, places) {
-  const of = (text) => pickPlace(text, namesIn(text).filter((l) => !l.token || (places[l.title]?.lat != null && places[l.title].size !== 'house')), places, 1.5);
-  const a = of(r.title), b = of(r.text);
-  if (a && a.size === 'country' && b && b.cc === a.cc && b.size !== 'country') return b;
-  return a ?? b;
+  const found = (text) => namesIn(text).filter((l) => !l.token || (places[l.title]?.lat != null && places[l.title].size !== 'house'));
+  const of = (text, min) => pickPlace(text, found(text), places, min);
+  const a = of(r.title, 1.5);
+  if (a && a.size !== 'country') return a;
+  const b = of(r.text, a ? 3 : 1.5), towns = new Set(found(r.text).map((l) => places[l.title]).filter((p) => p.size === 'town' && p.cc === b?.cc).map((p) => p.name));
+  if (!a) return b;
+  return b && b.cc === a.cc && towns.size < 2 ? b : a;
 }
 
 export function gather(state, reports, now) {
@@ -67,10 +85,10 @@ export function gather(state, reports, now) {
 export function show(c, places) {
   const seen = Object.entries(c.seen).sort((a, b) => b[1].t - a[1].t);
   if (seen.length < 2 || c.t == null) return null;
-  const votes = new Map();
-  for (const [, x] of seen) if (x.spot.size !== 'country') votes.set(x.spot.name, (votes.get(x.spot.name) ?? 0) + 1);
-  const [top, n] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [], land = places[landArticle(seen[0][1].spot.cc)];
-  const spot = top && ((n > 1 && n > seen.length / 2) || land?.lat == null) ? seen.find(([, x]) => x.spot.name === top)[1].spot : land?.lat != null ? { ...land, name: land.name } : seen[0][1].spot;
+  const votes = new Map(), land = places[landArticle(seen[0][1].spot.cc)];
+  for (const [, x] of seen) if (x.spot.size !== 'country') { const v = votes.get(x.spot.name) ?? { n: 0, head: 0, spot: x.spot }; v.n++; if (x.title.includes(shortName(x.spot.name))) v.head++; votes.set(x.spot.name, v); }
+  const top = [...votes.values()].sort((a, b) => b.n - a.n)[0], sure = top && top.n > 1 && top.n > seen.length / 2 && top.head >= top.n / 2;
+  const spot = sure || (top && land?.lat == null) ? top.spot : land?.lat != null ? land : seen[0][1].spot;
   const [, best] = seen.find(([, x]) => x.spot.name === spot.name) ?? seen[0];
   return { id: c.id, kind: 'strike', level: seen.length >= 4 ? 'red' : 'orange', t: c.t, head: best.title, link: best.link, by: seen.map(([by]) => by), place: shortName(spot.name), placeDe: shortName(spot.de), cc: spot.cc ?? null, size: spot.size, lat: spot.lat, lon: spot.lon };
 }
@@ -89,7 +107,7 @@ export async function strikes(now = Date.now()) {
     fs.writeFileSync(FILE, JSON.stringify(state));
     const more = await lookUp(state.map((c) => landArticle(Object.values(c.seen)[0].spot.cc)).filter(Boolean));
     return { feeds: fine.length, list: state.map((c) => show(c, more)).filter(Boolean) };
-  }, { retry: 3 * 60e3 });
+  }, { retry: 3 * 60e3 }).catch((err) => { report('strike-news', { ok: false, error: err.message }); throw err; });
   report('strike-news', { ok: !e.error, last: e.time, count: e.value.list.length, error: e.error?.message ?? null });
   return e.value.list.filter((s) => Date.now() - s.t < 24 * HOUR);
 }

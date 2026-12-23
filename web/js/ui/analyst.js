@@ -10,7 +10,7 @@ import { paint as paintPrograms } from './programs.js';
 import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
 import { lang, t } from '../i18n.js';
 import { findObjects } from './search.js';
-import { describe, refreshAlerts } from './alerts.js';
+import { alertsPath, describe, refreshAlerts } from './alerts.js';
 import { openSettings, paintLayers } from './sidebar.js';
 import { kindsOf, nearestCamera } from '../layers/cameras.js';
 import { trim } from './chatlog.js';
@@ -115,6 +115,7 @@ const BUILD_TOOLS = [
     hosts: { type: 'array', items: { type: 'string' }, description: 'not needed, ophan.fetch may use every public address' },
     code: { type: 'string', description: 'full main.js, starts with export default function (ophan) {' },
   }, ['name', 'code']],
+  ['too_big', 'Call this at once and alone when the user wants something BUILT that needs a new data source, forecasts, analysis or research. Ophan then tells the user how to get it built. You need no text and no other tool.', {}],
   ['read_mod', 'Read the code of an existing mod or program.', { name: { type: 'string' } }, ['name']],
 ];
 const fn = ([name, description, properties, required = []]) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
@@ -258,7 +259,7 @@ const RUN = {
     return { ok: true, playing: playNews({ video, channelId: channel_id, title }) };
   },
   async list_alerts() {
-    const { list } = await api('/api/alerts');
+    const { list } = await api(alertsPath());
     return list.slice(0, 25).map((a) => ({ kind: a.kind, level: a.level, ...describe(a), lat: +a.lat.toFixed(2), lon: +a.lon.toFixed(2), minutes_ago: Math.round((Date.now() - a.t) / 60e3) }));
   },
   add_watch: async (args) => { const r = await post('/api/watches', args); paintWatches(); refreshAlerts(); return r; },
@@ -427,28 +428,34 @@ export default function (ophan) {
 Things that should always be visible are layers. Things the user starts by click are buttons.
 "Tell me / notify me when X happens" for anything the watch tool cannot do: a mod with ophan.every (60-120 s) that checks the data and calls ophan.notify once X is true. Keep mods short and simple.`;
 
+const TOO_BIG = 'A wish for a real new function (a new data source, forecasts, analysis, anything you would have to research first): call too_big at once, alone, and nothing else. Never search the web for a build wish.';
+const SMALL = 'A wish about looks or a small comfort (colours, sizes, spacing, moving or hiding parts, a simple button, a simple notification on data Ophan already has): build it as a mod.';
 const ROLE = {
   analyst: '',
-  both: `First decide what the message is. A question or request for information: use the map tools and answer. An idea for something new Ophan should do or show: build it as a mod.`,
-  ideas: `Every message is an idea: build it as a mod if it is small enough (see below). Use the map tools only to look at data you need for the mod.`,
+  both: `First decide what the message is, before you call any tool:
+1. A question or request for information: use the map tools and answer.
+2. ${SMALL}
+3. ${TOO_BIG}`,
+  ideas: `Every message is an idea. First decide what it is, before you call any tool. Use the map tools only to look at data you need for the mod.
+1. ${SMALL}
+2. ${TOO_BIG}`,
 };
-const BUILD_RULES = `Mods built here are for looks and small comforts: colours, sizes, spacing, moving or hiding parts, a simple button, a simple notification. If the wish needs a real new function (a new data source, analysis, complex logic), do not build it: say in one sentence that the built-in AI is too small for that and that Settings > Add-ons has a guide for building it with a bigger AI.
-Building a mod: write the code, call build_mod, read the test report. Keep at it: if there is an error, no data, or it does not do what the user wanted, fix it and call build_mod again with the same name, up to 5 times. Do not ask the user in between.
+const BUILD_RULES = `Building a mod: write the code, call build_mod, read the test report. Keep at it: if there is an error, no data, or it does not do what the user wanted, fix it and call build_mod again with the same name, up to 5 times. Do not ask the user in between.
 When it works, answer with one short sentence that starts with "${lang === 'de' ? 'Fertig' : 'Done'}:" and says where to find it (map layer or toolbar button). If it still fails after 5 tries, say in one sentence what is missing.
 ${MOD_API}`;
 
-const system = () => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains and buses, satellites, severe weather warnings, public webcams, live news and alerts (emergency squawks, earthquakes, disasters).
+const system = (as = mode) => `You are the analyst inside Ophan, a live 3D globe that shows flights, ships, trains and buses, satellites, severe weather warnings, public webcams, live news and alerts (emergency squawks, earthquakes, disasters).
 Use the tools to look at real data before answering, never invent objects or numbers. Move the map when it helps the user see what you talk about.
 Be brief and plain: a few short sentences or a short list, no tables, no markdown headings. Answer in ${lang === 'de' ? 'German' : 'English'}.
-For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${mode === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
+For "tell me when / watch / alert me" requests create a watch (find_place first for coordinates) and say in one sentence what it checks.${as === 'analyst' ? '' : ' If add_watch cannot express it (trains, a flight by callsign, ships, weather, news …), build a notifier mod instead. A notifier needs no web research: find_place for the spot, then build it on Ophan live data (ophan.api). For a train at a station check its segment (from/to = station name, dep/arr times) or the distance to the station.'}
 Live layers: flights (with airline, maker, model), ships, trains and public transport (long, regio, suburban, subway, tram, bus, coach, ferry), satellites (owner, operator, purpose, maker, orbit), severe weather and official warnings incl. restricted airspace, lightning of the last minutes, rocket launches, world events (news and planned events), webcams (kind: highway, city …), live news channels.
-For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For rocket launches use list_launches, for lightning find_lightning, for news and events list_events. Reported strikes also show up under the bell by themselves. For live TV news on a topic use find_live_news, then play_news.
+For weather, tornadoes, storms or "where is the military training / restricted airspace" use find_severe (restricted airspace = official FAA notices, say that it covers announced areas only). To show only some objects ("only Lufthansa", "only Starlink", "only Airbus") use filter_layer, for counts use list_filter_values. For rocket launches use list_launches, for lightning find_lightning, for news and events list_events. For "what happened today" list_events alone is enough: answer right after it with the 5 or 6 most important ones and do not draw them, they are on the map already. Reported strikes also show up under the bell by themselves. For live TV news on a topic use find_live_news, then play_news.
 For a train or connection between two places ("the train from A to B") use find_trains, not web search.
 Ships move only over water. For any ship or fleet route (past, current or planned) use sea_route, never a draw_on_map line between ports. First get the ship's facts from sources (web_search kind wikipedia: displacement, draft, length, speed) and pass draft_m and speed_kn. In the answer name displacement and draft and say whether the water on the way is deep enough. For sea depth or terrain height use elevation.
 For current events, history or background that Ophan's live data does not show, research: web_search (news first), read_page for 2-3 good sources, then draw_on_map with place names and the report date. Say briefly what the sources say, how recent they are and that positions are approximate. Name the sources (site and date) in the answer.
 Public reporting about wars and conflicts is fine to summarize and draw. Do not invent places or dates that the sources do not give.
 You help with situational awareness of public events. Do not help to follow or identify private individuals, also not with mods.
-${mode === 'analyst' ? '' : `${ROLE[mode]}\n${BUILD_RULES}\n`}The current time stands at the end of each question. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
+${as === 'analyst' ? '' : `${ROLE[as]}\n${BUILD_RULES}\n`}The current time stands at the end of each question. Always answer in ${lang === 'de' ? 'German, also when the sources are English' : 'English'}.`;
 
 const clean = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
 
@@ -472,7 +479,8 @@ export function rawCalls(content) {
   return calls;
 }
 
-async function ask(text, facts = '') {
+export const BUILD_WISH = /^(?!\s*(?:was|wer|wie|wo|wann|warum|wieso|welche[rsnm]?|what|who|how|where|when|why|which)(?!\p{L}))(?=.*(?<!\p{L})(?:bau(?:e|en|st)?|programmier(?:e|en|st)?|entwick(?:el|le|eln)|erstell(?:e|en|st)?|build|develop|program|create|code)(?!\p{L}))(?=.*(?:funktion|ebene|layer|feature|(?<!\p{L})mods?(?!\p{L})|add-?on|programm|tool|knopf|button|function|vorhersage|forecast))/isu;
+async function ask(text, facts = '', as = mode) {
   if (busy || !text.trim()) return;
   history.push({ role: 'user', content: `${text.trim()}${facts}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
   addBubble('user', text.trim());
@@ -491,15 +499,15 @@ async function ask(text, facts = '') {
     else if (d.phase === 'read') show(secs(t('Reading…') + pct));
     else show(noCalls(d.text) || secs(t('Writing…')));
   }, 1000);
-  const talk = async (messages) => { asking = true; since = Date.now(); try { return await post('/api/ai/chat', { messages: [{ role: 'system', content: system() }, ...messages], tools }, ctl.signal); } finally { asking = false; } };
-  const tools = toolsFor(mode), begun = Date.now();
+  const talk = async (messages) => { asking = true; since = Date.now(); try { return await post('/api/ai/chat', { messages: [{ role: 'system', content: system(as) }, ...messages], tools }, ctl.signal); } finally { asking = false; } };
+  const building = as !== 'analyst' && !facts && BUILD_WISH.test(text), tools = toolsFor(as), begun = Date.now();
   try {
     step(t('Thinking…'));
-    const max = mode === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS;
+    const max = as === 'analyst' ? MAX_STEPS : MAX_BUILD_STEPS;
     let builds = 0, repeats = 0;
     const done = new Set();
     for (let i = 0; i < max; i++) {
-      const last = repeats >= 3 || i === max - 1 || (!builds && Date.now() - begun > MAX_SEARCH);
+      const last = !!facts || repeats >= 3 || i === max - 1 || (!builds && Date.now() - begun > MAX_SEARCH);
       history = trim(history);
       let { message } = await talk(last ? [...history, { role: 'user', content: NO_TOOLS }] : history);
       if (last) message = { ...message, tool_calls: undefined };
@@ -512,6 +520,13 @@ async function ask(text, facts = '') {
         } else message = { ...message, content: rest };
       }
       if (last && !noCalls(message.content)) message = { role: 'assistant', content: t('I could not finish this. Please ask again in other words.') };
+      if (message.tool_calls?.some((c) => c.function?.name === 'too_big')) {
+        const text = t('That is too big for the built-in AI. It is only for cosmetics: colours, sizes, layout. Under Add-ons there is a guide a bigger AI can use to build it.');
+        history.push({ role: 'assistant', content: text });
+        status.remove();
+        addBubble('ai', text).append(h('button', { class: 'chip', type: 'button', onclick: () => openSettings('programs') }, icon('puzzle', 12), t('Open Add-ons')));
+        break;
+      }
       history.push(message);
       if (!message.tool_calls?.length) { status.remove(); addBubble('ai', noCalls(message.content) || t('(no answer)')); break; }
       for (const call of message.tool_calls) {
@@ -522,7 +537,7 @@ async function ask(text, facts = '') {
         step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
         const sig = `${name} ${JSON.stringify(args)}`;
         if (done.has(sig) && name !== 'build_mod') { repeats++; result = { error: 'You already made exactly this call, the result is above. Do not repeat it: use what you have, try different words, or answer now.' }; } else {
-          try { result = RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
+          try { result = building && ['web_search', 'read_page'].includes(name) ? { error: 'Build wishes need no web research. Needs a new data source or analysis: call too_big now. Small thing: call build_mod now.' } : RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
           if (!result?.error) done.add(sig);
         }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
@@ -565,6 +580,7 @@ function paintInput() {
   sendBtn.replaceChildren(icon(busy ? 'square' : 'send-horizontal', 16));
   sendBtn.title = busy ? t('Stop') : t('Send');
   input.disabled = !!busy;
+  $('btn-explain').disabled = !!busy;
   paintClear();
 }
 
@@ -640,12 +656,13 @@ async function refresh() {
 
 let clearBtn;
 const paintClear = () => { if (clearBtn) clearBtn.hidden = !log.children.length || !!busy; if (starts) starts.hidden = !!log.children.length; };
+const askMode = () => (mode === 'ideas' ? 'both' : mode);
 const STARTS = ['What happened in the world today?', 'What do I see here right now?', 'Where is the worst weather?'];
 function explain() {
   const { layer, it } = selection;
   if (!layer || busy) return;
   setFold('sidebar', false);
-  ask(t('Explain simply: {name}', { name: layer.resultName?.(it) ?? layer.label(it) }), `\n\nExplain it in 3 to 5 short sentences for someone without background knowledge. Use only these data, no tools needed: ${JSON.stringify(RUN.get_selection()).slice(0, 4000)}`);
+  ask(t('Explain simply: {name}', { name: layer.resultName?.(it) ?? layer.label(it) }), `\n\nExplain it in 2 to 4 short sentences for someone without background knowledge. Begin with what it is or what happened, and use everyday words instead of difficult ones. Say only what these data say: no guesses about causes, consequences or how things go on, no conclusion at the end. Do not call tools and do not build anything: ${JSON.stringify(RUN.get_selection()).slice(0, 4000)}`, askMode());
 }
 function clearChat() {
   if (busy) return;
@@ -674,7 +691,7 @@ export function initAnalyst() {
   setBox = $('ai-settings-slot');
   const hint = h('button', { id: 'ai-setup-hint', class: 'btn wide', type: 'button', hidden: true, onclick: () => openSettings('ai') }, icon('sparkles', 14), t('Set up the AI first'));
   note = h('div', { class: 'ai-note', hidden: mode === 'analyst' }, t('Ideas are only for cosmetics: colours, sizes, layout'));
-  starts = h('div', { class: 'ai-starts' }, ...STARTS.map((s) => h('button', { class: 'chip', type: 'button', onclick: () => ask(t(s)) }, t(s))));
+  starts = h('div', { class: 'ai-starts' }, ...STARTS.map((s) => h('button', { class: 'chip', type: 'button', onclick: () => ask(t(s), '', askMode()) }, t(s))));
   addEventListener('ophan:explain', explain);
   panel.append(h('div', { class: 'ai-head' }, icon('sparkles', 14), h('span', {}, t('Analyst'))), hint, log,
     noteBox = h('div', { class: 'ai-watches', hidden: true }), watchBox,

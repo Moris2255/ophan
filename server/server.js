@@ -108,7 +108,7 @@ const API = {
   '/api/launches/live': () => liveLaunch(),
   '/api/events': () => events(),
   '/api/news': (u) => news({ q: (u.searchParams.get('q') || '').slice(0, 100), lang: /^[a-z]{2}$/.test(u.searchParams.get('lang') || '') ? u.searchParams.get('lang') : '' }),
-  '/api/alerts': () => alerts(),
+  '/api/alerts': (u) => alerts(u.searchParams.get('strikes') !== '0'),
   '/api/ai': () => ai.state(),
   '/api/watches': () => ({ list: watch.list() }),
   '/api/cameras/roads': (u) => roads(Number(u.searchParams.get('lat')), Number(u.searchParams.get('lon'))),
