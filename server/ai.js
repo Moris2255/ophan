@@ -154,11 +154,11 @@ export function models(fresh = false) {
   return found;
 }
 
-const IDLE = 10 * 60e3;
+const IDLE = 10 * 60e3, SPARE = 2048;
 let proc = null, guard = null, port = 0, loaded = '', starting = null, lastUse = 0, engineError = null;
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
 export const engineArgs = (model, p) => ['-m', model.path, '--host', '127.0.0.1', '--port', String(p), '-c', '32768', '-b', '2048', '-ub', '2048', '--jinja', '--no-webui', '--reasoning-budget', '0',
-  '-np', '1', '--cache-ram', '1024', '--slot-save-path', MEMO];
+  '-np', '1', '--cache-ram', '1024', '--fit-target', String(SPARE), '--slot-save-path', MEMO];
 export function stopEngine() {
   if (proc) { proc.kill(); proc = null; }
   if (guard) { guard.kill(); guard = null; }

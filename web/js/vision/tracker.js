@@ -10,29 +10,27 @@ const between = (a, b, T) => {
 };
 
 export class Tracker {
-  constructor() { this.tracks = []; this.next = 1; this.total = {}; this.lag = 0; }
+  constructor() { this.tracks = []; this.next = 1; this.total = {}; this.lag = 0; this.version = 0; }
   where(t, now) {
     const dt = Math.min(now - t.t, 600), w = Math.max(t.w * 0.5, t.w + (t.vw ?? 0) * dt), h = Math.max(t.h * 0.5, t.h + (t.vh ?? 0) * dt);
     const cx = t.x + t.w / 2 + t.vx * dt, cy = t.y + t.h / 2 + t.vy * dt;
     return { x: cx - w / 2, y: cy - h / 2, w, h };
   }
   update(found, now) {
-    const pairs = [];
+    this.version++;
+    const pairs = [], near = [], kinds = found.map((d) => kind(d.type)), spots = this.tracks.map((t) => this.where(t, now));
     this.tracks.forEach((t, i) => {
-      const p = this.where(t, now);
-      found.forEach((d, j) => { if (kind(d.type) === kind(t.type)) { const v = iou(p, d); if (v > 0.15) pairs.push([v, i, j]); } });
+      const p = spots[i], sort = kind(t.type), px = p.x + p.w / 2, py = p.y + p.h / 2, reach = t.hits < 2 ? 2.2 : 1.6;
+      for (let j = 0; j < found.length; j++) {
+        if (kinds[j] !== sort) continue;
+        const d = found[j], dx = px - d.x - d.w / 2, dy = py - d.y - d.h / 2, big = Math.max(p.w, d.w);
+        if (Math.abs(dx) > 2.2 * big || Math.abs(dy) > 2.2 * Math.max(big, p.h, d.h)) continue;
+        const v = iou(p, d), off = Math.hypot(dx, dy) / big, ratio = (p.w * p.h) / (d.w * d.h);
+        if (v > 0.15) pairs.push([v, i, j]);
+        if (off < reach && ratio > 0.3 && ratio < 3) near.push([off, i, j]);
+      }
     });
     pairs.sort((a, b) => b[0] - a[0]);
-    const near = [];
-    this.tracks.forEach((t, i) => {
-      const p = this.where(t, now);
-      found.forEach((d, j) => {
-        if (kind(d.type) !== kind(t.type)) return;
-        const big = Math.max(p.w, d.w), ratio = (p.w * p.h) / (d.w * d.h);
-        const off = Math.hypot(p.x + p.w / 2 - d.x - d.w / 2, p.y + p.h / 2 - d.y - d.h / 2) / big;
-        if (off < (t.hits < 2 ? 2.2 : 1.6) && ratio > 0.3 && ratio < 3) near.push([off, i, j]);
-      });
-    });
     near.sort((a, b) => a[0] - b[0]);
     const usedT = new Set(), usedD = new Set();
     for (const [, i, j] of [...pairs, ...near]) {
@@ -65,6 +63,7 @@ export class Tracker {
     });
   }
   shift(ms) {
+    this.version++;
     for (const t of this.tracks) { t.t += ms; t.first += ms; for (const p of t.path) p.t += ms; }
   }
   at(T) {

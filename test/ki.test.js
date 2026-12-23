@@ -87,6 +87,7 @@ test('KI: NVIDIA-Schlüssel bleibt im Server, eingebaute Engine meldet fehlende 
   await assert.rejects(ai.chat({ messages: [{ role: 'user', content: 'hi' }] }), /not installed yet/);
   const args = ai.engineArgs({ path: 'C:/m.gguf' }, 1234);
   assert.ok(args.includes('--jinja') && !args.includes('-ngl'));
+  assert.ok(Number(args[args.indexOf('--fit-target') + 1]) >= 2000);
 });
 
 test('Ideenbauer: Mod schreiben, nachbessern, fremde Programme bleiben heil', () => {

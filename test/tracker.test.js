@@ -47,3 +47,26 @@ test('Verschwundenes Auto hinterlässt keinen Geister-Rahmen', () => {
   assert.equal(tr.at(450).length, 1);
   assert.equal(tr.at(800).length, 0);
 });
+
+test('Dichter Verkehr: 60 Autos behalten ihre Nummern', () => {
+  const tr = new Tracker(), step = 1000 / 15, lanes = 6, seen = new Map();
+  let switched = 0;
+  const box = (l, p) => { const w = 0.018 + 0.05 * p; return { type: 'car', score: 0.8, x: 0.5 + (l - lanes / 2) * (0.03 + 0.075 * p), y: 0.05 + p * 0.85, w, h: w * 0.9 }; };
+  for (let k = 0; k < 150; k++) {
+    const found = [], who = [];
+    for (let i = 0; i < 60; i++) {
+      const l = i % lanes, dir = l < lanes / 2 ? 1 : -1, way = Math.floor(i / lanes) / 10 + dir * k * step * 0.00016, lap = Math.floor(way), p = way - lap;
+      if ((i * 7 + k * 3) % 11 === 0) continue;
+      found.push(box(l, p)); who.push(`${i}/${lap}`);
+    }
+    tr.update(found, k * step);
+    for (const t of tr.tracks) {
+      if (t.miss || t.hits < 3) continue;
+      const j = found.reduce((a, d, i) => (Math.hypot(d.x - t.x, d.y - t.y) < Math.hypot(found[a].x - t.x, found[a].y - t.y) ? i : a), 0);
+      if (seen.has(who[j]) && seen.get(who[j]) !== t.id) switched++;
+      seen.set(who[j], t.id);
+    }
+  }
+  assert.equal(tr.version, 150);
+  assert.ok(switched <= 6, `${switched} Verwechslungen`);
+});

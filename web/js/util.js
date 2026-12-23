@@ -42,7 +42,8 @@ export const store = {
   set(k, v) { localStorage.setItem(`ophan.${k}`, JSON.stringify(v)); },
 };
 
-export const fmt = (n, digits = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative' });
+const numbers = [];
+export const fmt = (n, digits = 0) => (numbers[digits] ??= new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'negative' })).format(Number(n));
 export const clock = (ms, sec = false) => new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 export function ago(ms) {
   if (!ms) return '–';

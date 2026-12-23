@@ -16,7 +16,8 @@ const ORDER = ['car', 'truck', 'bus', 'motorcycle', 'bicycle', 'person'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let worker = null, ready = null, backend = '', seq = 0;
-const waiting = new Map(), watchers = new Set();
+const waiting = new Map(), watchers = new Set(), revived = new Set();
+let lostAt = -1e9, bigAt = -1e9;
 export const engine = { state: 'aus', progress: 0, error: '' };
 const tell = (patch) => { Object.assign(engine, patch); for (const fn of watchers) fn(); };
 
@@ -33,8 +34,10 @@ function boot() {
     tell({ state: 'start', progress: 1 });
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     await new Promise((resolve, reject) => {
+      let up = false;
       worker.onmessage = ({ data }) => {
-        if (data.type === 'ready') { backend = data.backend; resolve(); return; }
+        if (data.type === 'ready') { backend = data.backend; up = true; resolve(); return; }
+        if (data.type === 'lost') { if (up) restart(); else reject(new Error(t('Detection crashed'))); return; }
         const w = waiting.get(data.id);
         if (!w) { if (data.type === 'error') reject(new Error(data.message)); return; }
         waiting.delete(data.id);
@@ -51,11 +54,21 @@ function boot() {
   });
   return ready;
 }
-function detect(image, tiles) {
+function restart() {
+  worker?.terminate(); worker = null; ready = null;
+  const err = new Error(t('Detection crashed')), again = performance.now() - lostAt > 60e3;
+  lostAt = performance.now();
+  for (const w of waiting.values()) w.reject(err);
+  waiting.clear();
+  if (again) boot().then(() => { for (const fn of revived) fn(); }).catch(() => {});
+  else tell({ state: 'fehler', error: err.message });
+}
+function detect(image, tiles, rank = 2) {
   return new Promise((resolve, reject) => {
+    if (!worker) { image.close(); reject(new Error(t('Detection crashed'))); return; }
     const id = ++seq;
     waiting.set(id, { resolve, reject });
-    worker.postMessage({ type: 'detect', id, image, tiles }, [image]);
+    worker.postMessage({ type: 'detect', id, image, tiles, rank }, [image]);
   });
 }
 
@@ -96,10 +109,10 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   let meter = new Speedometer(regionOf(where?.lat, where?.lon));
   let marks = new Map(), aimed = null, shotMedia = 0, joined = false, pending = null;
   let unit = store.get('speedUnit', 'kmh');
-  const onUnit = () => { unit = store.get('speedUnit', 'kmh'); };
+  const onUnit = () => { unit = store.get('speedUnit', 'kmh'); redraw(); };
   addEventListener('ophan:speed-unit', onUnit);
   let limit = null;
-  if (where?.lat != null && !mini) fetch(`/api/vision/limit?lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name ?? '')}`).then((r) => r.json()).then((d) => { if (d.found) limit = d; }).catch(() => {});
+  if (where?.lat != null && !mini) fetch(`/api/vision/limit?lat=${where.lat}&lon=${where.lon}&name=${encodeURIComponent(where.name ?? '')}`).then((r) => r.json()).then((d) => { if (d.found) { limit = d; redraw(); } }).catch(() => {});
   const thumb = new OffscreenCanvas(32, 18), tctx = thumb.getContext('2d', { willReadFrequently: true });
   let bg = null, moving = 0, checkedAt = 0, movedAt = -1e9, moves = 0;
   function panCheck(src, now) {
@@ -170,7 +183,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     marks = next;
   }
   const startOver = () => { tracker = new Tracker(); marks.clear(); seen = null; if (picked != null) choose(null); };
-  const choose = (id) => { if (id == null && auto && chasing) leaving = view.z > 1; else if (id != null) { leaving = false; fill = FILL; goal = 0; } picked = id; chasing = id != null; };
+  const choose = (id) => { if (id == null && auto && chasing) leaving = view.z > 1; else if (id != null) { leaving = false; fill = FILL; goal = 0; } picked = id; chasing = id != null; redraw(); };
   function follow(b, ms) {
     const to = !drag && aim();
     if (leaving) {
@@ -191,15 +204,16 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   }
   const zoom = (b, mx, my, f) => {
     leaving = false;
+    redraw();
     if (auto && aim()) { fill = Math.max(0.08, Math.min(WHOLE, fill * f)); goal = 0; return; }
     const p = aim(), a = p && place(b, room(), view);
     view = zoomAt(b, room(), view, p ? a.x + p.x * a.w : mx, p ? a.y + p.y * a.h : my, f);
   };
   const by = (f) => { const b = el && plain(), r = room(); if (b) zoom(b, r.w / 2, r.h / 2, f); };
   const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => whole() }, t('Whole picture'));
-  const whole = () => { view = START; leaving = false; if (auto) chasing = false; };
-  const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); } }, t('Upscaler'));
-  const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Right-click a vehicle and choose Track: the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; } }, t('Auto zoom'));
+  const whole = () => { view = START; leaving = false; if (auto) chasing = false; redraw(); };
+  const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); redraw(); } }, t('Upscaler'));
+  const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Right-click a vehicle and choose Track: the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; redraw(); } }, t('Auto zoom'));
   const bar = mini ? null : h('div', { class: 'zoom-bar' }, autoBtn, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
   if (bar) stage.append(bar);
   canvas.addEventListener('wheel', (e) => {
@@ -214,6 +228,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!b || (!dragged && Math.hypot(dx, dy) < 4)) return;
     dragged = true; chasing = false; leaving = false;
     view = panBy(b, room(), drag.view, dx, dy);
+    redraw();
   });
   for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { drag = null; });
   canvas.addEventListener('dblclick', () => { if (large()) whole(); });
@@ -257,10 +272,14 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     ctx.fillStyle = '#e8eef5'; x += 12;
     list.forEach((s, i) => { ctx.fillText(s, x, y - 17.5); x += sizes[i] + gap; });
   }
+  let shownControls = '';
   function controls() {
+    if (view.z <= 1) reason = '';
+    const now = [view.z > 1, auto, sharpOn, reason, upscaler.failed].join('|');
+    if (now === shownControls) return;
+    shownControls = now;
     canvas.classList.toggle('zoomed', view.z > 1);
     full.hidden = view.z <= 1;
-    if (view.z <= 1) reason = '';
     autoBtn.setAttribute('aria-pressed', String(auto));
     sharpen.setAttribute('aria-pressed', String(sharpOn && !reason));
     const label = reason === 'failed' ? t('Upscaler not available') : reason === 'closer' ? t('Upscaler: zoom in further') : t('Upscaler');
@@ -273,13 +292,17 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (!on || !el || !ready || engine.state !== 'bereit') return;
     if (isVideo() ? el.readyState < 2 || !el.videoWidth : !el.complete || !el.naturalWidth) return;
     const src = el, video = isVideo(), now0 = performance.now(), pic = video ? reel.newest : null;
-    if (video && (!pic || pic.t === lastShot || (mini && now0 - askedAt < 120))) return;
+    if (video) {
+      const pause = !mini ? 45 : now0 - bigAt < 1000 ? Math.max(200, ms * 6) : 120;
+      if (!pic || pic.t === lastShot || now0 - askedAt < pause) return;
+      if (!mini) bigAt = now0;
+    }
     busy = true;
     askedAt = now0;
     try {
       const shot = pic?.t ?? now0;
       lastShot = shot;
-      const r = await detect(await createImageBitmap(pic?.c ?? src), video ? 'none' : 'all');
+      const r = await detect(await createImageBitmap(pic?.c ?? src), video ? 'none' : 'all', video ? (mini ? 1 : 0) : 2);
       if (src !== el || !on) return;
       ms = ms ? ms * 0.8 + r.ms * 0.2 : r.ms;
       failed = '';
@@ -317,20 +340,39 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     }
   }
 
+  let painted = [], paintedAt = 0, stale = true, nap = 0;
+  const STILL = 200, QUICK = 5;
+  function next() {
+    if (!on || raf || nap) return;
+    if (isVideo() || leaving || chasing || drag) raf = requestAnimationFrame(draw);
+    else nap = setTimeout(() => { nap = 0; if (on && !raf) raf = requestAnimationFrame(draw); }, STILL);
+  }
   function draw() {
     raf = 0;
     if (!on) return;
+    const now = performance.now(), live = isVideo();
+    if (live) { analyse(); showing = reel.pick(now - delay.step(now)); }
+    const state = [showing, tracker?.version, frameAt, failed, view, sharp, asking, engine.state, engine.progress, Math.floor(Date.now() / 1000), stage.clientWidth, stage.clientHeight, devicePixelRatio];
+    const moved = leaving || (chasing && (auto || view.z > 1));
+    if (stale || state.some((v, i) => v !== painted[i]) || (moved && now - paintedAt >= QUICK)) {
+      stale = false; paintedAt = now;
+      paint(now);
+      state[4] = view; state[5] = sharp; state[6] = asking;
+      painted = state;
+    }
+    next();
+  }
+  function paint(now) {
     const dpr = devicePixelRatio || 1, W = stage.clientWidth, H = stage.clientHeight;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const big = large(), now = performance.now();
+    const big = large();
     if (!big && view.z > 1) { view = START; leaving = false; }
     const b = big && (leaving || chasing) && el && plain();
-    if (b) follow(b, Math.min(100, now - chasedAt));
-    chasedAt = now;
+    if (b) follow(b, chasedAt ? Math.min(100, now - chasedAt) : 8);
+    chasedAt = b ? now : 0;
     const a = el && area();
-    if (isVideo()) { analyse(); showing = reel.pick(now - delay.step(now)); }
     const pic = showing?.c ?? (view.z > 1 ? el : null);
     let T = isVideo() ? showing?.t ?? now : frameAt;
     if (a && view.z > 1) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; }
@@ -347,7 +389,6 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     hud(a, list);
     if (big && a) info(T, now);
     if (bar) controls();
-    if (on) raf = requestAnimationFrame(draw);
   }
 
   function box(a, d, sel, mark, aim) {
@@ -450,6 +491,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     if (marks.size > 1 || (marks.size && !marks.has(d?.id))) parts.push(entry('trash-2', t('Remove all marks'), () => { marks.clear(); redraw(); }));
     parts.push(...more);
     aimed = d?.id ?? null;
+    redraw();
     contextMenu(cx, cy, parts, { home, closed: () => { aimed = null; redraw(); } });
   }
 
@@ -458,13 +500,15 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     on = v;
     canvas.hidden = !v;
     if (isVideo()) el.controls = !v;
-    if (!v) { cancelAnimationFrame(raf); raf = 0; picked = null; marks.clear(); return; }
+    if (!v) { cancelAnimationFrame(raf); clearTimeout(nap); raf = nap = 0; picked = null; marks.clear(); return; }
     boot().then(() => analyse()).catch(() => {});
     watch(el, pending);
-    raf ||= requestAnimationFrame(draw);
+    redraw();
   }
-  const redraw = () => { if (on && !raf) raf = requestAnimationFrame(draw); };
+  function redraw() { stale = true; if (on && !raf) { clearTimeout(nap); nap = 0; raf = requestAnimationFrame(draw); } }
+  const revive = () => { lastShot = 0; analyse(); };
   watchers.add(redraw);
+  revived.add(revive);
 
   function frames(v) {
     if (!v.requestVideoFrameCallback) return;
@@ -493,6 +537,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       joined = given.joined; lastTime = given.lastTime;
       if (given.picked != null) choose(given.picked);
     }
+    redraw();
     if (isVideo()) { el.controls = !on; frames(el); } else el.addEventListener('load', onLoad);
     if (on) analyse();
   }
@@ -523,6 +568,6 @@ export function createVision(stage, where = null, { mini = false } = {}) {
     menu,
     state: () => (on && isVideo() && lastShot ? { el, tracker, meter, sight, marks, seen, picked, lastTime, joined: joined || { shot: lastShot, media: shotMedia } } : null),
     sight: () => sight.solve(performance.now()),
-    destroy() { on = false; blur(); engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); watchers.delete(redraw); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
+    destroy() { on = false; blur(); engine.all.delete(test); reel.clear(); cancelAnimationFrame(raf); clearTimeout(nap); watchers.delete(redraw); revived.delete(revive); removeEventListener('ophan:speed-unit', onUnit); el?.removeEventListener('load', onLoad); },
   };
 }

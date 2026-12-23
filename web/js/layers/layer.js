@@ -155,7 +155,7 @@ export class Layer {
     return true;
   }
 
-  interval(view) { return !this.moves ? Infinity : view.dist < 400_000 ? 50 : view.dist < 3_000_000 ? 250 : 1000; }
+  interval(view) { return !this.moves ? Infinity : Math.max(50, Math.min(view.dist / 900, view.dist < 3_000_000 ? 1000 : 3000)); }
 
   tick(now, view) {
     if (!this.on) return false;

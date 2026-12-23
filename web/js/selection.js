@@ -117,7 +117,7 @@ export function follow(on) {
   changed();
 }
 
-let lastLines = 0;
+let lastLines = 0, lastDraw = 0;
 export function tickSelection(now, view) {
   const { layer, it } = selection;
   if (!it) return false;
@@ -128,5 +128,8 @@ export function tickSelection(now, view) {
   if (marker.show === !!model) marker.show = !model;
   if (layer.id === 'flights' && it.route && now - lastLines > 3000) { lastLines = now; drawLines(); }
   if (inSpace(layer) && it.path && now - lastLines > 15_000) { lastLines = now; layer.load(it).then(() => { if (selection.it === it) drawLines(); }); }
+  if (!layer.moves) return false;
+  if (followed !== it && !model && !inSpace(layer) && now - lastDraw < layer.interval(view)) return false;
+  lastDraw = now;
   return true;
 }
