@@ -20,6 +20,7 @@ import { hoverEarth, initEarthUI } from './ui/earth.js';
 import { initEarth } from './earth.js';
 import { initUpdate } from './ui/update.js';
 import { initWelcome } from './ui/welcome.js';
+import { initLaunchcast } from './ui/launchcast.js';
 import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
@@ -40,6 +41,7 @@ for (const l of layers) { l.refresh(); l.start(); }
 initPrograms();
 initEarth();
 initUpdate();
+initLaunchcast();
 initWelcome();
 
 const hits = (pos) => { const id = pickMark(pos); return id?.layer ? id : null; };

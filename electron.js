@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, safeStorage, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -46,12 +46,27 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: 1600, height: 950, minWidth: 900, minHeight: 560, backgroundColor: '#111418', show: false,
     icon: path.join(import.meta.dirname, 'web/img/logo.png'), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs'), webviewTag: true },
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#1c2127', symbolColor: '#abb3bf', height: 45 },
   });
   win.setMenuBarVisibility(false);
   const outside = (url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
+  const broadcast = /^https:\/\/x\.com\/i\/broadcasts\/\w+$/;
+  const castSession = session.fromPartition('launch');
+  castSession.setPermissionRequestHandler((_, name, done) => done(false));
+  castSession.setPermissionCheckHandler(() => false);
+  castSession.on('will-download', (e) => e.preventDefault());
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    if (!broadcast.test(params.src) || params.partition !== 'launch') return e.preventDefault();
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true });
+  });
+  win.webContents.on('did-attach-webview', (_, guest) => {
+    guest.setAudioMuted(true);
+    guest.setWindowOpenHandler(() => ({ action: 'deny' }));
+    guest.on('will-navigate', (e, url) => { if (!broadcast.test(url)) e.preventDefault(); });
+  });
   const lockHome = `http://localhost:${port}`;
   win.webContents.on('will-navigate', (e, url) => { const o = new URL(url).origin; if (o !== home && o !== lockHome) { e.preventDefault(); outside(url); } });
   const lockWin = (why) => {

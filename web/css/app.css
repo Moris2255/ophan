@@ -474,6 +474,40 @@ body.folded:not(.side-left) #toasts, body.side-left.folded-details #toasts { rig
 .f-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--accent-bg); box-shadow: none; }
 .f-chips:empty + .count:empty { display: none; }
 
+.cast { position: absolute; right: 24px; top: 12px; z-index: 5; width: min(360px, calc(100% - 48px)); background: var(--panel); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .45), inset 0 0 0 1px var(--line); overflow: hidden; }
+body.cam-big .cast { z-index: 2; }
+.cast-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
+.cast-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cast-tools { display: flex; }
+.cast-mini { display: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cast.small { width: auto; max-width: min(300px, calc(100% - 48px)); }
+.cast.small .cast-head { cursor: pointer; padding-right: 10px; }
+.cast.small .cast-head:hover { background: var(--panel-2); }
+.cast.small .cast-fold svg { transform: rotate(180deg); }
+.cast.small .cast-tools, .cast.small .cast-body { display: none; }
+.cast.small .cast-mini { display: inline; }
+.cast-body { display: grid; gap: 6px; padding-bottom: 10px; }
+.cast-body > :not(.cast-player) { margin: 0 12px; }
+.cast-player { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.cast-screen, .cast-note { position: absolute; inset: 0; }
+.cast-screen webview, .cast-screen iframe { width: 100%; height: 100%; border: 0; }
+.cast-note { display: grid; place-items: center; background: #000; color: var(--muted); font-size: var(--small); }
+.cast-note[hidden], .cast-sources:empty, .cast-next:empty, .cast-land:empty, .cast-track[hidden] { display: none; }
+.cast-sources { display: flex; flex-wrap: wrap; gap: 4px; }
+.cast-time { display: flex; align-items: baseline; gap: 10px; }
+.cast-clock { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cast-clock:empty { display: none; }
+.cast-track { position: relative; height: 30px; }
+.cast-body > .cast-track { margin: 0 18px; }
+.cast-line { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
+.cast-line i { display: block; width: 0; height: 100%; background: var(--accent); }
+.cast-dot { position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--line); }
+.cast-dot.done { background: var(--accent); }
+.cast-mark { position: absolute; top: 14px; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+.cast-mark.first { left: -6px; transform: none; }
+.cast-mark.last { transform: translateX(calc(-100% + 6px)); }
+.cast-next, .cast-land { font-size: var(--small); }
+
 .news { position: absolute; left: 64px; bottom: 40px; z-index: 6; width: min(440px, calc(100% - 140px)); max-height: calc(100vh - 120px); display: flex; flex-direction: column;
   background: var(--panel); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .45), inset 0 0 0 1px var(--line); overflow: hidden; }
 .news-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; }

@@ -19,7 +19,7 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
 - **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
 - **Weather and warnings:** official severe weather alerts, earthquakes, storms, rain radar, lightning of the last minutes, and the weather and air quality at any spot.
-- **Rocket launches:** upcoming launches worldwide with date, countdown, launch pad and mission.
+- **Rocket launches:** upcoming launches worldwide with date, countdown, launch pad and mission. During a launch a small window with the live video, the clock and the steps from liftoff to landing opens in the corner. It folds away with an arrow.
 - **3D view:** mountains, islands and houses in 3D, switched on with one button.
 - **Earth data:** images and measurements from NASA, EUMETSAT and NOAA, such as clouds, night lights, fires, snow, sea temperature, sea ice, floods, soil moisture and the chance of aurora.
 - **AI analyst:** ask the map in plain language ("What is flying over Berlin right now?", "Show only Lufthansa"). It runs locally with Qwen 4 through llama.cpp. When it researches a topic, it searches the web.

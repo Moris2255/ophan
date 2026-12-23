@@ -9,6 +9,7 @@ import { LANGS, lang, setLang, t } from '../i18n.js';
 import { earthRow } from './earth.js';
 import { checkUpdate, onUpdate, updatesOn, updateText } from './update.js';
 import { showWelcome } from './welcome.js';
+import { castOn, setCast } from './launchcast.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -270,6 +271,7 @@ function buildSettings() {
     row(t('Speed on cameras'), ...segmented([['off', t('Off'), t('No speed estimates on live cameras')], ['kmh', 'km/h'], ['mph', 'mph']], () => store.get('speedUnit', 'kmh'), (v) => { store.set('speedUnit', v); dispatchEvent(new Event('ophan:speed-unit')); })),
     row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     row(t('Replay on cameras'), ...segmented([[true, t('On'), t('Live cameras keep the last 20 seconds, so you can save what just happened')], [false, t('Off'), t('Nothing is kept')]], () => store.get('cam.replay', true), (v) => store.set('cam.replay', v))),
+    row(t('Live rocket launches'), ...segmented([[true, t('On'), t('During a launch a small window with the live video opens in the corner')], [false, t('Off'), t('No window opens')]], castOn, setCast)),
     updateRow(),
     row(t('Introduction'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); showWelcome(); } }, t('Show again'))),
     h('div', { class: 'set-label' }, t('Base map')));

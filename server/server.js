@@ -10,7 +10,7 @@ import * as trains from './sources/trains.js';
 import { weather } from './sources/weather.js';
 import { severe } from './sources/severe.js';
 import { lightning } from './sources/lightning.js';
-import { launches } from './sources/launches.js';
+import { launches, liveLaunch } from './sources/launches.js';
 import { news } from './sources/news.js';
 import { alerts } from './sources/alerts.js';
 import * as cameras from './sources/cameras.js';
@@ -104,6 +104,7 @@ const API = {
   '/api/severe': () => severe(),
   '/api/lightning': () => lightning(),
   '/api/launches': () => launches(),
+  '/api/launches/live': () => liveLaunch(),
   '/api/news': (u) => news({ q: (u.searchParams.get('q') || '').slice(0, 100), lang: /^[a-z]{2}$/.test(u.searchParams.get('lang') || '') ? u.searchParams.get('lang') : '' }),
   '/api/alerts': () => alerts(),
   '/api/ai': () => ai.state(),

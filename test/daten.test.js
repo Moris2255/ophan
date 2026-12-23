@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const { flashes, strikes, spots, storms, follow, strength } = await import('../server/sources/lightning.js');
-const { slim, byPad, precision } = await import('../server/sources/launches.js');
+const { slim, byPad, precision, seconds, steps, videos, cast, askAgain } = await import('../server/sources/launches.js');
 const { parse, chanceAt, shade, draw, legend } = await import('../server/sources/aurora.js');
 const { cleanAir } = await import('../server/sources/weather.js');
 const { decodePng, encodePng, fixUp } = await import('../server/sources/earth.js');
@@ -114,4 +114,44 @@ test('Warnungen: langsame Quelle hält die anderen nicht auf', async () => {
   const slow = new Promise((r) => setTimeout(r, 200, ['spaet']));
   assert.deepEqual(await whatIsReady([Promise.resolve(['a']), slow, Promise.reject(new Error('kaputt'))], 30), { list: ['a'], more: true });
   assert.deepEqual(await whatIsReady([Promise.resolve(['a']), slow, Promise.reject(new Error('kaputt'))], 2000), { list: ['a', 'spaet'], more: false });
+});
+
+test('live launch: times, steps and videos are read correctly', () => {
+  assert.deepEqual(['-PT38M', 'P0D', 'PT2M29S', 'PT1H1M55S', 'P1DT2H', 'x', null].map(seconds), [-2280, 0, 149, 3715, 93600, null, null]);
+  const line = [['PT8M21S', 'Stage 1 Landing'], ['-PT3S', 'Ignition'], ['P0D', 'Liftoff'], ['PT2M29S', 'Stage 2 Separation'], ['PT1H1M55S', 'Starlink Deployment'], ['PT1H2M', 'Payload Deployment Sequence Start']].map(([relative_time, abbrev]) => ({ relative_time, type: { abbrev } }));
+  assert.deepEqual(steps(line), [{ s: 0, name: 'Liftoff' }, { s: 149, name: 'Stages separate' }, { s: 501, name: 'Booster lands' }, { s: 3715, name: 'Satellites released' }]);
+  const v = (url, name, publisher) => ({ url, publisher, type: { name } });
+  assert.deepEqual(videos([
+    v('https://www.youtube.com/watch?v=aaaaaaaaaaa', 'Unofficial Re-stream', 'Copy'), v('https://www.youtube.com/watch?v=bbbbbbbbbbb', 'Unofficial Webcast', 'Reporter'),
+    v('https://x.com/i/broadcasts/2dKrPqEaKJeVlP', 'Official Webcast', 'X'), v('https://example.com/watch?v=ccccccccccc', 'Official Webcast', 'Other'), v('https://x.com/i/broadcasts/a"onload', 'Official Webcast', 'X'),
+  ]), [{ on: 'x', id: '2dKrPqEaKJeVlP', by: null, official: true }, { on: 'youtube', id: 'bbbbbbbbbbb', by: 'Reporter', official: false }]);
+});
+
+test('live launch: the window opens 15 minutes before and closes after the landing', () => {
+  const at = Date.parse('2026-12-23T20:02:00Z'), min = 60e3;
+  const l = (o = {}) => ({
+    id: 'one', name: 'Falcon 9 | Starlink', net: new Date(at).toISOString(), net_precision: { name: 'Minute' }, status: { abbrev: 'Go' }, webcast_live: false, launch_service_provider: { name: 'SpaceX' },
+    pad: { id: 16, name: 'SLC-4E', latitude: 34.6, longitude: -120.6, location: { name: 'Vandenberg' } }, vid_urls: [{ url: 'https://x.com/i/broadcasts/abc', type: { name: 'Official Webcast' }, publisher: 'X' }],
+    timeline: [{ relative_time: 'P0D', type: { abbrev: 'Liftoff' } }, { relative_time: 'PT20M', type: { abbrev: 'Stage 1 Landing' } }],
+    rocket: { launcher_stage: [{ launcher_flight_number: 10, landing: { attempt: true, success: null, landing_location: { name: 'Of Course I Still Love You' }, type: { name: 'Autonomous Spaceport Drone Ship' }, downrange_distance: 574 } }] }, ...o,
+  });
+  assert.equal(cast(l(), at - 16 * min), null);
+  const c = cast(l(), at - 14 * min);
+  assert.equal(c.moved, false);
+  assert.equal(c.padKey, 'pad-16');
+  assert.equal(c.videos[0].by, 'SpaceX');
+  assert.deepEqual(c.landings, [{ ok: null, place: 'Of Course I Still Love You', ship: true, km: 574, flight: 10 }]);
+  assert.ok(cast(l(), at + 24 * min));
+  assert.equal(cast(l(), at + 26 * min), null);
+  assert.ok(cast(l({ webcast_live: true }), at + 60 * min));
+  assert.equal(cast(l({ vid_urls: [] }), at), null);
+  assert.equal(cast(l({ net: new Date(at + 24 * 60 * min).toISOString() }), at).moved, true);
+});
+
+test('live launch: a whole launch needs fewer than 13 questions an hour', () => {
+  const at = Date.parse('2026-12-23T20:02:00Z'), asked = [];
+  let last = 0;
+  for (let now = at - 20 * 60e3; now < at + 40 * 60e3; now += 60e3) if (!last || now - last >= askAgain(at, last, now, 501)) { last = now; asked.push((now - at) / 60e3); }
+  assert.ok(asked.length <= 11, String(asked));
+  assert.ok(asked.some((m) => m >= 1.5 && m <= 3) && asked.some((m) => m >= 10 && m <= 12), String(asked));
 });
