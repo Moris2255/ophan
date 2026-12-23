@@ -513,6 +513,7 @@ body.cam-big .cast { z-index: 2; }
 .cast-player { position: relative; aspect-ratio: 16 / 9; background: #000; }
 .cast-screen, .cast-note { position: absolute; inset: 0; }
 .cast-screen webview, .cast-screen iframe { width: 100%; height: 100%; border: 0; }
+.cast-screen .cast-scout { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .cast-note { display: grid; place-items: center; background: #000; color: var(--muted); font-size: var(--small); }
 .cast-note[hidden], .cast-sources:empty, .cast-next:empty, .cast-land:empty, .cast-track[hidden] { display: none; }
 .cast-sources { display: flex; flex-wrap: wrap; gap: 4px; }

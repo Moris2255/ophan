@@ -13,9 +13,10 @@ const hasX = () => typeof document.createElement('webview').executeJavaScript ==
 const pageOf = (v) => (v.on === 'x' ? `https://x.com/i/broadcasts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`);
 const same = (a, b) => a?.on === b?.on && a?.id === b?.id;
 
-let root = null, ui = null, launch = null, player = null, small = false, sound = false, picked = false, clips = [];
+const SETTLED = 30_000;
+let root = null, ui = null, launch = null, player = null, scout = null, late = null, small = false, sound = false, picked = false, clips = [];
 const failed = new Set();
-export const castState = () => ({ open: !!root && !root.hidden, small, launch, video: player?.clip ?? null, playing: !!player?.playing, sound });
+export const castState = () => ({ open: !!root && !root.hidden, small, launch, video: player?.clip ?? null, playing: !!player?.playing, waitsFor: scout?.clip ?? null, sound });
 
 const two = (n) => String(n).padStart(2, '0');
 export function tClock(s) {
@@ -31,7 +32,27 @@ export function progress(steps, s) {
   return (i + (s - steps[i].s) / (steps[i + 1].s - steps[i].s)) / (steps.length - 1);
 }
 
+const look = (s) => (s.ready ? Promise.race([s.el.executeJavaScript(LOOK).catch(() => null), new Promise((done) => setTimeout(done, 900, null))]) : null);
+function stopScout() {
+  clearInterval(scout?.timer);
+  scout?.el.remove();
+  scout = null;
+}
+function startScout(clip) {
+  const el = h('webview', { partition: 'launch', src: pageOf(clip), class: 'cast-scout' }), s = { clip, el, ready: false, since: Date.now() };
+  scout = s;
+  el.addEventListener('dom-ready', () => { s.ready = true; el.setAudioMuted(true); });
+  s.timer = setInterval(async () => {
+    if (launch.at - Date.now() < SETTLED) return stopScout();
+    const v = await look(s);
+    if (scout !== s) return;
+    if (v?.wide && !v.ended) { late = null; failed.delete(clip.id); play(clip); return; }
+    if (Date.now() - s.since > (s.ready ? 60_000 : 20_000)) { stopScout(); startScout(clip); }
+  }, 2000);
+  ui.screen.append(el);
+}
 function stopPlayer() {
+  stopScout();
   clearInterval(player?.timer);
   if (player?.hear) removeEventListener('message', player.hear);
   player = null;
@@ -57,15 +78,14 @@ function playX(clip) {
   const p = { clip, el, ready: false, playing: false, since: Date.now() };
   el.addEventListener('dom-ready', () => { p.ready = true; el.insertCSS(ONLY_VIDEO); el.setAudioMuted(!sound); });
   p.timer = setInterval(async () => {
-    if (!p.ready) return;
-    const v = await el.executeJavaScript(LOOK).catch(() => null);
+    const v = await look(p);
     if (player !== p) return;
     p.playing = !!v?.wide && !v.ended;
     if (v?.wide) { p.since = Date.now(); return note(''); }
     const waited = Date.now() - p.since;
     if (waited > 12_000) note(t('The stream has not started yet'));
-    if (waited > 25_000 && launch.at - Date.now() < 90_000) nextClip();
-    if (player === p && waited > 45_000) { p.since = Date.now() - 12_000; el.reload(); }
+    if (waited > 15_000 && !picked) { late = clip; nextClip(); }
+    if (player === p && waited > 45_000) { if (!p.ready) return play(clip); p.since = Date.now() - 12_000; el.reload(); }
   }, 1000);
   return p;
 }
@@ -94,6 +114,7 @@ function play(clip) {
   ui.ext.href = pageOf(clip);
   ui.ext.title = clip.on === 'x' ? t('Open on X') : t('Open on YouTube');
   ui.ext.setAttribute('aria-label', ui.ext.title);
+  if (late && !picked && !same(late, clip) && launch.at - Date.now() > SETTLED) startScout(late);
   applySound();
   paintSources();
 }
@@ -168,7 +189,7 @@ async function ask() {
   const fresh = d.launch?.id !== launch?.id;
   launch = d.launch;
   if (launch && !root) build();
-  if (fresh) { small = sound = picked = false; failed.clear(); if (root) { root.hidden = true; stopPlayer(); } }
+  if (fresh) { small = sound = picked = false; late = null; failed.clear(); if (root) { root.hidden = true; stopPlayer(); } }
   clips = (launch?.videos ?? []).filter((v) => v.on !== 'x' || hasX());
   if (launch && !clips.length) launch = null;
   if (launch) {
