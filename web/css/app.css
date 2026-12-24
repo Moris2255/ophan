@@ -498,6 +498,7 @@ body:not(.ai-ready) #btn-explain, body:not(.ai-ready) .ai-starts { display: none
 
 .cast { position: absolute; right: 24px; top: 12px; z-index: 4; width: min(360px, calc(100% - 48px)); background: var(--panel); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .45), inset 0 0 0 1px var(--line); overflow: hidden; }
 body.cam-big .cast { z-index: 2; }
+body.cam-big #earth-split, body.cam-big #earth-chip { display: none; }
 .cast-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
 .cast-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .cast-tools { display: flex; }

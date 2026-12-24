@@ -87,7 +87,7 @@ function freeFolder(name) {
 export function register(file) {
   const name = path.basename(file, path.extname(file)), dir = freeFolder(name);
   const web = /\.html?$/i.test(file);
-  const info = web ? { name, icon: 'app-window', view: path.basename(file), root: path.dirname(file) } : { name, icon: 'play', start: file };
+  const info = web ? { name, icon: 'app-window', view: encodeURIComponent(path.basename(file)), root: path.dirname(file) } : { name, icon: 'play', start: file };
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'programm.json'), JSON.stringify(info, null, 2));
   return dir;
@@ -120,7 +120,8 @@ export async function action(name, body, hooks) {
   } else if (name === 'fetch') {
     return fetchFor(body.id, body.url, body);
   } else if (name === 'files') {
-    return { list: fs.readdirSync(need(body.id).folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).slice(0, 1000).map((f) => path.relative(need(body.id).folder, path.join(f.parentPath, f.name)).replaceAll(path.sep, '/')) };
+    const { folder } = need(body.id);
+    return { list: fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).slice(0, 1000).map((f) => path.relative(folder, path.join(f.parentPath, f.name)).replaceAll(path.sep, '/')) };
   } else if (name === 'read') {
     try { return { text: fs.readFileSync(inside(body.id, body.file), 'utf8') }; } catch (err) { if (err.code === 'ENOENT') throw fail('file not found', 404); throw err; }
   } else if (name === 'write') {
@@ -135,7 +136,7 @@ const LOCAL = new net.BlockList();
 for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) LOCAL.addSubnet(ip, bits, 'ipv4');
 for (const [ip, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10]]) LOCAL.addSubnet(ip, bits, 'ipv6');
 export function isLocal(hostname) {
-  const name = hostname.replace(/^\[|\]$/g, '').toLowerCase(), v = net.isIP(name);
+  const name = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase(), v = net.isIP(name);
   if (v) return LOCAL.check(name, v === 6 ? 'ipv6' : 'ipv4');
   return !name.includes('.') || /\.(localhost|local|lan|home|internal|box)\.?$/.test(name);
 }

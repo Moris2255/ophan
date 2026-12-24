@@ -121,7 +121,7 @@ function play(clip) {
 function paintSources() {
   ui.sources.replaceChildren(...(clips.length < 2 ? [] : clips.map((v) => h('button', {
     class: 'chip', type: 'button', 'aria-pressed': String(same(v, player?.clip)), title: v.official ? t('Official stream') : t('Stream by space reporters'),
-    onclick: () => { picked = true; play(v); },
+    onclick: () => { picked = v; play(v); },
   }, v.by ?? (v.on === 'x' ? 'X' : 'YouTube')))));
 }
 
@@ -131,7 +131,7 @@ function setSmall(v) {
   ui.fold.title = v ? t('Show the launch') : t('Fold away');
   ui.fold.setAttribute('aria-label', ui.fold.title);
   ui.fold.setAttribute('aria-expanded', String(!v));
-  if (v) stopPlayer(); else if (clips.length) play(clips.find((c) => !failed.has(c.id)) ?? clips[0]);
+  if (v) stopPlayer(); else if (clips.length) play(clips.find((c) => picked && same(c, picked)) ?? clips.find((c) => !failed.has(c.id)) ?? clips[0]);
 }
 function build() {
   const fold = iconButton('chevron-right', '', (e) => { e.stopPropagation(); setSmall(!small); });
@@ -192,6 +192,7 @@ async function ask() {
   if (fresh) { small = sound = picked = false; late = null; failed.clear(); if (root) { root.hidden = true; stopPlayer(); } }
   clips = (launch?.videos ?? []).filter((v) => v.on !== 'x' || hasX());
   if (launch && !clips.length) launch = null;
+  if (picked && !clips.some((v) => same(v, picked))) picked = false;
   if (launch) {
     paintFixed();
     if (player && !clips.some((v) => same(v, player.clip))) play(clips[0]);

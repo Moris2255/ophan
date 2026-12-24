@@ -305,10 +305,11 @@ export async function cameras() {
         const list = (await load()).filter((c) => c && c.lat && c.lon && (c.images.length || c.lookup || c.stream));
         if (!list.length) throw new Error('empty response');
         return list;
-      }, { disk: true, retry: 5 * 60e3 });
+      }, { disk: true, retry: 5 * 60e3, soon: 10000 });
       job.catch(() => {});
       const e = await Promise.race([job, new Promise((r) => setTimeout(r, 15000, null))]);
       if (!e) { loading = true; report(`cam-${id}`, { ok: null, error: 'loading…' }); return []; }
+      loading ||= !!e.pending;
       report(`cam-${id}`, { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
       return e.value;
     } catch (err) {

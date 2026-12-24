@@ -6,7 +6,7 @@ import { focus, select, selection } from '../selection.js';
 import { api, clock, distance, fmt, h, post, store } from '../util.js';
 import { countdown, whenText } from '../when.js';
 import { isBuildWish } from '../wish.js';
-import { errorOf, loadPrograms, programs } from '../programs.js';
+import { errorOf, isOn, loadPrograms, programs, setOn } from '../programs.js';
 import { paint as paintPrograms } from './programs.js';
 import { addDrawing, drawings, onDrawings, removeDrawing } from '../drawings.js';
 import { lang, t } from '../i18n.js';
@@ -14,6 +14,7 @@ import { findObjects } from './search.js';
 import { alertsPath, describe, refreshAlerts } from './alerts.js';
 import { openSettings, paintLayers } from './sidebar.js';
 import { kindsOf, nearestCamera } from '../layers/cameras.js';
+import { fuzzy, namesOf } from '../layers/layer.js';
 import { trim } from './chatlog.js';
 import { setFold } from './bars.js';
 import { whereText } from '../layers/events.js';
@@ -48,11 +49,6 @@ const brief = (layer, it) => {
 const FACET_TEXT = () => layers.filter((l) => l.facets.length).map((l) => `${l.id}: ${l.facets.map((f) => f.id).join(', ')}`).join('; ');
 const RANK = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
 const facetOf = (l, id) => l?.facets.find((f) => f.id === id || f.name.toLowerCase() === String(id).toLowerCase());
-function fuzzy(l, f, v) {
-  const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase(), said = (x) => namesOf(f, x).map((n) => n.toLowerCase());
-  return all.find((x) => x === v) ?? all.find((x) => said(x).includes(low)) ?? all.filter((x) => said(x).some((n) => (n.length > 3 || !f.also) && n.includes(low)));
-}
-const namesOf = (f, x) => [x, f.show?.(x), ...(f.also?.(x) ?? [])].filter(Boolean).map(String);
 const labelOf = (f, x) => { const n = f.show?.(x); return n && n !== x ? `${x} (${n})` : x; };
 
 const TOOLS = [
@@ -389,13 +385,17 @@ async function drawOnMap({ title, items = [], sources = [] }) {
 
 async function buildMod(args) {
   const { id } = await post('/api/mods', args);
-  const errors = [], catchErr = (e) => errors.push(String(e.reason?.message ?? e.message ?? e.reason ?? e).slice(0, 300));
+  const errors = [], catchErr = (e) => {
+    const from = `${e.filename ?? ''} ${e.error?.stack ?? e.reason?.stack ?? ''}`.match(/\/programme\/([^/]+)\//)?.[1];
+    if (!from || from === id) errors.push(String(e.reason?.message ?? e.message ?? e.reason ?? e).slice(0, 300));
+  };
   addEventListener('error', catchErr); addEventListener('unhandledrejection', catchErr);
   try {
     await loadPrograms();
     paintPrograms();
     const p = programs.find((x) => x.id === id);
     if (!p) return { ok: false, error: 'mod not found after saving' };
+    if (!isOn(p)) { await setOn(p, true); paintPrograms(); }
     const own = () => layers.filter((l) => l.id.startsWith(`p-${id}-`));
     for (let i = 0; i < 30 && own().some((l) => !l.loaded && !l.error) && !errorOf(p); i++) await new Promise((ok) => setTimeout(ok, 300));
     await new Promise((ok) => setTimeout(ok, 800));
@@ -482,11 +482,14 @@ export function rawCalls(content) {
   return calls;
 }
 
+const LOOKS = new Set(['view_summary', 'get_selection', 'read_mod']);
 async function ask(text, facts = '', as = mode) {
   if (busy || !text.trim()) return;
   history.push({ role: 'user', content: `${text.trim()}${facts}\n\n(Now: ${new Date().toISOString().slice(0, 16)} UTC)` });
   addBubble('user', text.trim());
   const ctl = new AbortController(), status = addBubble('status', '');
+  const halted = new Promise((_, no) => ctl.signal.addEventListener('abort', () => no(ctl.signal.reason)));
+  halted.catch(() => {});
   busy = ctl; paintInput();
   let now = '', since = Date.now(), asking = false;
   const show = (s) => { if (status.textContent === s) return; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 40; status.textContent = s; if (low) scroll(); };
@@ -539,8 +542,11 @@ async function ask(text, facts = '', as = mode) {
         step(name === 'build_mod' ? (builds > 1 ? t('Improving… (try {n})', { n: builds }) : t('Building…')) : t(TOOL_TEXT[name] ?? 'Working…'));
         const sig = `${name} ${JSON.stringify(args)}`;
         if (done.has(sig) && name !== 'build_mod') { repeats++; result = { error: 'You already made exactly this call, the result is above. Do not repeat it: use what you have, try different words, or answer now.' }; } else {
-          try { result = building && ['web_search', 'read_page'].includes(name) ? { error: 'Build wishes need no web research. Needs a new data source or analysis: call too_big now. Small thing: call build_mod now.' } : RUN[name] ? await RUN[name](args) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
-          if (!result?.error) done.add(sig);
+          try { result = building && ['web_search', 'read_page'].includes(name) ? { error: 'Build wishes need no web research. Needs a new data source or analysis: call too_big now. Small thing: call build_mod now.' } : RUN[name] ? await Promise.race([RUN[name](args), halted]) : { error: 'unknown tool' }; } catch (err) { result = { error: err.message }; }
+          if (!result?.error) {
+            if (!LOOKS.has(name)) for (const s of done) if (LOOKS.has(s.split(' ')[0])) done.delete(s);
+            done.add(sig);
+          }
         }
         history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result).slice(0, 6000) });
         ctl.signal.throwIfAborted();
@@ -552,6 +558,7 @@ async function ask(text, facts = '', as = mode) {
     status.remove();
     if (err.name !== 'AbortError') addBubble('error', t(err.message));
     history = history.filter((m) => m.role !== 'tool' || history.some((x) => x.tool_calls?.some((c) => c.id === m.tool_call_id)));
+    for (const c of history.flatMap((m) => m.tool_calls ?? [])) if (!history.some((m) => m.tool_call_id === c.id)) history.push({ role: 'tool', tool_call_id: c.id, content: '{"error":"stopped by the user"}' });
   } finally {
     clearInterval(ticker); busy = null; paintInput(); refresh();
   }
@@ -703,7 +710,7 @@ export function initAnalyst() {
   paintWatches();
   onDrawings(paintNotes); paintNotes(drawings());
   refresh().then(() => {
-    if (state?.briefing) setTimeout(() => ask(t('Give me a short briefing: the most important alerts right now, in three sentences.')), 15_000);
+    if (state?.briefing) setTimeout(() => ask(t('Give me a short briefing: the most important alerts right now, in three sentences.'), '', askMode()), 15_000);
   });
   setInterval(() => { if (!document.hidden) paintWatches(); }, 60_000);
 }

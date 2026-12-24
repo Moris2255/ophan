@@ -7,8 +7,9 @@ report('wikipedia', { name: 'Wikipedia', what: 'Background articles for the AI',
 
 const fail = (message, code = 400) => Object.assign(new Error(message), { code });
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const sign = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : null);
 export const unescape = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-  .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m));
+  .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => (e[0] === '#' ? sign(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) ?? m : ENT[e.toLowerCase()] ?? m));
 const tag = (xml, name) => unescape(xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i'))?.[1] ?? '').replace(/<[^>]+>/g, '').trim();
 
 export function parseRss(xml) {
@@ -45,10 +46,15 @@ const privateIp = (ip) => (net.isIPv4(ip)
 export function htmlText(html) {
   const title = unescape(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').trim();
   const body = (html.match(/<article[\s\S]*<\/article>/i)?.[0] ?? html)
-    .replace(/<(script|style|noscript|svg|nav|header|footer|form|aside|title)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(script|style|noscript|svg|nav|header|footer|aside|title)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<\/(p|div|h\d|li|tr|br)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ');
   const text = unescape(body).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length > 30).join('\n');
   return { title, text };
+}
+
+export function decode(raw, type) {
+  const name = /charset=["']?([\w-]+)/i.exec(`${type} ${raw.toString('latin1', 0, 2000)}`)?.[1];
+  try { return new TextDecoder(name).decode(raw); } catch { return new TextDecoder().decode(raw); }
 }
 
 export async function read({ url }) {
@@ -76,7 +82,7 @@ export async function read({ url }) {
   }
   if (!res.ok) throw fail(`page answered HTTP ${res.status}${res.status === 401 || res.status === 403 ? ', it blocks programs: use another source' : ''}`);
   if (!/html|text/.test(res.headers.get('content-type') ?? '')) throw fail('not a text page');
-  const html = (await res.text()).slice(0, 2_000_000);
+  const html = decode(Buffer.from(await res.arrayBuffer()), res.headers.get('content-type')).slice(0, 2_000_000);
   const { title, text } = htmlText(html);
   return { title, url: u.href, text: text.slice(0, 7000) || '(no readable text, maybe the page needs JavaScript)' };
 }

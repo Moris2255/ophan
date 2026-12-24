@@ -12,6 +12,7 @@ async function call(name, body) {
   const r = await fetch(`/api/lock/${name}`, body === undefined ? { headers: { 'X-Setup': setup } }
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Setup': setup }, body: JSON.stringify(body) });
   const d = await r.json();
+  if (r.status === 401 && setup && name !== 'back') location.reload();
   if (!r.ok) throw new Error(d.error);
   return d;
 }

@@ -20,7 +20,7 @@ const { readMemory, writeMemory } = await import('./server/memory.js');
 
 const first = app.requestSingleInstanceLock();
 if (!first) app.quit();
-let win;
+let win, recording = false;
 
 const hooks = {
   open: (target) => (/^https?:\/\//.test(target) ? shell.openExternal(target).then(() => '') : shell.openPath(target)),
@@ -36,6 +36,8 @@ const memoryFile = path.join(app.getPath('userData'), 'speicher.json');
 const fromOphan = (e) => /^http:\/\/127\.0\.0\.1:\d+\//.test(e.senderFrame?.url ?? '');
 ipcMain.on('ophan:memory-read', (e) => { e.returnValue = fromOphan(e) ? readMemory(memoryFile) : null; });
 ipcMain.on('ophan:memory-write', (e, d) => { if (fromOphan(e)) try { writeMemory(memoryFile, d); } catch (err) { note(err); } });
+ipcMain.on('ophan:recording', (e, on) => { if (!fromOphan(e) || !win) return; recording = !!on; win.webContents.setBackgroundThrottling(!recording); });
+const finish = async () => { if (recording) await Promise.race([win.webContents.executeJavaScript('window.ophanSaveAll?.()').catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); };
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(async () => {
@@ -69,19 +71,37 @@ app.whenReady().then(async () => {
   });
   const lockHome = `http://localhost:${port}`;
   win.webContents.on('will-navigate', (e, url) => { const o = new URL(url).origin; if (o !== home && o !== lockHome) { e.preventDefault(); outside(url); } });
-  const lockWin = (why) => {
-    if (!lock.lockNow(why)) return;
+  let locking = false;
+  const lockWin = async (why) => {
+    if (locking) return;
+    locking = true;
+    await finish();
+    locking = false;
+    if (onLockPage() || !lock.lockNow(why)) return;
     win.webContents.executeJavaScript(`localStorage.getItem('ophan.lang')`).catch(() => null)
       .then((v) => { try { return JSON.parse(v) || 'en'; } catch { return 'en'; } })
       .then((lng) => win.loadURL(`${lockHome}/sperre.html?lang=${lng}`));
   };
   const isLockPage = (url) => url.startsWith(lockHome) && !new URL(url).searchParams.get('setup');
   const onLockPage = () => isLockPage(win.webContents.getURL());
+  win.on('close', (e) => {
+    if (!recording) return;
+    e.preventDefault();
+    finish().then(() => { recording = false; if (!win.isDestroyed()) win.close(); });
+  });
+  win.webContents.on('did-navigate', () => { if (!recording) return; recording = false; win.webContents.setBackgroundThrottling(true); });
   win.webContents.on('did-navigate', (_, url) => { if (lock.enabled() && isLockPage(url)) win.webContents.navigationHistory.clear(); });
-  setInterval(() => {
-    const { autoMin } = lock.settings();
-    if (lock.enabled() && autoMin && !onLockPage() && powerMonitor.getSystemIdleTime() >= autoMin * 60) lockWin('auto-locked');
-  }, 20_000).unref();
+  let looked = Date.now(), idleThen = 0;
+  const autoLock = () => {
+    const { autoMin } = lock.settings(), gap = (Date.now() - looked) / 1000, slept = gap > 60 ? idleThen + gap : 0;
+    looked = Date.now(); idleThen = powerMonitor.getSystemIdleTime();
+    const idle = Math.max(idleThen, slept);
+    if (!lock.enabled() || !autoMin || onLockPage() || idle < autoMin * 60) return;
+    if (recording && !slept && idle < autoMin * 60 + 660) return;
+    lockWin('auto-locked');
+  };
+  setInterval(autoLock, 20_000).unref();
+  powerMonitor.on('resume', autoLock);
   powerMonitor.on('lock-screen', () => { if (lock.enabled() && lock.settings().onWinLock && !onLockPage()) lockWin('windows-locked'); });
   win.webContents.session.setPermissionRequestHandler((_, name, done) => done(['fullscreen', 'clipboard-sanitized-write'].includes(name)));
   win.once('ready-to-show', () => { if (!process.env.OPHAN_TEST) win.show(); });

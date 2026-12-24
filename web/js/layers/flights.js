@@ -133,7 +133,8 @@ class Flights extends Layer {
 }
 
 const kinds = (it) => (it.mil && it.kind !== 'Military' ? ['Military', it.kind] : it.kind);
-const band = (it) => (it.ground ? t('On the ground') : it.alt < 3000 ? t('below 3,000 m') : it.alt < 9000 ? '3,000–9,000 m' : t('above 9,000 m'));
+const BANDS = ['On the ground', 'below 3,000 m', '3,000–9,000 m', 'above 9,000 m'], OLD = ['Am Boden', 'unter 3.000 m', '3.000–9.000 m', 'über 9.000 m'];
+const band = (it) => BANDS[it.ground ? 0 : it.alt < 3000 ? 1 : it.alt < 9000 ? 2 : 3];
 export const FLIGHT_FACETS = [
   { id: 'kind', name: t('Kind'), get: kinds, show: t },
   { id: 'airline', name: t('Airline'), get: (it) => it.airline },
@@ -142,7 +143,7 @@ export const FLIGHT_FACETS = [
   { id: 'type', name: t('Type code'), get: (it) => it.type },
   { id: 'country', name: t('Country of registration'), get: (it) => it.country },
   { id: 'category', name: t('Size class'), get: (it) => it.size, show: t },
-  { id: 'altitude', name: t('Altitude'), get: band },
+  { id: 'altitude', name: t('Altitude'), get: band, show: t, old: (list) => list.map((v) => BANDS[OLD.indexOf(v)] ?? v) },
   { id: 'callsign', name: t('Callsign starts with'), get: (it) => (it.cs ? [it.cs.slice(0, 3), it.cs.slice(0, 2)] : []) },
 ];
 

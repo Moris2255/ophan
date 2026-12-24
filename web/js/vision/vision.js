@@ -212,7 +212,7 @@ export function createVision(stage, where = null, { mini = false } = {}) {
   const by = (f) => { const b = el && plain(), r = room(); if (b) zoom(b, r.w / 2, r.h / 2, f); };
   const full = h('button', { type: 'button', class: 'chip', title: t('Show the whole picture'), onclick: () => whole() }, t('Whole picture'));
   const whole = () => { view = START; leaving = false; if (auto) chasing = false; redraw(); };
-  const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); redraw(); } }, t('Upscaler'));
+  const sharpen = h('button', { type: 'button', class: 'chip', onclick: () => { if (upscaler.failed && sharpOn) upscaler.failed = ''; else sharpOn = !sharpOn; store.set('zoom.sharp', sharpOn); redraw(); } }, t('Upscaler'));
   const autoBtn = h('button', { type: 'button', class: 'chip', title: t('Right-click a vehicle and choose Track: the picture zooms in so that all of it stays in view. When it is gone, it zooms out again.'), onclick: () => { auto = !auto; store.set('zoom.auto', auto); goal = 0; fill = FILL; if (auto && picked != null) chasing = true; redraw(); } }, t('Auto zoom'));
   const bar = mini ? null : h('div', { class: 'zoom-bar' }, autoBtn, sharpen, full, small('minus', t('Zoom out'), () => by(1 / 1.5)), small('plus', t('Zoom in'), () => by(1.5)));
   if (bar) stage.append(bar);
@@ -485,7 +485,9 @@ export function createVision(stage, where = null, { mini = false } = {}) {
       const dots = MARKS.map(([c, name]) => { const b = entry('check', '', () => paintCar(d.id, own === c ? null : c), { class: 'cx-dot', title: name, 'aria-label': name, 'aria-pressed': String(own === c) }); b.style.background = c; return b; });
       parts.push(h('div', { class: 'cx-marks' }, h('span', {}, t('Mark')), ...dots));
       if (own) parts.push(entry('x', t('Remove mark'), () => paintCar(d.id, null)));
-      for (const x of menuExtras) if (!x.show || x.show(plainCar(d))) parts.push(entry(x.icon ?? 'puzzle', x.title, () => x.onclick({ camera: where?.id, vehicle: plainCar(d) })));
+      for (const x of menuExtras) try {
+        if (!x.show || x.show(plainCar(d))) parts.push(entry(x.icon ?? 'puzzle', x.title, () => x.onclick({ camera: where?.id, vehicle: plainCar(d) })));
+      } catch (err) { console.error('Add-on menu:', err); }
     } else parts.push(h('div', { class: 'cx-note muted' }, t('Right-click a car or truck to mark or track it')));
     if (picked != null && d?.id !== picked) parts.push(entry('x', t('Stop tracking'), () => choose(null)));
     if (marks.size > 1 || (marks.size && !marks.has(d?.id))) parts.push(entry('trash-2', t('Remove all marks'), () => { marks.clear(); redraw(); }));

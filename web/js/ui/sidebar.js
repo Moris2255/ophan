@@ -3,7 +3,7 @@ import { CONFIG } from '../config.js';
 import { basemap, borders, relief, setBasemap, setBorders } from '../globe.js';
 import { icon } from '../icons.js';
 import { layers } from '../layers/index.js';
-import { names, setNames } from '../layers/layer.js';
+import { fuzzy, names, setNames } from '../layers/layer.js';
 import { ago, api, fmt, h, iconButton, post, store } from '../util.js';
 import { LANGS, lang, setLang, t } from '../i18n.js';
 import { earthRow } from './earth.js';
@@ -151,8 +151,7 @@ function filterBox(l, kids) {
   const add = () => {
     const v = input.value.trim();
     if (!v) return;
-    const known = l.facetValues(pick.value).map(([x]) => x);
-    const hit = known.find((x) => x.toLowerCase() === v.toLowerCase()) ?? known.find((x) => x.toLowerCase().includes(v.toLowerCase())) ?? v;
+    const hit = [fuzzy(l, l.facets.find((f) => f.id === pick.value), v)].flat()[0] ?? v;
     l.setFilter(pick.value, [...(l.filter[pick.value] ?? []), hit]);
     input.value = '';
     paintLayers();
@@ -160,7 +159,8 @@ function filterBox(l, kids) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
   input.addEventListener('change', add);
   input.addEventListener('focus', () => {
-    list.replaceChildren(...l.facetValues(pick.value).slice(0, 300).map(([v, n]) => h('option', { value: v, label: `${fmt(n)}` })));
+    const f = l.facets.find((x) => x.id === pick.value);
+    list.replaceChildren(...l.facetValues(f.id).slice(0, 300).map(([v, n]) => h('option', { value: f.show?.(v) ?? v, label: `${fmt(n)}` })));
   });
   pick.addEventListener('change', () => { store.set(`filter.pick.${l.id}`, pick.value); input.value = ''; });
   kids.append(h('div', { class: 'f-box' }, h('div', { class: 'f-line' }, icon('list', 14), pick, input, list), h('div', { class: 'f-line' }, chips, note)));
@@ -285,7 +285,7 @@ function paintCredits() {
 export const paintLayers = () => { for (const p of rows) p(); dispatchEvent(new Event('ophan:layers')); };
 
 const lockSetup = async () => { const { code } = await post('/api/lock/setup-code'); location.href = `http://localhost:${location.port}/sperre.html?setup=${encodeURIComponent(code)}&lang=${lang}`; };
-const lockNow = () => post('/api/lock/now').then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {});
+const lockNow = () => Promise.resolve(window.ophanSaveAll?.()).then(() => post('/api/lock/now')).then((d) => { location.href = `${d.lockPage}?lang=${lang}`; }).catch(() => {});
 let lockOn = false;
 function lockRow() {
   const state = h('span', { class: 'muted' });
@@ -363,7 +363,7 @@ export function initSidebar() {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'i') return;
     e.preventDefault(); setFold('sidebar', false); document.querySelector('.ai-input')?.focus();
   });
-  const loop = async () => { await refreshStatus(); paintLayers(); paintSources(); };
+  const loop = async () => { await refreshStatus(); if (!menu?.el.matches(':active, :focus-within')) paintLayers(); paintSources(); };
   loop();
   setInterval(() => { if (!document.hidden) loop(); }, 2000);
 }

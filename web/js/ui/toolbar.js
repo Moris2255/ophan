@@ -82,7 +82,7 @@ export function initToolbar() {
   const time = () => {
     const d = new Date();
     $('time').textContent = d.toLocaleTimeString(locale);
-    $('utc').textContent = `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })}, ${d.toISOString().slice(11, 16)} UTC`;
+    $('utc').textContent = `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${d.toISOString().slice(11, 16)} UTC`;
     $('height').textContent = t('Distance {d}', { d: distText(getView().dist) });
   };
   time();

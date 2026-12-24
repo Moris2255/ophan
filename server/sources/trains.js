@@ -36,7 +36,7 @@ export async function gps() {
       }));
     }),
   ]);
-  return { time: Date.now(), list: [...(fi ?? []), ...(us ?? [])] };
+  return { time: Date.now(), list: [...(fi ?? []), ...(us ?? [])].filter((x) => Date.now() - x.t < 3600e3) };
 }
 
 const MODE = {
@@ -72,10 +72,11 @@ export function gaps(str) {
   return far > len * 0.25 || (p.length === 2 && len > 400);
 }
 function encode(points) {
-  let out = '', plat = 0, plon = 0;
-  const put = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+  const out = [];
+  let plat = 0, plon = 0;
+  const put = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out.push((0x20 | (v & 0x1f)) + 63); v >>= 5; } out.push(v + 63); };
   for (const [lat, lon] of points) { const a = Math.round(lat * 1e5), o = Math.round(lon * 1e5); put(a - plat); put(o - plon); plat = a; plon = o; }
-  return out;
+  return Buffer.from(out).toString('latin1');
 }
 export function saneLine(s, g) {
   if (!Number.isFinite(s.from?.lat) || !Number.isFinite(s.to?.lat)) return s.polyline;
@@ -128,7 +129,7 @@ export function joinSegs(segs, g) {
   return out.map(({ pts, ...seg }) => ({ ...seg, line: pts.length > 1 ? encode(pts) : seg.line }));
 }
 
-export function mergeTrips(segments) {
+function tripsOf(segments) {
   const trips = new Map();
   for (const s of segments) {
     const g = MODE[s.mode], trip = s.trips?.[0];
@@ -142,7 +143,13 @@ export function mergeTrips(segments) {
     t.segs.push({ from: s.from.name, to: s.to.name, ...times(s, g, lineLength(line)), sArr: Date.parse(s.scheduledArrival), line, ...(gaps(line) && { rough: true }) });
   }
   for (const t of trips.values()) { t.segs.sort((a, b) => a.dep - b.dep); t.segs = joinSegs(t.segs, t.g); }
-  return fixModes([...trips.values()]);
+  return [...trips.values()];
+}
+export const mergeTrips = (segments) => fixModes(tripsOf(segments));
+export async function mergeSoon(segments) {
+  const by = [...Map.groupBy(segments, (s) => s.trips?.[0]?.tripId).values()], out = [];
+  for (let i = 0; i < by.length; i += 100) { out.push(...tripsOf(by.slice(i, i + 100).flat())); await new Promise((r) => setImmediate(r)); }
+  return fixModes(out);
 }
 
 export function fixModes(list) {
@@ -163,6 +170,15 @@ export function fixModes(list) {
 }
 
 const WORLD = { ttl: 8 * 60e3, ahead: 17 * 60e3 };
+const CUT = 10;
+export async function pieces(b, load, depth = 0) {
+  try { return await load(b); } catch (err) {
+    if (err.message !== 'HTTP 422' || depth > 2) throw err;
+    const mid = b[1] < CUT && b[3] > CUT ? CUT : (b[1] + b[3]) / 2, seen = new Set();
+    const both = [...await pieces([b[0], b[1], b[2], mid], load, depth + 1), ...await pieces([b[0], mid, b[2], b[3]], load, depth + 1)];
+    return both.filter((s) => { const k = `${s.trips?.[0]?.tripId} ${s.departure} ${s.from?.name}`; return !seen.has(k) && seen.add(k); });
+  }
+}
 const LEVELS = { far: [6, 5], mid: [8, 2], near: [11, 0.5] };
 
 export async function view({ w, s, e, n, level }) {
@@ -179,8 +195,8 @@ export async function view({ w, s, e, n, level }) {
   const ttl = world ? WORLD.ttl : 3 * 60e3;
   const list = await tracked('transitous', `trains-${zoom}-${b.join('_')}`, ttl, async () => {
     const iso = (ms) => new Date(Date.now() + ms).toISOString().slice(0, 19) + 'Z';
-    const q = `min=${b[0]},${b[1]}&max=${b[2]},${b[3]}&zoom=${zoom}&startTime=${iso(-60e3)}&endTime=${iso(world ? WORLD.ahead : ttl + 60e3)}`;
-    return mergeTrips(await get(`https://api.transitous.org/api/v1/map/trips?${q}`, { timeout: 45000 }));
+    const span = `zoom=${zoom}&startTime=${iso(-60e3)}&endTime=${iso(world ? WORLD.ahead : ttl + 60e3)}`;
+    return mergeSoon(await pieces(b, (p) => get(`https://api.transitous.org/api/v1/map/trips?min=${p[0]},${p[1]}&max=${p[2]},${p[3]}&${span}`, { timeout: 45000 })));
   });
   if (!list) throw new Error('Transitous unreachable');
   return { time: Date.now(), list };

@@ -33,7 +33,7 @@ function openPlace(p) {
   if (p.extent) {
     const [w, n, e, s] = p.extent;
     const size = distance(s, w, n, e);
-    if (size > 500 && size < 8_000_000) { flyTo((s + n) / 2, (w + (e < w ? e + 360 : e)) / 2, Math.max(1500, size * 1.1)); return; }
+    if (size > 500) { flyTo((s + n) / 2, e - w > 180 ? p.lon : (w + (e < w ? e + 360 : e)) / 2, Math.max(1500, Math.min(size, 8_000_000) * 1.1)); return; }
   }
   flyTo(p.lat, p.lon, 8000);
 }

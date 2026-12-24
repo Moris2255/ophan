@@ -37,7 +37,7 @@ async function video(cam) {
 
 async function frame(cam) {
   const it = given(cam);
-  if (it.lookup && !it.images.length) await cameras.load(it);
+  if (it.lookup) await cameras.load(it).catch(() => {});
   const pic = it.images.find((i) => i.kind !== 'embed' && /^https:/.test(i.url));
   const canvas = document.createElement('canvas');
   const paint = (src, w, hh) => { canvas.width = w; canvas.height = hh; canvas.getContext('2d').drawImage(src, 0, 0, w, hh); return canvas; };

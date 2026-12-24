@@ -27,7 +27,7 @@ class ProgramLayer extends Layer {
   start() {
     this.reload = poll(this, (this.options.every ?? 3600) * 1000, async () => {
       const ids = new Set(), [first] = this.groups.keys();
-      for (const p of (await this.options.load()) ?? []) {
+      for (const { pos, mark, err, seen, gone, behind, up, ...p } of (await this.options.load()) ?? []) {
         const lat = Number(p.lat), lon = Number(p.lon);
         if (p.id == null || p.lat == null || p.lon == null || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) continue;
         ids.add(p.id);
@@ -39,7 +39,7 @@ class ProgramLayer extends Layer {
       this.dirty = true;
     });
   }
-  positionAt(it) { return C.Cartesian3.fromDegrees(it.lon, it.lat, it.alt ?? 0); }
+  positionAt(it) { return C.Cartesian3.fromDegrees(it.lon, it.lat, Number(it.alt) || 0); }
   details(it) {
     return {
       title: it.name, subtitle: this.name, link: it.link, rows: [],
@@ -64,6 +64,7 @@ function toolkit(p, undo) {
     layers.push(layer);
     const row = addLayerRow(layer, $('own-list')), remove = () => removeLayer(layer, row);
     undo.push(remove);
+    if (!layers.includes(layer)) return { layer, reload() {}, remove };
     layer.refresh();
     layer.start();
     return { layer, reload: () => layer.reload?.(), remove };
@@ -138,7 +139,9 @@ function stop(id) {
   const r = running.get(id);
   if (!r) return;
   running.delete(id);
-  for (const fn of r.undo.reverse()) try { fn(); } catch (err) { console.error(`Program ${id}:`, err); }
+  const back = (fn) => { try { fn(); } catch (err) { console.error(`Program ${id}:`, err); } };
+  r.undo.reverse().forEach(back);
+  r.undo.push = back;
 }
 
 async function run(p) {

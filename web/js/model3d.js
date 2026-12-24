@@ -15,19 +15,20 @@ export function kind(it) {
   return 'airliner';
 }
 
-let model = null, of = null, roll = 0, last = null;
+let model = null, turn = 0, of = null, roll = 0, last = null;
 const hpr = new C.HeadingPitchRoll(), m4 = new C.Matrix4();
 
 export async function showModel(it) {
   hideModel();
+  const mine = ++turn;
   of = it; roll = 0; last = { trk: it.trk, t: it.t };
   for (let i = 0; i < 20 && !it.type && !it.cat && !it.info; i++) await new Promise((r) => setTimeout(r, 200));
-  if (of !== it) return;
+  if (of !== it || mine !== turn) return;
   const k = kind(it);
   const m = await C.Model.fromGltfAsync({
     show: false, url: `/models/${k}.glb`, forwardAxis: C.Axis.X, upAxis: C.Axis.Y, minimumPixelSize: k === 'airliner' ? 56 : 44, maximumScale: 4000, modelMatrix: C.Matrix4.IDENTITY.clone(),
   });
-  if (of !== it) { m.destroy(); return; }
+  if (of !== it || mine !== turn) { m.destroy(); return; }
   m.readyEvent.addEventListener(() => m.activeAnimations.addAll({ loop: C.ModelAnimationLoop.REPEAT, animationTime: (d) => (Date.now() / 1000) / d }));
   model = scene.primitives.add(m);
   model.kind = k;

@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { flyTo, release, track, viewpoint } from './control.js';
+import { flyTo, release, track, tracking, viewpoint } from './control.js';
 import { relief, render, scene, viewer } from './globe.js';
 import { overGround } from './relief.js';
 import { ring } from './symbols.js';
@@ -121,6 +121,7 @@ let lastLines = 0, lastDraw = 0;
 export function tickSelection(now, view) {
   const { layer, it } = selection;
   if (!it) return false;
+  if (followed && !tracking()) { hideModel(); followed = back = null; changed(); }
   if (it.gone || !layer.visible(it)) { clear(); return true; }
   if (layer.moves && view.dist < 3_000_000) layer.place(it, now);
   const model = followed === it && it.mark && moveModel(it, now);

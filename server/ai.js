@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DATA_DIR, settings, saveSettings } from './util.js';
+import { DATA_DIR, moveSoon, settings, saveSettings } from './util.js';
 
 const KI = path.join(DATA_DIR, 'ki'), MEMO = path.join(KI, 'gelesen');
 export const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1';
@@ -46,7 +46,7 @@ export async function install(kind) {
       fs.rmSync(zip);
     }
     if (!fs.existsSync(path.join(tmp, 'llama-server.exe'))) throw new Error('llama-server.exe missing in the download');
-    fs.renameSync(tmp, dir);
+    await moveSoon(tmp, dir);
   })().catch((err) => { job.error = err.message; }).finally(() => { job.kind = null; });
   return state();
 }
@@ -97,7 +97,7 @@ export function getModel(id) {
         await pipeline(Readable.fromWeb(res.body.pipeThrough(count)), fs.createWriteStream(part, { flags: 'a' }));
       }
       if (hash.digest('hex') !== sha) { fs.rmSync(part, { force: true }); throw new Error('download damaged (checksum)'); }
-      fs.renameSync(part, path.join(dir, name));
+      await moveSoon(part, path.join(dir, name));
     }
     found = null;
     if (!settings.aiEngineModel) saveSettings({ aiEngineModel: path.join(dir, m.files[0][0]) });

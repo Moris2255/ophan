@@ -11,6 +11,7 @@ class Launches extends Layer {
       const d = await api('/api/launches'), ids = new Set();
       for (const l of d.list) { ids.add(l.id); this.put(l.id, l); }
       for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
+      this.dirty = true;
     });
   }
   next(n) {

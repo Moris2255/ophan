@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { relief, render, viewer } from '../globe.js';
 import { flyTo } from '../control.js';
 import { icon } from '../icons.js';
@@ -62,8 +63,8 @@ let pin = null;
 function showPin(a) {
   const color = C.Color.fromCssColorString(levelColor(a.level));
   pin ??= viewer.entities.add({
-    point: { pixelSize: new C.CallbackProperty(() => 10 + 6 * Math.abs(Math.sin(performance.now() / 300)), false), outlineWidth: 2, outlineColor: C.Color.WHITE, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-    label: { font: '600 13px "Noto Sans Variable", sans-serif', style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, outlineColor: C.Color.BLACK, pixelOffset: new C.Cartesian2(0, -24), disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    point: { pixelSize: new C.CallbackProperty(() => 10 + 6 * Math.abs(Math.sin(performance.now() / 300)), false), outlineWidth: 2, outlineColor: C.Color.WHITE, disableDepthTestDistance: CONFIG.inFront },
+    label: { font: '600 13px "Noto Sans Variable", sans-serif', style: C.LabelStyle.FILL_AND_OUTLINE, outlineWidth: 4, outlineColor: C.Color.BLACK, pixelOffset: new C.Cartesian2(0, -24), disableDepthTestDistance: CONFIG.inFront },
   });
   pin.position = C.Cartesian3.fromDegrees(a.lon, a.lat);
   pin.point.heightReference = pin.label.heightReference = relief.on ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE;
@@ -103,7 +104,7 @@ export async function open(a) {
 
 function row(a, onclick) {
   const d = describe(a);
-  return h('div', { class: `alert-row lvl-${a.level}`, role: 'button', tabindex: 0, onclick, onkeydown: (e) => e.key === 'Enter' && onclick() },
+  return h('div', { class: `alert-row lvl-${a.level}`, role: 'button', tabindex: 0, onclick, onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && onclick() },
     h('span', { class: 'alert-icon' }, icon(ICON[a.kind], 16)),
     h('div', { class: 'alert-text' },
       h('div', { class: 'alert-title' }, h('strong', {}, d.title), h('span', { class: 'muted' }, ago(a.t))),

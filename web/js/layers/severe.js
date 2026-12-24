@@ -3,12 +3,15 @@ import { render, scene, viewer } from '../globe.js';
 import { overGround } from '../relief.js';
 import { tile } from '../symbols.js';
 import { ago, api, clock, coord } from '../util.js';
+import { whenText } from '../when.js';
 import { Layer, poll } from './layer.js';
 import { onSelection, selection } from '../selection.js';
 import { t } from '../i18n.js';
 
 const C = window.Cesium;
 export const SEVERITY = { Extreme: '#C03BE8', Severe: '#E5484D', Moderate: '#F59E2B', Minor: '#E8D44D', Unknown: '#9AA4B2' };
+
+const stamp = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? clock(ms) : whenText(ms, 'time'));
 
 class Severe extends Layer {
   start() {
@@ -20,6 +23,7 @@ class Severe extends Layer {
       if (!d.more) for (const id of [...this.items.keys()]) if (!ids.has(id)) this.remove(id);
       clearTimeout(this.again);
       if (d.more) this.again = setTimeout(load, 4000);
+      this.dirty = true;
       this.drawAreas();
     });
     poll(this, 10 * 60e3, () => this.radar());
@@ -73,8 +77,8 @@ class Severe extends Layer {
       title: it.title, subtitle: [t(it.sev), it.area].filter(Boolean).join(' · '),
       head: [
         [t('Severity'), t(it.sev)],
-        [t('From'), it.from ? `${clock(it.from)} (${ago(it.from)})` : null],
-        [t('Until'), it.to ? clock(it.to) : null],
+        [t('From'), it.from ? (it.from > Date.now() ? stamp(it.from) : `${stamp(it.from)} (${ago(it.from)})`) : null],
+        [t('Until'), it.to ? stamp(it.to) : null],
         [t('Issued by'), it.by],
         [t('Location'), coord(it.lat, it.lon)],
       ],

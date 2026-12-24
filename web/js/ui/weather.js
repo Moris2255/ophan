@@ -124,7 +124,7 @@ function initSection() {
     const p = where(layer, it);
     if (!p) { sec.hidden = true; return; }
     const sameItem = last && last.it === it;
-    if (!force && sameItem && distance(last.lat, last.lon, p.lat, p.lon) < 20_000 && Date.now() - last.t < 10 * 60e3) return;
+    if (!force && sameItem && (Date.now() - last.asked < 60e3 || (distance(last.lat, last.lon, p.lat, p.lon) < 20_000 && Date.now() - last.t < 10 * 60e3))) return;
     if (!sameItem) { box.replaceChildren(); note.textContent = t('Loading weather …'); }
     sec.hidden = false;
     busy = true;
@@ -133,9 +133,9 @@ function initSection() {
       if (selection.it !== it) return;
       list(box, w);
       note.textContent = layer.id === 'satellites' || (layer.id === 'flights' && !it.ground) ? t('On the ground below') : '';
-      last = { it, lat: p.lat, lon: p.lon, t: Date.now() };
+      last = { it, lat: p.lat, lon: p.lon, t: Date.now(), asked: Date.now() };
     } catch (e) {
-      if (selection.it === it) { note.textContent = t('No weather right now ({e})', { e: e.message }); last = { it, lat: p.lat, lon: p.lon, t: Date.now() - 9 * 60e3 }; }
+      if (selection.it === it) { note.textContent = t('No weather right now ({e})', { e: e.message }); last = { it, lat: p.lat, lon: p.lon, t: Date.now() - 9 * 60e3, asked: Date.now() }; }
     } finally { busy = false; }
   };
   onSelection(() => { last = null; update(true); });

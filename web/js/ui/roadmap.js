@@ -61,9 +61,15 @@ export function createRoadMap(list, { others, pick } = {}) {
     let im = tiles.get(k);
     if (!im) {
       im = new Image();
+      let misses = 0;
+      const src = CONFIG.basemaps.satellite.url.replace('{s}', 'services').replace('{z}', z).replace('{x}', x).replace('{y}', y) + '?blankTile=false', mine = im;
       im.onload = () => draw();
-      im.onerror = () => { im.gap = true; draw(); };
-      im.src = CONFIG.basemaps.satellite.url.replace('{s}', 'services').replace('{z}', z).replace('{x}', x).replace('{y}', y) + '?blankTile=false';
+      im.onerror = () => {
+        mine.gap = true;
+        draw();
+        if (misses < 2) setTimeout(() => { if (!stopped && tiles.get(k) === mine) mine.src = src; }, 20_000 * 3 ** misses++);
+      };
+      im.src = src;
       tiles.set(k, im);
       if (tiles.size > 300) tiles.delete(tiles.keys().next().value);
     }

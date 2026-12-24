@@ -161,17 +161,17 @@ export function plans({ dates, facts, more }, now) {
 }
 const ask = async (query) => (await get(`https://query.wikidata.org/sparql?query=${encodeURIComponent(query)}`, { timeout: 45000, headers: { Accept: 'application/sparql-results+json' } })).results.bindings;
 const stamp = (ms) => `"${dayOf(ms)}T00:00:00Z"^^xsd:dateTime`;
-const between = (p, a, b) => `?e wdt:${p} ?from . hint:Prior hint:rangeSafe true . FILTER(?from >= ${stamp(a)} && ?from < ${stamp(b)})`;
+const between = (p, a, b) => `?e wdt:${p} ?from . hint:Prior hint:rangeSafe true . FILTER(?from >= ${stamp(a)} && ?from < ${stamp(b)}) ?e p:${p}/psv:${p} [ wikibase:timeValue ?from ; wikibase:timePrecision 11 ] .`;
 const known = 'wikibase:sitelinks ?links . FILTER(?links >= 2)';
 const values = (list) => `VALUES ?e { ${list.map((q) => `wd:${q}`).join(' ')} }`;
 const branch = (prop, k) => `{ ?e ${prop} ?v . BIND("${k}" AS ?k) }`;
 const labels = '{ ?e rdfs:label ?v . FILTER(LANG(?v) IN ("en","de")) BIND(LANG(?v) AS ?k) }';
 const article = (l) => `{ ?v schema:about ?e ; schema:isPartOf <https://${l}.wikipedia.org/> . BIND("w${l}" AS ?k) }`;
 async function planned() {
-  const e = await cached('events-plans', 6 * 3600e3, async () => {
+  const e = await cached('events-plans-2', 6 * 3600e3, async () => {
     const now = Date.now();
-    const a = await ask(`SELECT ?e ?from ?links WHERE { ${between('P585', now - 2 * DAY, now + 9 * DAY)} ?e ${known} } LIMIT 600`);
-    const b = await ask(`SELECT ?e ?from ?to ?links WHERE { ${between('P580', now - 60 * DAY, now + 9 * DAY)} ?e wdt:P582 ?to . FILTER(?to >= ${stamp(now - DAY)}) ?e ${known} } LIMIT 600`);
+    const a = await ask(`SELECT DISTINCT ?e ?from ?links WHERE { ${between('P585', now - 2 * DAY, now + 9 * DAY)} ?e ${known} } LIMIT 600`);
+    const b = await ask(`SELECT DISTINCT ?e ?from ?to ?links WHERE { ${between('P580', now - 60 * DAY, now + 9 * DAY)} ?e wdt:P582 ?to . FILTER(?to >= ${stamp(now - DAY)}) ?e ${known} } LIMIT 600`);
     const dates = [...b, ...a], ids = [...new Set(dates.map((x) => id(x.e)))].filter((x) => /^Q\d+$/.test(x)).slice(0, 400);
     if (!ids.length) throw new Error('empty list');
     const facts = [], more = [];

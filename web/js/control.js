@@ -165,6 +165,7 @@ export function zoom(factor) {
   wheel = clamp(wheel + Math.log(factor), -3, 3);
   go();
 }
+export const tracking = () => !!target;
 export const viewpoint = () => ({ ...s, alt: 0 });
 
 export function track(where, range, { heading = 0, pitch = -60 } = {}) {

@@ -10,11 +10,17 @@ const tmp = new C.Cartesian3();
 export const names = { mode: store.get('names', 'near') };
 export function setNames(mode) { names.mode = mode; store.set('names', mode); }
 
+export const namesOf = (f, x) => [x, f.show?.(x), ...(f.also?.(x) ?? [])].filter(Boolean).map(String);
+export function fuzzy(l, f, v) {
+  const all = l.facetValues(f.id).map(([x]) => x), low = String(v).toLowerCase(), said = (x) => namesOf(f, x).map((n) => n.toLowerCase());
+  return all.find((x) => x === v) ?? all.find((x) => said(x).includes(low)) ?? all.filter((x) => said(x).some((n) => (n.length > 3 || !f.also) && n.includes(low)));
+}
+
 export class Layer {
   constructor({ id, name, short = name, icon, groups, sources, size = 20, labelDistance = 0, focus = 30_000, moves = true, farScale = 0.34, farAt = 14_000_000, facets = [], filter = {}, quick = null }) {
     Object.assign(this, { id, name, short, icon, sources, size, labelDistance, focus, moves, farScale, farAt, facets, quick });
     const saved = store.get(`layer.${id}`, {});
-    this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(v)]));
+    this.filter = Object.fromEntries(Object.entries(saved.filter ?? filter).filter(([k]) => facets.some((f) => f.id === k)).map(([k, v]) => [k, new Set(facets.find((f) => f.id === k).old?.(v) ?? v)]));
     this.on = saved.on ?? CONFIG.layersOn[id] ?? true;
     this.groups = new Map(groups.map((g) => [g.id, { on: true, ...g, ...(g.id in (saved.groups ?? {}) && { on: saved.groups[g.id] }), count: 0 }]));
     this.items = new Map();

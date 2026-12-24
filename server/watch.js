@@ -74,7 +74,7 @@ export function matchAircraft(rule, a) {
 }
 
 async function checkAircraft(rule, now) {
-  const { list: planes } = await near(rule.area.lat, rule.area.lon, rule.area.km / 1.852);
+  const { list: planes } = await near(rule.area.lat, rule.area.lon, rule.area.km / 1.852 + 4.5);
   const hits = [];
   for (const a of planes) {
     if (!matchAircraft(rule, a)) continue;

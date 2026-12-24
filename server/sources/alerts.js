@@ -1,4 +1,4 @@
-import { cached, get, report } from '../util.js';
+import { cached, failed, get, report } from '../util.js';
 import { visit } from '../seen.js';
 import * as watch from '../watch.js';
 import { turn } from './flights.js';
@@ -23,13 +23,14 @@ export function squawkAlerts(list, now = Date.now()) {
   });
 }
 
+let spareAt = 0;
 async function squawks() {
   const e = await cached('alerts-squawk', 60e3, async () => {
-    const all = [];
+    const all = [], spare = Date.now() - spareAt > 10 * 60e3;
     for (const code of Object.keys(SQUAWKS)) {
       let d = null;
       for (const url of [`https://opendata.adsb.fi/api/v2/sqk/${code}`, `https://api.adsb.lol/v2/sqk/${code}`]) {
-        if (url.includes('adsb.fi')) await turn();
+        if (url.includes('adsb.fi')) await turn(); else if (spare) spareAt = Date.now(); else continue;
         try { d = await get(url, { timeout: 10000 }); if (d?.ac) break; } catch {}
       }
       if (!d?.ac) throw new Error('no response');
@@ -37,7 +38,7 @@ async function squawks() {
       await sleep(1100);
     }
     return squawkAlerts(all);
-  }, { retry: 60e3 });
+  }, { retry: 60e3 }).catch(failed('squawk'));
   report('squawk', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
@@ -51,7 +52,7 @@ export function quakeAlerts(d, min = 5) {
 }
 
 async function quakes() {
-  const e = await cached('alerts-quakes', 5 * 60e3, async () => quakeAlerts(await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'), 4.5), { retry: 60e3 });
+  const e = await cached('alerts-quakes', 5 * 60e3, async () => quakeAlerts(await get('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'), 4.5), { retry: 60e3 }).catch(failed('usgs'));
   report('usgs', { ok: !e.error, last: e.time, count: e.value.filter((q) => q.mag >= 5).length, error: e.error?.message ?? null });
   return e.value ?? [];
 }
@@ -71,7 +72,7 @@ export function disasterAlerts(d, now = Date.now()) {
 
 async function disasters() {
   const e = await cached('alerts-gdacs', 30 * 60e3, async () => disasterAlerts(
-    await get('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC;FL;VO;WF&alertlevel=Orange;Red', { timeout: 30000 })), { disk: true, retry: 5 * 60e3 });
+    await get('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC;FL;VO;WF&alertlevel=Orange;Red', { timeout: 30000 })), { disk: true, retry: 5 * 60e3 }).catch(failed('gdacs'));
   report('gdacs', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }

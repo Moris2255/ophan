@@ -37,11 +37,11 @@ export function createMedia(m) {
   const el = h('div', { class: 'media' }, h('div', { class: 'stage-wrap' }, stage, big), views.length > 1 && tabs, note);
   const cap = m.analyse && !m.mini ? createCapture(m, stage) : null;
   if (cap) el.querySelector('.stage-wrap').append(cap.el);
-  let timer = null, hls = null, hear = null, current = 0, watch = null, again = null, tries = 0;
+  let timer = null, hls = null, hear = null, current = 0, watch = null, again = null, back = null, tries = 0, gone = false;
   const put = (node, given) => { stage.replaceChildren(node); vision?.watch(node.matches('img, video') ? node : null, given); };
 
   function halt() {
-    clearInterval(timer); clearInterval(watch); clearTimeout(again);
+    clearInterval(timer); clearInterval(watch); clearTimeout(again); clearTimeout(back);
     hls?.destroy();
     hls = null;
     stage.querySelector('video')?.pause();
@@ -55,15 +55,18 @@ export function createMedia(m) {
     hls = null;
   }
   function fail(v) {
+    if (gone) return;
     const i = views.indexOf(v);
     if (v.kind === 'stream' && tries < 3) { tries++; halt(); note.textContent = t('Reconnecting…'); again = setTimeout(() => show(i, true), 2500 * tries); return; }
+    halt();
     put(h('div', { class: 'empty' }, v.kind === 'image' ? t('No image available right now') : t('Video is not playing right now')));
     const next = views.findIndex((x) => x.kind === 'image');
     if (v.kind !== 'image' && next >= 0) show(next);
     if (v.kind === 'stream' && next < 0) note.textContent = t('Trying again shortly');
-    if (v.kind === 'stream') { const retry = setTimeout(() => { if (current === next || next < 0) show(i, true); }, 45000); again = retry; }
+    if (v.kind === 'stream') back = setTimeout(() => { if (current === next || next < 0) show(i, true); }, 45000);
   }
   async function show(i, auto = false) {
+    if (gone) return;
     halt();
     if (!auto) tries = 0;
     current = i;
@@ -81,7 +84,7 @@ export function createMedia(m) {
         if (m.lookup) {
           const now = await api(`/api/cameras/lookup?id=${m.id}`).catch(() => null);
           v.url = now?.images.find((x) => x.label === v.label && x.kind !== 'embed')?.url ?? v.url;
-          if (current !== i) return;
+          if (gone || current !== i) return;
         }
         img.src = via(m, m.refresh ? fresh(v.url) : v.url);
       };
@@ -101,7 +104,7 @@ export function createMedia(m) {
     if (had) hls = had.hls;
     else {
       const { default: Hls } = m.feed === 'mjpeg' ? { default: Mjpeg } : await import('/vendor/hls/hls.light.min.mjs');
-      if (current !== i || !stage.contains(video)) return;
+      if (gone || current !== i || !stage.contains(video)) return;
       hls = new Hls({ maxBufferLength: 15 });
     }
     hear = (_, d) => { if (d.fatal) { console.warn('Live video:', d.details, d.response?.code ?? ''); hls?.destroy(); hls = null; if (d.response?.code === 404) tries = 3; fail(v); } };
@@ -164,7 +167,7 @@ export function createMedia(m) {
   };
   async function side(slots) {
     const list = await m.side().catch(() => []);
-    if (!dlg) return;
+    if (!dlg?.contains(slots[0])) return;
     slots.forEach((slot, i) => {
       const n = list[i];
       if (!n) { slot.append(h('div', { class: 'lb-none muted' }, list.some(Boolean) ? t('No other camera on this side') : i ? '' : t('No other camera nearby'))); return; }
@@ -181,5 +184,5 @@ export function createMedia(m) {
 
   views.forEach((v, i) => tabs.append(h('button', { type: 'button', class: 'chip', onclick: () => show(i) }, t(v.label))));
   if (m.mini) { el.classList.add('mini'); show(Math.max(0, views.findIndex((v) => v.kind !== 'embed'))); } else show(0);
-  return { el, enlarge, shrink, vision, stop() { cap?.stop(); handOver(); shrink(); halt(); vision?.destroy(); } };
+  return { el, enlarge, shrink, vision, stop() { cap?.stop(); handOver(); shrink(); halt(); gone = true; vision?.destroy(); } };
 }

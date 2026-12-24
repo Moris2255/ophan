@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { cached, DATA_DIR, get, report } from '../util.js';
+import { cached, DATA_DIR, failed, get, report } from '../util.js';
 
 report('nws', { name: 'US National Weather Service', what: 'Official weather warnings in the USA', every: 'every 5 min', link: 'https://www.weather.gov/alerts' });
 report('spc', { name: 'NOAA Storm Prediction Center', what: 'Reported tornadoes today and yesterday', every: 'every 10 min', link: 'https://www.spc.noaa.gov/climo/reports/' });
@@ -51,9 +51,10 @@ async function zoneShapes(urls, budget) {
   if (!zoneStore) { try { zoneStore = JSON.parse(fs.readFileSync(ZONE_FILE, 'utf8')); } catch { zoneStore = {}; } }
   const missing = [...new Set(urls)].filter((u) => !(u in zoneStore) && !(Date.now() - failedZones.get(u) < ZONE_RETRY) && /^https:\/\/api\.weather\.gov\/zones\//.test(u))
     .sort((a, b) => (failedZones.get(a) ?? 0) - (failedZones.get(b) ?? 0)).slice(0, budget);
-  for (let i = 0; i < missing.length; i += 4) {
+  for (let i = 0, got = 1; got && i < missing.length; i += 4) {
+    got = 0;
     await Promise.all(missing.slice(i, i + 4).map(async (u) => {
-      try { const z = await get(u, { timeout: 15000, headers: { Accept: 'application/geo+json' } }); zoneStore[u] = rings(z.geometry, 60); } catch { failedZones.set(u, Date.now()); }
+      try { const z = await get(u, { timeout: 15000, headers: { Accept: 'application/geo+json' } }); zoneStore[u] = rings(z.geometry, 60); got++; } catch { failedZones.set(u, Date.now()); }
     }));
   }
   if (missing.length) fs.writeFileSync(ZONE_FILE, JSON.stringify(zoneStore));
@@ -79,22 +80,22 @@ async function nws() {
   const e = await cached('severe-nws', 5 * 60e3, async () => {
     const d = await get('https://api.weather.gov/alerts/active?status=actual&message_type=alert,update', { timeout: 45000, headers: { Accept: 'application/geo+json' } });
     const need = (d.features ?? []).filter((f) => !f.geometry).sort((a, b) => (b.properties.severity === 'Extreme') - (a.properties.severity === 'Extreme') || (b.properties.severity === 'Severe') - (a.properties.severity === 'Severe'));
-    const shapes = await zoneShapes(need.flatMap((f) => f.properties.affectedZones ?? []), 80);
+    const shapes = await zoneShapes(need.flatMap((f) => f.properties.affectedZones ?? []), 400);
     return nwsAlerts(d, shapes);
-  }, { retry: 2 * 60e3 });
+  }, { retry: 2 * 60e3 }).catch(failed('nws'));
   report('nws', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
 
-export function spcTornadoes(csv, day) {
-  const out = [];
+export function spcTornadoes(csv, day, now = Date.now()) {
+  const out = [], noon = Math.floor((now - 12 * 3600e3) / 864e5) * 864e5 - (day === 'today' ? 0 : 864e5);
   for (const line of csv.split(/\r?\n/).slice(1)) {
     const m = /^(\d{4}),([^,]*),(.*?),([^,]*),([A-Z]{2}),(-?[\d.]+),(-?[\d.]+),(.*)$/.exec(line.trim());
     if (!m) continue;
-    const [, time, scale, place, county, state, lat, lon, note] = m;
+    const [, time, scale, place, county, state, lat, lon, note] = m, hour = +time.slice(0, 2);
     out.push({
       id: `spc-${day}-${time}-${lat}-${lon}`, g: 'tornado', sev: /EF?[3-5]/i.test(scale) ? 'Extreme' : 'Severe', title: `Tornado reported${scale && scale !== 'UNK' ? ` (${scale})` : ''}`,
-      area: `${place}, ${county} County, ${state}`, head: `${day === 'today' ? 'Today' : 'Yesterday'} ${time.slice(0, 2)}:${time.slice(2)} UTC`,
+      area: `${place}, ${county} County, ${state}`, from: noon + (hour < 12 ? 864e5 : 0) + hour * 3600e3 + time.slice(2) * 60e3,
       text: note.replace(/^"|"$/g, '').slice(0, 800), country: 'USA', src: 'SPC storm reports', by: 'NOAA Storm Prediction Center',
       link: `https://www.spc.noaa.gov/climo/reports/${day}.html`, lat: +lat, lon: +lon, poly: [], report: true,
     });
@@ -105,7 +106,7 @@ async function spc() {
   const e = await cached('severe-spc', 10 * 60e3, async () => {
     const [a, b] = await Promise.all(['today', 'yesterday'].map((d) => get(`https://www.spc.noaa.gov/climo/reports/${d}_filtered_torn.csv`, { type: 'text', timeout: 20000 }).then((x) => spcTornadoes(x, d))));
     return [...a, ...b];
-  }, { retry: 5 * 60e3 });
+  }, { retry: 5 * 60e3 }).catch(failed('spc'));
   report('spc', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
@@ -120,7 +121,7 @@ export function nhcStorms(d) {
   })).filter((s) => Number.isFinite(s.lat));
 }
 async function nhc() {
-  const e = await cached('severe-nhc', 15 * 60e3, async () => nhcStorms(await get('https://www.nhc.noaa.gov/CurrentStorms.json', { timeout: 20000 })), { retry: 5 * 60e3 });
+  const e = await cached('severe-nhc', 15 * 60e3, async () => nhcStorms(await get('https://www.nhc.noaa.gov/CurrentStorms.json', { timeout: 20000 })), { retry: 5 * 60e3 }).catch(failed('nhc'));
   report('nhc', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
@@ -145,7 +146,7 @@ async function gdacs() {
       get(`${base}?eventlist=TC;FL;VO&alertlevel=Green&fromdate=${day(3)}&todate=${day(-1)}`, { timeout: 30000 }).catch(() => ({ features: [] })),
     ]);
     return gdacsEvents({ features: [...(big.features ?? []), ...(small.features ?? [])] });
-  }, { disk: true, retry: 5 * 60e3 });
+  }, { disk: true, retry: 5 * 60e3 }).catch(failed('gdacs-map'));
   report('gdacs-map', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
@@ -155,7 +156,7 @@ export function dwdWarnings(d) {
   return (d.features ?? []).map(({ id, geometry, properties: p }) => {
     const poly = rings(geometry, 80), c = center(poly);
     return c && {
-      id: `dwd-${p.IDENTIFIER?.split('.').slice(-2, -1)[0] ?? id}`, g: DWD_KIND[p.EC_GROUP?.split(';')[0]] ?? kindOf(p.EVENT || ''), sev: sev(p.SEVERITY),
+      id: `dwd-${p.IDENTIFIER?.split('.').slice(-2, -1)[0] ?? id}-${c.lat}-${c.lon}`, g: DWD_KIND[p.EC_GROUP?.split(';')[0]] ?? kindOf(p.EVENT || ''), sev: sev(p.SEVERITY),
       title: p.HEADLINE?.replace(/^Amtliche (UNWETTER)?WARNUNG vor /i, '') || p.EVENT, area: p.AREADESC || 'Germany', head: p.HEADLINE, text: (p.DESCRIPTION || '').slice(0, 1200), todo: (p.INSTRUCTION || '').slice(0, 600),
       from: Date.parse(p.ONSET), to: Date.parse(p.EXPIRES), src: 'DWD', by: 'Deutscher Wetterdienst', country: 'Germany', link: 'https://www.dwd.de/warnungen', ...c, poly,
     };
@@ -167,7 +168,7 @@ async function dwd() {
     let text = buf.toString('utf8');
     if (text.includes('\uFFFD')) text = buf.toString('latin1');
     return dwdWarnings(JSON.parse(text));
-  }, { retry: 2 * 60e3 });
+  }, { retry: 2 * 60e3 }).catch(failed('dwd'));
   report('dwd', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }
@@ -181,8 +182,8 @@ export function tfrAreas(list, shapes) {
     const poly = rings(f.geometry, 100), c = center(poly);
     if (!c) continue;
     out.push({
-      id: `tfr-${f.id ?? nid}`, g: 'airspace', sev: info.type === 'SECURITY' || info.type === 'SPACE OPERATIONS' ? 'Severe' : 'Moderate',
-      title: `${info.type.charAt(0)}${info.type.slice(1).toLowerCase()} (TFR ${nid})`, area: info.description, head: f.properties.TITLE, from: Date.parse(info.creation_date),
+      id: `tfr-${f.id ?? nid}-${c.lat}-${c.lon}`, g: 'airspace', sev: info.type === 'SECURITY' || info.type === 'SPACE OPERATIONS' ? 'Severe' : 'Moderate',
+      title: `${info.type.charAt(0)}${info.type.slice(1).toLowerCase()} (TFR ${nid})`, area: info.description, head: f.properties.TITLE,
       src: 'FAA', by: `FAA ${info.facility}`, country: 'USA', link: `https://tfr.faa.gov/tfr3/?page=detail_${nid.replace('/', '_')}`, ...c, poly,
     });
   }
@@ -195,7 +196,7 @@ async function tfr() {
       get('https://tfr.faa.gov/geoserver/TFR/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=TFR:V_TFR_LOC&maxFeatures=500&outputFormat=application/json&srsname=EPSG:4326', { timeout: 30000 }),
     ]);
     return tfrAreas(list, shapes);
-  }, { retry: 5 * 60e3 });
+  }, { retry: 5 * 60e3 }).catch(failed('faa-tfr'));
   report('faa-tfr', { ok: !e.error, last: e.time, count: e.value.length, error: e.error?.message ?? null });
   return e.value;
 }

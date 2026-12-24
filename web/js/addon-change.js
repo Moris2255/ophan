@@ -1,5 +1,6 @@
 const WHERE = { start: 'prepend', end: 'append', before: 'before', after: 'after' };
 
+const hidden = new Map();
 export function changeTools(undo) {
   const find = (target) => {
     const el = typeof target === 'string' ? document.querySelector(target) : target;
@@ -22,10 +23,17 @@ export function changeTools(undo) {
     place(target, el, where = 'end') {
       const to = find(target);
       if (where === 'instead') {
-        const before = to.style.display;
+        const was = hidden.get(to) ?? { n: 0, display: to.style.display };
+        was.n++;
+        hidden.set(to, was);
         to.before(el);
         to.style.display = 'none';
-        return later(() => { el.remove(); to.style.display = before; });
+        return later(() => {
+          el.remove();
+          if (--was.n) return;
+          hidden.delete(to);
+          to.style.display = was.display;
+        });
       }
       if (!WHERE[where]) throw new Error(`where must be ${Object.keys(WHERE).join(', ')} or instead`);
       to[WHERE[where]](el);

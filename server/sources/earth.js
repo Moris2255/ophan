@@ -151,9 +151,10 @@ function source(p, time, z, x, y) {
     + `&LAYERS=${p.id}&TIME=${day(time)}&BBOX=${w},${n - size},${w + size},${n}`;
 }
 
+const slot = (time) => (Date.now() - Date.parse(day(time)) < 3 * 86400e3 ? Math.floor(Date.now() / 900e3) : '');
 const tiles = new Map();
 async function fetchTile(p, time, z, x, y) {
-  const key = `${p.id}/${time}/${z}/${x}/${y}`;
+  const key = `${p.id}/${time}/${z}/${x}/${y}/${slot(time)}`;
   if (tiles.has(key)) return tiles.get(key);
   const job = (async () => {
     if (p.own) { const img = await aurora.picture(z, x, y); return img ? { type: 'image/png', body: encodePng(img) } : { type: 'image/png', body: EMPTY, empty: true }; }
@@ -182,7 +183,7 @@ function partAt(l, d, known) { return l.parts.find((p) => d >= (known[p.id]?.fro
 
 const done = new Map();
 async function layerTile(l, time, z, x, y) {
-  const key = `${l.id}/${time}/${z}/${x}/${y}`;
+  const key = `${l.id}/${time}/${z}/${x}/${y}/${slot(time)}`;
   if (done.has(key)) return done.get(key);
   const job = (async () => {
     const known = l.live ? {} : (await dates().catch(() => null)) ?? {};

@@ -71,9 +71,11 @@ function paintChip() {
   chip.hidden = !l || !btn?.isConnected || !!(pop && !pop.hidden);
   if (chip.hidden) return;
   const when = l.live ? niceTime(l.parts[0].latest) : nice(dayOf(l));
-  chip.replaceChildren(
+  const key = `${l.id}|${when}`;
+  if (chip.dataset.key !== key) chip.replaceChildren(
     h('button', { type: 'button', class: 'ec-open', title: t('Earth data'), onclick: (e) => { e.stopPropagation(); toggle(); } }, icon(l.icon, 14), h('span', {}, t(l.name)), h('span', { class: 'muted' }, when)),
     iconButton('x', t('Turn off'), (e) => { e?.stopPropagation?.(); setEarthLayer(null); }));
+  chip.dataset.key = key;
   const r = btn.getBoundingClientRect();
   chip.style.left = `${r.right + 8}px`;
   chip.style.top = `${r.top + r.height / 2}px`;
@@ -137,7 +139,13 @@ function details(l) {
   if (part.cm) legend(part.cm).then((g) => { if (g) leg.replaceChildren(h('div', { class: 'ep-bar', style: `background: linear-gradient(90deg, ${g.colors.join(',')})` }), h('div', { class: 'ep-scale' }, h('span', {}, g.min), h('span', { class: 'muted' }, t(g.title) + (g.units ? ` (${g.units})` : '')), h('span', {}, g.max))); });
   if (!l.live) {
     const min = oldest(l), max = newest(l);
-    const picker = (value, set) => h('input', { type: 'date', min, max, value, onchange: (e) => set(e.target.value || null) });
+    const picker = (value, set) => {
+      let typed = false, soon = 0;
+      const field = h('input', { type: 'date', min, max, value, onpointerdown: () => { typed = false; }, onkeydown: (e) => { if (e.key === 'Enter') go(); else typed = true; },
+        onchange: () => { clearTimeout(soon); if (typed) soon = setTimeout(go, 1200); else go(); } });
+      const go = () => { clearTimeout(soon); if (field.isConnected && field.value !== value && field.validity.valid) set(field.value || null); };
+      return field;
+    };
     box.append(
       h('div', { class: 'ep-row' },
         h('span', { class: 'ep-label' }, earth.compare ? t('Right') : t('Day')),
@@ -192,7 +200,7 @@ const local = (s) => s.replace(/(-?\d+(?:\.\d+)?)(e[+-]?\d+)?/gi, (m, n, exp) =>
 let out, timer = 0, ask = 0;
 export function hoverEarth(lat, lon, xFrac) {
   out ??= (() => { const s = h('span', { id: 'earth-value' }); $('credits').before(s); return s; })();
-  clearTimeout(timer);
+  clearTimeout(timer); ask++;
   const l = earth.layer;
   if (lat == null || !l || !stackFor(l, dayOf(l)).some((s) => s.part.cm)) { out.textContent = ''; return; }
   timer = setTimeout(async () => {
@@ -210,6 +218,7 @@ export function initEarthUI() {
     paintLine();
     paintChip();
     rowPaint();
+    clearTimeout(timer); ask++;
     if (out && !earth.layer) out.textContent = '';
   });
   addEventListener('resize', () => { if (line && !line.hidden) place2(); if (pop && !pop.hidden) place(); paintChip(); });

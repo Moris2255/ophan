@@ -381,6 +381,10 @@ test('Unwetter: Arten, Stärken und Umrisse aus NWS, SPC, GDACS, DWD und FAA', a
   const spc = s.spcTornadoes('Time,F_Scale,Location,County,State,Lat,Lon,Comments\n2115,EF3,5 N Moore,Cleveland,OK,35.40,-97.49,"Large tornado"\n2200,UNK,Elk City,Beckham,OK,35.41,-99.40,Brief\n', 'today');
   assert.deepEqual(spc.map((x) => x.sev), ['Extreme', 'Severe']);
   assert.equal(spc[1].title, 'Tornado reported');
+  const reports = 'Time,F_Scale,Location,County,State,Lat,Lon,Comments\n2115,UNK,A,B,OK,35,-97,x\n0300,UNK,A,B,OK,35,-97,x\n';
+  const when = (day, at) => s.spcTornadoes(reports, day, Date.parse(at)).map((x) => new Date(x.from).toISOString().slice(0, 16));
+  assert.deepEqual(when('today', '2026-12-25T04:00:00Z'), ['2026-12-24T21:15', '2026-12-25T03:00']);
+  assert.deepEqual(when('yesterday', '2026-12-25T13:00:00Z'), ['2026-12-24T21:15', '2026-12-25T03:00']);
   const now = Date.parse('2026-12-19T12:00:00Z');
   const gd = s.gdacsEvents({ features: [
     { geometry: { coordinates: [120, 15] }, properties: { eventtype: 'TC', eventid: 1, alertlevel: 'Red', name: 'Tropical Cyclone ABC-26', country: 'Philippines', fromdate: '2026-12-17T00:00:00', todate: '2026-12-19T06:00:00' } },

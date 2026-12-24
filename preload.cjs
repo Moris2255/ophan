@@ -21,4 +21,6 @@ if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
   };
   setInterval(keep, 3000);
   addEventListener('pagehide', keep);
+  addEventListener('ophan:recording', () => ipcRenderer.send('ophan:recording', true));
+  addEventListener('ophan:recorded', () => ipcRenderer.send('ophan:recording', false));
 }

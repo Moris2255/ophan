@@ -3,13 +3,20 @@ import { h, store } from '../util.js';
 import { t } from '../i18n.js';
 import { webm } from '../webm.js';
 
-const KEEP = 20_000, FPS = 15, LONGEST = 10 * 60_000;
+const KEEP = 20_000, FPS = 15, LONGEST = 10 * 60_000, PAUSE = 5000;
 export const replayOn = () => store.get('cam.replay', true);
 const two = (n) => String(n).padStart(2, '0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
 const fail = async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok || d.error) throw new Error(d.error || r.statusText); return d; };
 export const openCaptures = () => fetch('/api/captures/folder', { method: 'POST' }).then(fail);
 const upload = (blob, name, ext) => fetch(`/api/captures?name=${encodeURIComponent(name)}&ext=${ext}`, { method: 'POST', body: blob }).then(fail);
+
+const recording = new Set();
+const mark = (stop, on) => {
+  if (on) recording.add(stop); else recording.delete(stop);
+  dispatchEvent(new Event(recording.size ? 'ophan:recording' : 'ophan:recorded'));
+};
+window.ophanSaveAll = () => Promise.race([Promise.allSettled([...recording].map((stop) => stop())), new Promise((r) => setTimeout(r, 4000))]).then(() => null);
 
 export function createCapture(m, stage) {
   const name = String(m.name ?? 'Camera');
@@ -34,7 +41,7 @@ export function createCapture(m, stage) {
     const label = rec ? t('Stop recording') : t('Record video');
     if (recBtn.title !== label) { recBtn.title = label; recBtn.setAttribute('aria-label', label); }
     show(time, !!rec);
-    if (rec) { const s = Math.floor((Date.now() - rec.at) / 1000), txt = `${Math.floor(s / 60)}:${two(s % 60)}`; if (time.textContent !== txt) time.textContent = txt; }
+    if (rec) { const s = Math.floor((Date.now() - rec.at - rec.skip) / 1000), txt = `${Math.floor(s / 60)}:${two(s % 60)}`; if (time.textContent !== txt) time.textContent = txt; }
     if (hideAt && Date.now() > hideAt) { hideAt = 0; say.hidden = true; }
     el.classList.toggle('busy', !!rec || !say.hidden);
   }
@@ -61,11 +68,12 @@ export function createCapture(m, stage) {
   }
   const clip = (frames) => (frames.length > 1 ? webm(frames, { width: w, height: hh }) : null);
   function saveBack() { save(clip(ring.slice()), 'webm'); }
-  function startRec() { if (!live()) return; rec = { at: Date.now(), frames: [] }; wantKey = true; paint(); }
-  function stopRec() { const r = rec; rec = null; paint(); return r && save(clip(r.frames), 'webm'); }
+  const begin = () => { rec = { at: Date.now(), frames: [], skip: 0, last: null }; mark(stopRec, true); };
+  function startRec() { if (!live()) return; begin(); wantKey = true; paint(); }
+  function stopRec() { const r = rec; rec = null; mark(stopRec, false); paint(); return r && save(clip(r.frames), 'webm'); }
   function close() { try { if (enc && enc.state !== 'closed') enc.close(); } catch {} enc = null; ring = []; }
   function open(W, H) {
-    if (rec?.frames.length) { stopRec(); rec = { at: Date.now(), frames: [] }; }
+    if (rec?.frames.length) { stopRec(); begin(); }
     close();
     w = W; hh = H;
     canvas = new OffscreenCanvas(W, H); g = canvas.getContext('2d', { alpha: false });
@@ -77,13 +85,20 @@ export function createCapture(m, stage) {
     const f = { t: chunk.timestamp / 1000, key: chunk.type === 'key', data: new Uint8Array(chunk.byteLength) };
     chunk.copyTo(f.data);
     if (replayOn()) {
-      ring.push(f);
+      if (ring.length && f.t - ring.at(-1).t > PAUSE) ring = [];
+      if (ring.length || f.key) ring.push(f);
       const edge = f.t - KEEP;
       let cut = 0;
       for (let i = 1; i < ring.length && ring[i].t <= edge; i++) if (ring[i].key) cut = i;
       if (cut) ring.splice(0, cut);
     } else if (ring.length) ring = [];
-    if (rec && (rec.frames.length || f.key)) { rec.frames.push(f); if (f.t - rec.frames[0].t >= LONGEST) stopRec(); }
+    if (rec && (rec.frames.length || f.key)) {
+      const gap = rec.last == null ? 0 : f.t - rec.last;
+      rec.last = f.t;
+      if (gap > PAUSE) rec.skip += gap - 1000 / FPS;
+      rec.frames.push(rec.skip ? { ...f, t: f.t - rec.skip } : f);
+      if (rec.frames.at(-1).t - rec.frames[0].t >= LONGEST) stopRec();
+    }
   }
   function grab() {
     if (++ticks % 4 === 0) paint();

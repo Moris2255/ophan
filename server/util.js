@@ -39,6 +39,14 @@ export function writeSafe(file, text) {
     }
   }
 }
+export async function moveSoon(from, to) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(from, to); } catch (err) {
+      if (i === 20) throw err;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+}
 async function write() {
   const out = { ...settings, keys: { ...(settings.keys ?? {}) } };
   if (vault) for (const [o, k] of secretPairs(out)) if (typeof o[k] === 'string' && o[k]) o[k] = SEALED + (await vault.encryptStringAsync(o[k])).toString('base64');
@@ -83,7 +91,7 @@ const mem = new Map();
 const MAX_ENTRIES = 300;
 
 const OFFLINE = /^(ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN)$/;
-export async function cached(key, ttl, load, { disk = false, retry = 60000, patient = false } = {}) {
+export async function cached(key, ttl, load, { disk = false, retry = 60000, patient = false, soon = 0 } = {}) {
   const file = path.join(DATA_DIR, key.replace(/[^\w.-]/g, '_') + '.json');
   const pause = file.replace(/\.json$/, '.pause.json');
   let e = mem.get(key);
@@ -92,10 +100,12 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000, pati
     if (disk) try { Object.assign(e, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch {}
     if (patient) try { const p = JSON.parse(fs.readFileSync(pause, 'utf8')); Object.assign(e, { failed: p.failed, fails: p.fails, error: new Error(p.message) }); } catch {}
     mem.set(key, e);
+    for (const [k, v] of mem) if (!v.disk && !v.pending && v.keep && Date.now() - Math.max(v.time, v.failed) > v.keep + (v.error?.retry ?? 0)) mem.delete(k);
     if (mem.size > MAX_ENTRIES) {
       for (const [k, v] of mem) if (!v.disk && !v.pending && k !== key) { mem.delete(k); break; }
     }
   }
+  e.keep = typeof ttl === 'number' ? ttl + Math.max(retry, 10 * 60e3) : 0;
   const now = Date.now();
   if (e.value !== undefined && now - e.time < (typeof ttl === 'function' ? ttl(e.value) : ttl)) return e;
   const wait = !patient ? retry : e.fails ? Math.min(Math.max(retry, 24 * 3600e3), retry * 3 ** (e.fails - 1)) : 60000;
@@ -119,5 +129,7 @@ export async function cached(key, ttl, load, { disk = false, retry = 60000, pati
     } finally { e.pending = null; }
     return e;
   })();
+  if (soon && e.value !== undefined) return Promise.race([e.pending, new Promise((r) => setTimeout(r, soon, e))]);
   return e.pending;
 }
+export const failed = (id) => (err) => { report(id, { ok: false, error: err.message }); throw err; };

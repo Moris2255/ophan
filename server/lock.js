@@ -18,6 +18,7 @@ export function log(what, how = '') {
   data.log = [{ t: Date.now(), what, how }, ...data.log].slice(0, 100);
   save();
 }
+const note = (what, how) => { try { log(what, how); } catch (err) { console.error('[error] lock', err.message); } };
 
 const sessions = new Set();
 const codes = new Map();
@@ -42,7 +43,7 @@ export function lockNow(why = 'locked') {
   if (!enabled()) return false;
   sessions.clear();
   codes.clear();
-  log(why);
+  note(why);
   return true;
 }
 const setupOk = (req) => !enabled() || allowed(req) || take(req.headers['x-setup'] ?? '', 'setup', true);
@@ -104,7 +105,7 @@ function wrong(how, why) {
   const t = tries();
   t.failed++;
   if (t.failed >= 5) { t.waitUntil = Date.now() + WAITS[Math.min(t.level, WAITS.length - 1)] * 1000; t.level++; t.failed = 0; }
-  log('failed', how);
+  note('failed', how);
   throw fail(why, 403);
 }
 const good = () => { data.tries = { failed: 0, level: 0, waitUntil: 0 }; };
@@ -132,7 +133,7 @@ export function unlock(body, port) {
     const ok = crypto.timingSafeEqual(Buffer.from(hashPw(body.password, data.password.salt), 'base64'), Buffer.from(data.password.hash, 'base64'));
     if (!ok) wrong('password', 'wrong password');
     good();
-    log('unlocked', 'password');
+    note('unlocked', 'password');
     return { code: code('enter', 60e3) };
   }
   const cr = body.credential ?? {}, key = data.keys.find((k) => k.id === cr.id);
@@ -149,7 +150,7 @@ export function unlock(body, port) {
   if (key.count && a.count && a.count <= key.count) wrong(key.name, 'this key looks copied (counter)');
   key.count = a.count;
   good();
-  log('unlocked', key.name);
+  note('unlocked', key.name);
   return { code: code('enter', 60e3) };
 }
 

@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { get, cached, ROOT, saveSettings, settings, status } from './util.js';
 import * as flights from './sources/flights.js';
@@ -29,7 +30,7 @@ import * as captures from './captures.js';
 import * as update from './update.js';
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.xml': 'text/xml', '.glb': 'model/gltf-binary',
 };
 
@@ -70,23 +71,25 @@ const GEOCODERS = [
   })))],
 ];
 async function geocode(term, lang) {
-  let error, sure = true, asked = 0;
-  for (const [id, find] of GEOCODERS) {
-    if (down.get(id) > Date.now()) { sure = false; continue; }
+  const open = GEOCODERS.filter(([id]) => !(down.get(id) > Date.now()));
+  let error, sure = open.length === GEOCODERS.length, asked = 0;
+  for (const [id, find] of open.length ? open : GEOCODERS) {
     try {
       const list = await find(encodeURIComponent(term), lang);
       asked++;
+      down.delete(id);
       if (list.length) return { list, sure: true };
     } catch (err) { error = err; sure = false; down.set(id, Date.now() + 120e3); }
   }
   if (error && !asked) throw error;
   return { list: [], sure };
 }
+const SHORT = { usa: 'United States', uk: 'United Kingdom', gb: 'United Kingdom', uae: 'United Arab Emirates', vae: 'United Arab Emirates' };
 async function places(url) {
-  const term = (url.searchParams.get('q') || '').trim().slice(0, 100);
+  const said = (url.searchParams.get('q') || '').trim().slice(0, 100), term = SHORT[said.toLowerCase()] ?? said;
   if (!term) return [];
   const lang = url.searchParams.get('lang') === 'de' ? 'de' : 'en';
-  const e = await cached(`places-${lang}-${term.toLowerCase()}`, (v) => (v.sure ? 24 * 3600e3 : 30e3), () => geocode(term, lang));
+  const e = await cached(`places-${lang}-${term.toLowerCase()}`, (v) => (v.sure ? 24 * 3600e3 : 30e3), () => geocode(term, lang), { retry: 5000 });
   return e.value.list;
 }
 
@@ -138,7 +141,7 @@ function serveFile(res, base, rel, cache = 'no-cache') {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, { error: 'not found' });
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache });
-    fs.createReadStream(file).pipe(res);
+    pipeline(fs.createReadStream(file), res, () => {});
   });
 }
 
@@ -246,7 +249,7 @@ async function handle(req, res) {
 
 export function start(port = 4173, appHooks = {}) {
   hooks = appHooks;
-  programs.prepare();
+  try { programs.prepare(); } catch (err) { console.error('[error] add-ons', err.message); }
   return new Promise((resolve, reject) => {
     const server = http.createServer(handle);
     server.once('error', reject);

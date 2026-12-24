@@ -60,17 +60,19 @@ async function loadDb() {
   if (!stat || Date.now() - stat.mtimeMs > MONTH) {
     try {
       const buf = await get('https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz', { type: 'buffer', timeout: 120000 });
-      if (buf.length > 1e6) fs.writeFileSync(FILE, buf);
+      if (buf.length > 1e6) { fs.writeFileSync(`${FILE}.neu`, buf); fs.renameSync(`${FILE}.neu`, FILE); }
     } catch (err) { if (!stat) throw err; }
   }
-  const d = parseDb(zlib.gunzipSync(fs.readFileSync(FILE)).toString('utf8'));
+  let d;
+  try { d = parseDb(zlib.gunzipSync(fs.readFileSync(FILE)).toString('utf8')); } catch (err) { fs.rmSync(FILE, { force: true }); throw err; }
   report('aircraft-db', { ok: true, last: fs.statSync(FILE).mtimeMs, count: d.hexes.length, error: null });
   return d;
 }
 
+let failedAt = 0;
 export function ready() {
-  if (db || loading) return db;
-  loading = loadDb().then((d) => { db = d; }).catch((err) => { report('aircraft-db', { ok: false, error: err.message }); }).finally(() => { loading = null; });
+  if (db || loading || Date.now() - failedAt < 10 * 60e3) return db;
+  loading = loadDb().then((d) => { db = d; }).catch((err) => { failedAt = Date.now(); report('aircraft-db', { ok: false, error: err.message }); }).finally(() => { loading = null; });
   return null;
 }
 

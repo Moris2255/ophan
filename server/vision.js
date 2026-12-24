@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DATA_DIR } from './util.js';
+import { DATA_DIR, moveSoon } from './util.js';
 import { cameras, lookup, lookupHosts } from './sources/cameras.js';
 
 export const MODEL = {
@@ -25,7 +25,7 @@ async function download() {
   const count = new TransformStream({ transform(chunk, c) { state.have += chunk.length; hash.update(chunk); c.enqueue(chunk); } });
   await pipeline(Readable.fromWeb(res.body.pipeThrough(count)), fs.createWriteStream(part));
   if (hash.digest('hex') !== MODEL.sha256) { fs.rmSync(part, { force: true }); throw new Error('Model arrived damaged'); }
-  fs.renameSync(part, MODEL.file);
+  await moveSoon(part, MODEL.file);
 }
 
 export function modelState(start) {
