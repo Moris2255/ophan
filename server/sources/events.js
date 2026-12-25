@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cached, get, report } from '../util.js';
 import { calledNow, gap, landsIn, LANDS, lookUp, pickPlace, shortName } from './wikiplaces.js';
 import { strikes } from './strikes.js';
+import { alike, stories as reported, vectors } from './stories.js';
 import { whatIsReady } from './severe.js';
 
 report('wiki-events', { name: 'Wikipedia: Current events', what: 'News of the last days, each with a link to the newspaper', every: 'every 15 min', link: 'https://en.wikipedia.org/wiki/Portal:Current_events' });
@@ -107,6 +108,20 @@ export function dated(list, today) {
   const ago = (x) => Math.round((Date.parse(today) - Date.parse(x.day)) / DAY);
   return list.filter((x) => ago(x) <= DAYS).map((x) => ({ ...x, when: ago(x) <= 0 ? 'today' : ago(x) === 1 ? 'yesterday' : 'older' }));
 }
+export function blend(list) {
+  const wiki = list.filter((x) => x.kind === 'news').map((x) => ({ ...x, weight: 2 })), told = list.filter((x) => x.kind === 'story'), hits = new Set(list.filter((x) => x.kind === 'strike').flatMap((x) => x.links ?? []));
+  const docs = vectors([...wiki.map((x) => [x.title ?? '', x.news.slice(0, 2).map((n) => n.text).join(' ')]), ...told.map((x) => [x.news.map((n) => n.text).join(' '), x.text ?? ''])]), left = [];
+  told.forEach((s, i) => {
+    if (s.links.filter((l) => hits.has(l)).length > s.links.length / 3) return;
+    let best = null, top = s.n > 1 ? 0.18 : 0.3;
+    wiki.forEach((w, j) => { const v = w.cc === s.cc ? alike(docs[j], docs[wiki.length + i]) : 0; if (v > top) { top = v; best = w; } });
+    if (!best) { left.push(s); return; }
+    best.weight = Math.max(best.weight, s.weight);
+    best.n = (best.n ?? 0) + s.n;
+    best.news = [best.news[0], ...s.news.slice(0, 3), ...best.news.slice(1)].slice(0, 8);
+  });
+  return [...wiki, ...left.map(({ links, text, ...x }) => x), ...list.filter((x) => x.kind !== 'news' && x.kind !== 'story').map(({ links, ...x }) => ({ ...x, weight: x.kind === 'strike' || links > 25 ? 3 : 2, ...(x.kind === 'plan' && { links }) }))];
+}
 
 async function news() {
   const e = await cached('events-news', 15 * 60e3, async () => {
@@ -202,8 +217,9 @@ export function together(list) {
   return list.filter((x) => (x.kind === 'plan' ? x.when === 'soon' || !told.has(name(x.wiki)) : x.kind !== 'strike' || !fighting.has(x.cc))).map(({ about, links, ...x }) => x);
 }
 export async function events() {
-  const d = await whatIsReady([news(), planned(), strikes().then((l) => l.map(asEvent))], 3000);
-  const list = spread(together(d.list));
+  const today = localDay(Date.now()), d = await whatIsReady([news(), planned(), strikes(Date.now(), DAYS * DAY).then((l) => dated(l.map(asEvent), today)), reported().then((l) => dated(l.map(asStory), today))], 3000);
+  const list = spread(together(blend(d.list)).sort((a, b) => b.weight - a.weight || (b.n ?? 0) - (a.n ?? 0)));
   return { time: Date.now(), list, more: d.more, thin: !list.some((x) => x.kind === 'news') };
 }
-const asEvent = (s) => ({ id: s.id, g: 'conflict', kind: 'strike', title: null, titleDe: null, lat: s.lat, lon: s.lon, place: s.place, placeDe: s.placeDe, cc: s.cc, size: s.size, day: localDay(s.t), t: s.t, when: localDay(s.t) === localDay(Date.now()) ? 'today' : 'yesterday', news: [{ day: localDay(s.t), text: s.head, by: s.by, link: s.link }] });
+const asEvent = (s) => ({ id: s.id, g: 'conflict', kind: 'strike', title: null, titleDe: null, lat: s.lat, lon: s.lon, place: s.place, placeDe: s.placeDe, cc: s.cc, size: s.size, day: localDay(s.t), t: s.t, links: s.links, news: [{ day: localDay(s.t), text: s.head, by: s.by, link: s.link }] });
+const asStory = ({ last, news, by, ...s }) => ({ ...s, titleDe: null, day: localDay(last), last, rooms: by, news: news.map((n) => ({ day: localDay(n.t), text: n.text, by: [n.by], link: n.link, room: true })) });

@@ -72,16 +72,18 @@ export function report(id, patch) {
   status[id] = { ...status[id], ...patch };
 }
 
-export async function get(url, { type = 'json', timeout = 30000, headers = {} } = {}) {
+export async function get(url, { type = 'json', timeout = 30000, headers = {}, since = null } = {}) {
   const contact = settings.contact ? ` (${settings.contact})` : '';
   const res = await fetch(url, {
     signal: AbortSignal.timeout(timeout),
-    headers: { 'User-Agent': `Ophan/0.9${contact}`, ...headers },
+    headers: { 'User-Agent': `Ophan/0.9${contact}`, ...(since?.tag && { 'If-None-Match': since.tag }), ...(since?.date && { 'If-Modified-Since': since.date }), ...headers },
   });
+  if (since && res.status === 304) return { same: true };
   if (!res.ok) {
     const s = Number(res.headers.get('x-rate-limit-retry-after-seconds') ?? res.headers.get('retry-after'));
     throw Object.assign(new Error(`HTTP ${res.status}`), s > 0 && { retry: Math.min(s, 86400) * 1000 });
   }
+  if (since) return { body: await res.text(), since: { tag: res.headers.get('etag'), date: res.headers.get('last-modified') } };
   if (type === 'json') return res.json();
   if (type === 'buffer') return Buffer.from(await res.arrayBuffer());
   return res.text();

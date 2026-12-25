@@ -12,6 +12,7 @@ import { showWelcome } from './welcome.js';
 import { castOn, setCast } from './launchcast.js';
 import { setStrikes, strikesOn } from './alerts.js';
 import { addItem, initBar, openBar } from './quickbar.js';
+import { openInterests } from './interests.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -53,6 +54,7 @@ export function addLayerRow(l, list = $('layer-list')) {
     kids.append(r);
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
+  if (l.setAmount) kids.append(h('div', { class: 'in-open' }, h('button', { class: 'chip', type: 'button', 'aria-haspopup': 'dialog', onclick: (e) => openInterests(e.currentTarget, paintLayers) }, icon('sliders-horizontal', 13), t('My interests'))));
   const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
   list.append(row, kids);
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
@@ -121,6 +123,7 @@ function tallyMenu(l, anchor) {
       }), full.length && empty.length ? h('button', { type: 'button', class: 'link tm-more', onclick: () => { menu.empty = !menu.empty; paint(); } },
         menu?.empty ? t('Hide empty') : t('{n} more without entries', { n: empty.length })) : ''));
     }
+    if (l.setAmount) parts.push(h('button', { type: 'button', class: 'link tm-more', onclick: () => { closeMenu(); openInterests(anchor, paintLayers); } }, t('My interests')));
     if (l.id === 'flights') parts.push(h('button', { type: 'button', class: 'link tm-more', onclick: () => { closeMenu(); dispatchEvent(new Event('ophan:find')); } }, t('Find flights')));
     if (l.filtered) parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('{n} shown', { n: fmt(l.shown()) })),
       h('button', { type: 'button', class: 'link', onclick: () => { l.clearFilter(); done(); } }, t('Clear filters'))));
@@ -259,6 +262,7 @@ function buildSettings() {
     row(t('Open cameras large'), ...segmented([[true, t('On'), t('Clicking a camera shows it large between the side panels')], [false, t('Off'), t('Cameras open small in the side panel')]], () => store.get('cam.big', true), (v) => store.set('cam.big', v))),
     row(t('Replay on cameras'), ...segmented([[true, t('On'), t('Live cameras keep the last 20 seconds, so you can save what just happened')], [false, t('Off'), t('Nothing is kept')]], () => store.get('cam.replay', true), (v) => store.set('cam.replay', v))),
     row(t('Live rocket launches'), ...segmented([[true, t('On'), t('During a launch a small window with the live video opens in the corner')], [false, t('Off'), t('No window opens')]], castOn, setCast)),
+    row(t('News topics on the map'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); openInterests(null, paintLayers); } }, t('My interests'))),
     row(t('Strike reports'), ...segmented([[true, t('On'), t('Strikes in the news show up under the bell, like earthquakes')], [false, t('Off'), t('No strikes under the bell')]], strikesOn, setStrikes)),
     updateRow(),
     row(t('Introduction'), h('button', { class: 'chip', type: 'button', onclick: () => { closeSettings(); showWelcome(); } }, t('Show again'))),

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const { clean, dated, groupOf, pageOf, placeDay, planKind, plans, readDay, spread, stories, together } = await import('../server/sources/events.js');
-const { gather, isStrike, namesIn, placeIn, readFeed, show } = await import('../server/sources/strikes.js');
+const { gather, isStrike, namesIn, placeIn, show } = await import('../server/sources/strikes.js');
+const { readFeed } = await import('../server/sources/newsrooms.js');
 const { fillIn, inTheMiddle, landOf, landsIn, pickPlace, shortName, sizeOf } = await import('../server/sources/wikiplaces.js');
 
 const P = {
@@ -103,7 +104,8 @@ test('Angriffe: erst ab zwei Redaktionen, danach immer dieselbe Kennung', () => 
   assert.equal(more[0].id, two[0].id);
   assert.equal(show(more[0], P).level, 'red');
   assert.equal(show(more[0], P).t, a.t);
-  assert.equal(gather(more, [], t + 40 * 3600e3).length, 0);
+  assert.equal(gather(more, [], t + 40 * 3600e3).length, 2);
+  assert.equal(gather(more, [], t + 90 * 3600e3).length, 0);
 });
 
 test('Angriffe: RSS und RDF lesen, kaputte Einträge fallen weg', () => {

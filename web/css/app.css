@@ -58,6 +58,14 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .bar-row .icon-btn:hover { color: var(--text); }
 .bar-row.tight .name { color: var(--muted); }
 .bar-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px 2px; border-top: 1px solid var(--line); }
+.tmenu.interests { width: min(470px, calc(100vw - 16px)); }
+.interests p { margin: 0; padding: 0 2px; font-size: var(--small); }
+.in-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px 0 4px; border-radius: var(--radius); }
+.in-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-row.off .name { color: var(--muted); }
+.in-steps { display: flex; gap: 4px; flex: none; }
+.in-open { padding: 4px 8px 4px 38px; }
+.in-open .chip { display: inline-flex; align-items: center; gap: 6px; }
 .tally-more { height: 30px; width: 18px; display: grid; place-items: center; color: var(--muted); border-radius: var(--radius); }
 .tally-more:hover, .tally-wrap.open .tally-more { color: var(--text); }
 .tally-wrap.open .tally-more .icon { transform: rotate(180deg); }
