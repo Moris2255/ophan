@@ -143,6 +143,7 @@ export function initDetails() {
   $('btn-explain').prepend(icon('sparkles'));
   $('btn-explain').addEventListener('click', () => dispatchEvent(new Event('ophan:explain')));
   $('btn-follow').addEventListener('click', () => follow(!following()));
+  section('sec-path');
   section('sec-media');
   section('sec-plan');
   section('sec-props');

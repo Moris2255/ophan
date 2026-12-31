@@ -19,6 +19,7 @@ const marker = viewer.entities.add({
 const lines = scene.primitives.add(new C.PolylineCollection());
 const lay = overGround(lines);
 
+export const redrawLines = () => drawLines();
 function drawLines() {
   lines.removeAll();
   const { layer, it } = selection;

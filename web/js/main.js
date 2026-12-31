@@ -21,6 +21,8 @@ import { initEarth } from './earth.js';
 import { initUpdate } from './ui/update.js';
 import { initWelcome } from './ui/welcome.js';
 import { initLaunchcast } from './ui/launchcast.js';
+import { describe, initFlightPaths, pathUnder, showSpot, tickPaths } from './flightpaths.js';
+import { initFlightChart } from './ui/flightchart.js';
 import { translatePage } from './i18n.js';
 
 const C = window.Cesium;
@@ -42,6 +44,8 @@ initPrograms();
 initEarth();
 initUpdate();
 initLaunchcast();
+initFlightPaths();
+initFlightChart();
 initWelcome();
 
 const hits = (pos) => { const id = pickMark(pos); return id?.layer ? id : null; };
@@ -58,7 +62,7 @@ let mouse = null, pressed = false;
 input.setInputAction(({ endPosition }) => { mouse = C.Cartesian2.clone(endPosition); if (tool.active) toolMove(endPosition); }, C.ScreenSpaceEventType.MOUSE_MOVE);
 scene.canvas.addEventListener('pointerdown', () => { pressed = true; tip.hidden = true; });
 window.addEventListener('pointerup', () => { pressed = false; });
-scene.canvas.addEventListener('pointerleave', () => { mouse = null; tip.hidden = true; showCoord(null); hoverEarth(null); });
+scene.canvas.addEventListener('pointerleave', () => { mouse = null; tip.hidden = true; showCoord(null); hoverEarth(null); showSpot(null); });
 
 setInterval(() => {
   if (!mouse || pressed || document.hidden) return;
@@ -68,11 +72,12 @@ setInterval(() => {
   showCoord(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude));
   hoverEarth(c && C.Math.toDegrees(c.latitude), c && C.Math.toDegrees(c.longitude), pos.x / scene.canvas.clientWidth);
   if (tool.active) return;
-  const hit = hits(pos);
+  const hit = hits(pos), on = hit ? null : pathUnder(pos);
+  showSpot(on);
   scene.canvas.style.cursor = hit ? 'pointer' : '';
-  tip.hidden = !hit || hit.it === selection.it;
+  tip.hidden = !on && (!hit || hit.it === selection.it);
   if (!tip.hidden) {
-    tip.textContent = hit.layer.resultName?.(hit.it) ?? hit.layer.label(hit.it);
+    tip.textContent = on ? describe(on) : hit.layer.resultName?.(hit.it) ?? hit.layer.label(hit.it);
     tip.style.transform = `translate(${Math.round(pos.x + 14)}px, ${Math.round(pos.y + 14)}px)`;
   }
 }, 80);
@@ -96,6 +101,7 @@ setInterval(() => {
   draw = tickRelief(layers, view, now) || draw;
   keepGround();
   draw = tickSelection(now, view) || draw;
+  draw = tickPaths(now, view) || draw;
   if (now - lastLabels > 600) { lastLabels = now; placeLabels(layers, view); draw = true; }
   if (!draw) return;
   for (const l of layers) if (l.on && l.labels && l.moves) l.moveLabels();

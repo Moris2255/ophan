@@ -14,7 +14,7 @@ Flights, ships, trains, satellites, weather warnings and public traffic cameras 
 
 ## What it does
 
-- **Flights:** live aircraft worldwide. Filter by kind (passenger, cargo, business jet, helicopter, military …), airline, manufacturer, model, size, altitude and country. Most common models come with a scale drawing from above and from the side.
+- **Flights:** live aircraft worldwide. Filter by kind (passenger, cargo, business jet, helicopter, military …), airline, manufacturer, model, size, altitude and country. Most common models come with a scale drawing from above and from the side. Select an aircraft to see its flown path, colored by altitude, with altitude and speed over time. **All flight paths** draws every aircraft at once as a net.
 - **Ships, trains and buses:** vessels from AIS. Trains in Finland, the US and Canada by GPS, most other trains and buses calculated from timetables and live delays.
 - **Satellites:** thousands of satellites calculated live from their orbits, with owner, operator and purpose where known.
 - **Public cameras:** thousands of cameras published by road authorities and operators, more than 5,000 of them listed with live video. Ophan draws boxes around vehicles, counts them and estimates their speed. You can zoom in, sharpen the picture and follow a vehicle within one camera.
@@ -61,11 +61,12 @@ Most layers work right away. A few sources, such as worldwide ships and some cam
 - **Not for navigation or safety decisions.** Positions can be late, missing or wrong. Trains and buses without GPS are estimates.
 - **Privacy:** vehicle detection and the AI model run on your PC, and camera pictures are never uploaded for analysis. To load data, Ophan contacts the public services listed in the app, and GitHub to look for a new version.
 - **No surveillance of people:** no face recognition, no licence plates, no tracking across cameras.
-- **Military aircraft** only show up if they openly broadcast their position, so this is never a complete picture.
+- **Military aircraft** only show up if they openly broadcast their position, so this is never a complete picture. Their flight paths are not recorded or shown.
+- **Flight paths** are recorded while Ophan runs and only for the current flight. Pale lines are estimates from the departure airport.
 
 ## Data sources
 
-Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NOAA (nowCOAST, Space Weather Prediction Center), NWS, DWD, GDACS, USGS, Open-Meteo, Copernicus CAMS, Launch Library 2, Wikipedia (CC BY-SA 4.0), Wikidata, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
+Ophan is only possible thanks to open data, including OpenSky, adsb.lol, adsb.fi, tar1090-db, Virtual Radar Server standing data, OpenFlights, adsbdb, Digitraffic, aisstream.io, Transitous, Amtraker, CelesTrak, SatNOGS DB (CC BY-SA 4.0), the UCS Satellite Database, NASA GIBS, EUMETSAT, NOAA (nowCOAST, Space Weather Prediction Center), NWS, DWD, GDACS, USGS, Open-Meteo, Copernicus CAMS, Launch Library 2, Wikipedia (CC BY-SA 4.0), Wikidata, RainViewer, OpenStreetMap, Natural Earth, Esri and many public road authorities. The full list is in the app under **Settings → Sources**.
 
 Each source has its own terms. Some of them, such as OpenSky, Transitous and Open-Meteo, only allow non-commercial use. Please keep the built-in request intervals so these free services stay available to everyone.
 

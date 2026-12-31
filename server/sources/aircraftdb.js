@@ -76,6 +76,8 @@ export function ready() {
   return null;
 }
 
+export const isMilitary = (hex) => !!db?.mil.has(parseInt(hex, 16));
+
 export function parseAirlines(text) {
   const out = {};
   for (const line of text.split('\n')) {
@@ -93,7 +95,7 @@ async function loadAirlines() {
   const e = await cached('airlines', MONTH, async () => parseAirlines(await get('https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat', { type: 'text', timeout: 60000 })), { disk: true, retry: 3600e3 });
   airlines = e.value ?? {};
 }
-loadAirlines().catch(() => {});
+const airlinesDone = loadAirlines().catch(() => {});
 
 let classes = {};
 async function loadClasses() {
@@ -104,7 +106,8 @@ async function loadClasses() {
   }, { disk: true, retry: 3600e3 });
   classes = e.value ?? {};
 }
-if (!process.env.NODE_TEST_CONTEXT) loadClasses().catch(() => {});
+const classesDone = process.env.NODE_TEST_CONTEXT ? null : loadClasses().catch(() => {});
+export async function whenReady() { ready(); await Promise.all([loading, airlinesDone, classesDone]); return !!db; }
 
 const CARGO = new Set(('FDX UPS GTI CLX CLU GEC BCS DHK DHX DAE ABX ATN PAC CKS NCA CKK CAO AZG ABW ICV LCO MPH TAY ABR BOX SQC SWN NPT MTN WGN AJT MNB CVK CSS CYZ YZR HYT GSS SRR ICL SOO KYE NCR VDA ADB LYC NAC AMF AIP CPT SNC USC CFS').split(' '));
 const FREIGHTER = /freighter|cargo|\((bcf|bdsf|sf|p2f|pcf)\)|\d{3}(er|lr)?f\b|-\d00f\b/i;

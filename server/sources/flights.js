@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cached, DATA_DIR, get, report } from '../util.js';
-import { enrich } from './aircraftdb.js';
+import { enrich, ready, whenReady } from './aircraftdb.js';
 import { Sky, TILES } from './flights-sky.js';
+import * as paths from './trails.js';
 
 const FT = 0.3048, KT = 0.514444;
 report('adsb', { name: 'adsb.fi / adsb.lol', what: 'Flights worldwide, area by area', every: 'busy areas every few minutes, the current view every 6 s', link: 'https://adsb.fi' });
@@ -45,7 +46,7 @@ async function openSky() {
     }));
   }, { disk: true, retry: 5 * 60e3 }).catch((err) => { report('opensky', { ok: false, error: limit(err) }); throw err; });
   report('opensky', { ok: !e.error, last: e.time, count: e.value.length, error: e.error && limit(e.error) });
-  if (e.time !== sky.openSky) { sky.openSky = e.time; sky.take(enrich(e.value)); }
+  if (e.time !== sky.openSky) { sky.openSky = e.time; const list = enrich(e.value); sky.take(list); trail(list); }
 }
 const limit = (err) => (err.message === 'HTTP 429' ? 'Daily limit reached, keeping the last data' : err.message);
 
@@ -59,26 +60,34 @@ async function sweep() {
     if (!t) { await wait(2000); continue; }
     try {
       const list = enrich(await area(t.lat, t.lon, 250, AREA.slice(0, 1)));
-      sky.area(t, list);
+      sky.area(t, list); trail(list);
       report('adsb', { ok: true, last: Date.now(), count: sky.planes.size, error: null });
     } catch (err) {
       sky.missed(t);
       report('adsb', { ok: false, error: limit(err) });
       await wait(Math.max(5000, (rest.get('adsb.fi') ?? 0) - Date.now()));
     }
-    if (!sky.filling && Date.now() - saved > 60e3) { saved = Date.now(); save(); }
+    if (!sky.filling && Date.now() - saved > 60e3) { saved = Date.now(); save(); paths.save(); }
     await wait(Math.max(0, from + (sky.filling ? 1300 : calm ? 4000 : 2000) - Date.now()));
   }
-  save();
+  save(); paths.save(true);
   running = false;
 }
 const save = () => fs.promises.writeFile(FILE, JSON.stringify(sky.pack())).catch(() => {});
 
+const trail = (list) => { if (ready()) paths.trails.note(list); };
 let opened = false;
 export async function world(since = 0, shown = true) {
   if (!opened) {
     opened = true;
     try { sky.unpack(JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
+    paths.open();
+    whenReady().then((ok) => {
+      if (!ok) return;
+      const list = enrich([...sky.planes.values()]), now = Date.now();
+      for (const f of list) f.at = now;
+      trail(list);
+    });
   }
   wanted = Date.now();
   calm = !shown;
@@ -104,7 +113,7 @@ export async function near(lat, lon, radiusNm) {
   const la = lat.toFixed(1), lo = lon.toFixed(1), r = Math.min(250, Math.max(10, Math.ceil(radiusNm / 10) * 10));
   const e = await cached(`flights-${la}-${lo}-${r}`, 4500, async () => {
     const list = enrich(await area(la, lo, r));
-    sky.take(list);
+    sky.take(list); trail(list);
     return list;
   }, { retry: 10000 }).catch((err) => { report('adsb', { ok: false, error: limit(err) }); throw err; });
   report('adsb', { ok: !e.error, last: e.time, count: Math.max(sky.planes.size, e.value.length), error: e.error ? limit(e.error) : null });

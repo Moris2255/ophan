@@ -6,7 +6,7 @@ const C = window.Cesium;
 export const viewer = new C.Viewer('globe', {
   baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false,
   animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
-  skyBox: false, skyAtmosphere: false,
+  skyBox: false, skyAtmosphere: false, scene3DOnly: true,
   requestRenderMode: true, maximumRenderTimeChange: Infinity,
   creditContainer: 'credits', msaaSamples: 4,
 });

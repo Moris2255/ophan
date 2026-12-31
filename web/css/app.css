@@ -64,6 +64,29 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .in-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .in-row.off .name { color: var(--muted); }
 .in-steps { display: flex; gap: 4px; flex: none; }
+.fp-net { padding: 4px 8px 6px 38px; }
+.tmenu .fp-net { padding: 4px 2px; border-top: 1px solid var(--line); }
+.fp-switch { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.fp-switch .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-switch .icon { color: var(--muted); flex: none; }
+.fp-net p { margin: 4px 0 0; font-size: var(--small); }
+.fp-scale { margin-top: 4px; }
+.fp-scale div { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
+.fp-bar { display: block; height: 6px; border-radius: 3px; }
+#path-slot { padding: 4px 14px 12px; }
+.fp-graphs { touch-action: pan-y; cursor: crosshair; }
+.fp-graph + .fp-graph { margin-top: 10px; }
+.fp-top { display: flex; justify-content: space-between; font-size: var(--small); font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+.fp-top b { font-weight: 600; }
+.fp-plot { position: relative; }
+.fp-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fp-max { position: absolute; left: 0; top: -5px; font-size: 10px; line-height: 1; padding: 1px 3px 1px 0; background: var(--panel); font-variant-numeric: tabular-nums; }
+.fp-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fp-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fp-cross { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fp-knob { stroke: var(--panel); stroke-width: 2; }
+.fp-axis { display: flex; justify-content: space-between; font-size: 11px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.fp-note { margin: 8px 0 0; font-size: var(--small); }
 .in-open { padding: 4px 8px 4px 38px; }
 .in-open .chip { display: inline-flex; align-items: center; gap: 6px; }
 .tally-more { height: 30px; width: 18px; display: grid; place-items: center; color: var(--muted); border-radius: var(--radius); }

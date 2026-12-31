@@ -13,6 +13,7 @@ import { castOn, setCast } from './launchcast.js';
 import { setStrikes, strikesOn } from './alerts.js';
 import { addItem, initBar, openBar } from './quickbar.js';
 import { openInterests } from './interests.js';
+import { netSwitch } from './flightchart.js';
 
 const $ = (id) => document.getElementById(id);
 let status = { sources: {}, settings: {} };
@@ -55,6 +56,8 @@ export function addLayerRow(l, list = $('layer-list')) {
     return () => { p(); c.textContent = fmt(g.count); r.classList.toggle('off', !g.on); };
   });
   if (l.setAmount) kids.append(h('div', { class: 'in-open' }, h('button', { class: 'chip', type: 'button', 'aria-haspopup': 'dialog', onclick: (e) => openInterests(e.currentTarget, paintLayers) }, icon('sliders-horizontal', 13), t('My interests'))));
+  const [netRow, paintNet] = l.id === 'flights' ? netSwitch(paintLayers) : [];
+  if (netRow) kids.append(netRow);
   const paintFilter = l.facets.length ? filterBox(l, kids) : () => {};
   list.append(row, kids);
   const sum = h('span'), tally = h('button', { class: 'tally', type: 'button', onclick: () => { l.setOn(!l.on); paintLayers(); } }, icon(l.icon, 15), sum);
@@ -79,6 +82,7 @@ export function addLayerRow(l, list = $('layer-list')) {
     tally.setAttribute('aria-pressed', l.on);
     tally.classList.toggle('trouble', l.on && !!(bad.length || l.error));
     for (const p of groupPaint) p();
+    paintNet?.();
     paintFilter();
     if (menu?.layer === l) menu.paint();
     wrap.classList.toggle('off', !l.on);
@@ -124,6 +128,7 @@ function tallyMenu(l, anchor) {
         menu?.empty ? t('Hide empty') : t('{n} more without entries', { n: empty.length })) : ''));
     }
     if (l.setAmount) parts.push(h('button', { type: 'button', class: 'link tm-more', onclick: () => { closeMenu(); openInterests(anchor, paintLayers); } }, t('My interests')));
+    if (l.id === 'flights') parts.push(netSwitch(done)[0]);
     if (l.id === 'flights') parts.push(h('button', { type: 'button', class: 'link tm-more', onclick: () => { closeMenu(); dispatchEvent(new Event('ophan:find')); } }, t('Find flights')));
     if (l.filtered) parts.push(h('div', { class: 'tm-sub' }, h('span', { class: 'muted' }, t('{n} shown', { n: fmt(l.shown()) })),
       h('button', { type: 'button', class: 'link', onclick: () => { l.clearFilter(); done(); } }, t('Clear filters'))));

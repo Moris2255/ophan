@@ -18,6 +18,7 @@ import { fuzzy, namesOf } from '../layers/layer.js';
 import { trim } from './chatlog.js';
 import { setFold } from './bars.js';
 import { whereText } from '../layers/events.js';
+import { net, setNet } from '../flightpaths.js';
 import { openNews, play as playNews, searchNews } from './news.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,6 +75,7 @@ const TOOLS = [
     min_severity: { type: 'string', enum: ['Extreme', 'Severe', 'Moderate', 'Minor'], description: 'default Minor (all)' }, query: { type: 'string', description: 'words in title, area or country, e.g. Oklahoma or Bayern' } }],
   ['list_launches', 'Upcoming rocket launches worldwide (layer "launches"), next one first, with date, company, launch site and mission. Dates can still move.', { query: { type: 'string', description: 'one word in rocket, mission, company or place, e.g. SpaceX, Starlink, China. US states are short: FL, CA, TX' } }],
   ['list_events', 'World events (layer "events"): news of the last 3 days with place and sources (strikes, military, accidents, politics, crime, culture, sports, science, business), biggest first, and planned events of the next 7 days (award shows, tournaments, elections). Use it first for "what is going on" questions.', { kind: { type: 'string', enum: ['conflict', 'military', 'accident', 'politics', 'crime', 'culture', 'sport', 'science', 'business'] }, query: { type: 'string', description: 'one English word in text, topic or place, e.g. Iran' }, planned: { type: 'boolean', description: 'true = only planned events' } }],
+  ['flight_paths', 'Show or hide the flown paths of all aircraft as a net on the map, colored by altitude. The path of a selected aircraft always shows by itself, use select_object for that. Military aircraft have no path.', { show: { type: 'boolean' } }, ['show']],
   ['set_interest', 'How much of one news topic the user wants to see among the world events: off, less (only the biggest stories), normal, more (small stories too). Use it for wishes like "more culture" or "no sports".', { topic: { type: 'string', enum: ['conflict', 'military', 'accident', 'politics', 'crime', 'culture', 'sport', 'science', 'business'] }, amount: { type: 'string', enum: ['off', 'less', 'normal', 'more'] } }, ['topic', 'amount']],
   ['find_lightning', 'Lightning measured in the last minutes (layer "lightning") around a place or coordinates, or the strongest storms worldwide when nothing is given. No data for India and Central Asia.', { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, max_km: { type: 'number', description: 'default 200' } }],
   ['filter_layer', 'Filter a layer by its properties so only matching objects stay on the map, e.g. flights by kind (passenger, cargo, helicopter …)/airline/maker/model, satellites by owner/purpose (kinds like trains vs. buses: use set_group). Several values of one property = any of them. Empty values removes that property filter. Call list_filter_values first if unsure about the exact spelling.', {
@@ -226,6 +228,11 @@ const RUN = {
     return l.facetValues(f.id).filter(([v]) => !c || namesOf(f, v).some((n) => n.toLowerCase().includes(c))).slice(0, 30).map(([value, count]) => ({ value, name: f.show ? f.show(value) ?? undefined : undefined, count }));
   },
   clear_filters({ layer }) { const l = layerById(layer); if (!l) return { error: 'unknown layer' }; l.clearFilter(); paintLayers(); return { ok: true, shown: l.shown() }; },
+  flight_paths({ show }) {
+    setNet(show !== false);
+    paintLayers();
+    return { ok: true, shown: net.on, note: net.on ? 'Appears within a few seconds and grows while Ophan is running.' : undefined };
+  },
   set_interest({ topic, amount }) {
     const l = layerById('events');
     if (!l.groups.has(topic) || !['off', 'less', 'normal', 'more'].includes(amount)) return { error: `topic: ${[...l.groups.keys()].join(', ')}; amount: off, less, normal, more` };
@@ -575,7 +582,7 @@ async function ask(text, facts = '', as = mode) {
 const TOOL_TEXT = {
   web_search: 'Searching the web…', read_page: 'Reading a source…', draw_on_map: 'Drawing on the map…', remove_drawing: 'Removing a drawing…',
   find_trains: 'Looking up trains…', sea_route: 'Planning the sea route…', elevation: 'Checking depth and height…', view_summary: 'Looking at the map…', find_place: 'Looking up the place…', fly_to: 'Moving the map…', search_objects: 'Searching…', select_object: 'Opening…',
-  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', list_launches: 'Checking launches…', list_events: 'Checking world events…', find_lightning: 'Checking lightning…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_interest: 'Setting interests…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
+  get_selection: 'Reading the selection…', set_layer: 'Switching layers…', find_severe: 'Checking warnings…', list_launches: 'Checking launches…', list_events: 'Checking world events…', find_lightning: 'Checking lightning…', filter_layer: 'Filtering…', list_filter_values: 'Counting…', clear_filters: 'Filtering…', set_group: 'Switching layers…', set_interest: 'Setting interests…', flight_paths: 'Drawing flight paths…', set_borders: 'Changing borders…', nearest_camera: 'Looking for a camera…', find_live_news: 'Looking for news…', play_news: 'Starting the stream…', list_alerts: 'Checking alerts…', add_watch: 'Creating the watch…', list_watches: 'Checking watches…', remove_watch: 'Removing the watch…', read_mod: 'Reading the mod…',
 };
 
 let note, starts, log, input, sendBtn, watchBox, setBox, noteBox;

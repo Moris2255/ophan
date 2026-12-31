@@ -35,6 +35,8 @@ export const CONFIG = {
     selection: '#4C90F0', route: '#8ABBFF', tool: '#FF6B6B',
   },
 
+  altitude: [[0, '#9A4FD6'], [3000, '#6A7DF5'], [6000, '#38A9E4'], [9000, '#3FCDBB'], [12000, '#B8F2A2']], altitudeGuess: '#C9D1DC',
+
   size: { flights: 24, ships: 18, trains: 20, cameras: 20, lightning: 16, events: 25 },
 
   basemaps: {

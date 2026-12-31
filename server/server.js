@@ -20,6 +20,7 @@ import { roads } from './roads.js';
 import * as sea from './sources/sea.js';
 import * as earth from './sources/earth.js';
 import * as houses from './sources/houses.js';
+import { flightNet, flightPath } from './sources/trails.js';
 import * as programs from './programs.js';
 import * as research from './research.js';
 import * as lock from './lock.js';
@@ -96,6 +97,7 @@ async function places(url) {
 const API = {
   '/api/flights/world': (u) => flights.world(Number(u.searchParams.get('since')) || 0, u.searchParams.get('on') !== '0'),
   '/api/flights/near': (u) => flights.near(num(u, 'lat'), num(u, 'lon'), num(u, 'r')),
+  '/api/flights/path': (u) => flightPath(word(u, 'hex'), word(u, 'cs')),
   '/api/flights/info': (u) => flights.info(word(u, 'hex'), word(u, 'cs')),
   '/api/ships': () => ships.ships(),
   '/api/satellites': () => satellites(),
@@ -236,6 +238,7 @@ async function handle(req, res) {
     }
     if (url.pathname === '/api/vision/model') return serveFile(res, path.dirname(vision.MODEL.file), path.basename(vision.MODEL.file), 'max-age=86400');
     if (url.pathname.startsWith('/api/earth/tile/')) return await earth.tile(res, url.pathname);
+    if (url.pathname === '/api/flights/net') { const body = flightNet(); res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' }); return res.end(body); }
     if (url.pathname.startsWith('/api/houses/')) return await houses.tile(res, url.pathname);
     if (url.pathname === '/api/vision/frame') return await vision.frame(req, res, url.searchParams.get('url'));
     const fn = API[url.pathname];

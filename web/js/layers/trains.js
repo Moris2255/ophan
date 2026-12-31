@@ -54,7 +54,9 @@ class Trains extends Layer {
       const q = ['w', 's', 'e', 'n'].map((k) => `${k}=${v[k].toFixed(2)}`).join('&');
       const d = await api(`/api/trains/view?${q}&level=${level}`), ids = new Set();
       this.worldAt = level === 'world' ? Date.now() : 0;
+      let from = performance.now();
       for (const t of d.list) {
+        if (!document.hidden && performance.now() - from > 6) { await new Promise((r) => setTimeout(r)); from = performance.now(); }
         ids.add(t.id);
         const at = locate(t.segs, Date.now());
         if (at) this.put(t.id, { ...t, lat: at.seg.pts[0], lon: at.seg.pts[1], glide: 0 });

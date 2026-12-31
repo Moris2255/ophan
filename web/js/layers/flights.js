@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { getView } from '../globe.js';
+import { GAP } from '../heights.js';
 import { reload, selection } from '../selection.js';
 import { arrow } from '../symbols.js';
 import { advance, ago, api, arc, distance, fmt } from '../util.js';
@@ -20,7 +21,7 @@ class Flights extends Layer {
   put(id, data) {
     const old = this.items.get(id), kind = old?.kind, cs = old?.cs, it = super.put(id, data);
     if (kind !== undefined && kind !== it.kind) this.paint(it);
-    if (old && it.cs && cs !== it.cs) { it.info = it.route = null; if (selection.it === it) reload(); }
+    if (old && it.cs && cs !== it.cs) { it.info = it.route = it.path = null; if (selection.it === it) reload(); }
     return it;
   }
 
@@ -33,7 +34,7 @@ class Flights extends Layer {
       for (const id of d.gone) if (now - (this.items.get(id)?.t ?? now) > 60e3) this.remove(id);
       for (const f of d.list) {
         const old = this.items.get(f.id);
-        if (now - f.t < MAX_AGE && (!old || old.t < f.t)) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air' });
+        if (now - f.t < MAX_AGE && (!old || old.t < f.t || (old.t === f.t && (old.kind !== f.kind || old.model !== f.model)))) this.put(f.id, { ...f, g: f.ground ? 'ground' : 'air' });
       }
       this.expire();
     }, { always: true });
@@ -86,16 +87,19 @@ class Flights extends Layer {
     const o = r.origin, d = r.destination, lat = it.lat2 ?? it.lat, lon = it.lon2 ?? it.lon;
     const direct = distance(o.latitude, o.longitude, d.latitude, d.longitude);
     const via = distance(o.latitude, o.longitude, lat, lon) + distance(lat, lon, d.latitude, d.longitude);
-    if (via < direct * 1.4 + 200_000) it.route = r;
+    const [first] = it.path?.whole ? it.path.list : [];
+    if (via < direct * 1.4 + 200_000 && !(first && distance(o.latitude, o.longitude, first[1], first[2]) > 80_000)) it.route = r;
   }
 
   lines(it) {
-    if (!it.route?.origin || !it.route.destination) return [];
-    const { origin: o, destination: d } = it.route, here = [it.lat2, it.lon2, it.alt];
-    return [
-      { points: arc([o.latitude, o.longitude, 0], here), color: CONFIG.colors.route },
-      { points: arc(here, [d.latitude, d.longitude, 0]), color: CONFIG.colors.route, dashed: true },
-    ];
+    const list = it.path?.list ?? [], here = [it.lat2, it.lon2, it.alt], known = list.length > 1, { origin: o, destination: d } = it.route ?? {}, out = [];
+    const guess = (a, b) => out.push({ points: arc(a, b), color: CONFIG.colors.route, dashed: true });
+    for (let i = 1; i < list.length; i++) if (list[i][0] - list[i - 1][0] > GAP) guess(list[i - 1].slice(1, 4), list[i].slice(1, 4));
+    if (!o || !d) return out;
+    const first = known ? list[0].slice(1, 4) : here;
+    if (!known || (!it.path.whole && distance(o.latitude, o.longitude, first[0], first[1]) > 20_000)) guess([o.latitude, o.longitude, 0], first);
+    guess(here, [d.latitude, d.longitude, 0]);
+    return out;
   }
 
   details(it) {
@@ -111,6 +115,7 @@ class Flights extends Layer {
         r && [t('To'), r.destination && airport(r.destination)],
         [t('Last update'), ago(it.t)],
         [t('Source'), it.src],
+        [t('Flight path'), it.path?.military && t('Not shown for military aircraft')],
       ],
       rows: [
         [t('Kind'), it.kind && [kinds(it)].flat().map((k) => t(k)).join(' · ')],
